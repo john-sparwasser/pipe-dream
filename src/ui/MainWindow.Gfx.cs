@@ -49,7 +49,14 @@ public partial class MainWindow
     /// <summary>GFX mode: the pixel canvas, its tools and its palette bar.</summary>
     private void WireGfx()
     {
-        // ---- GFX canvas mode ----
+        FindGfxControls();
+        WireGfxPaletteBar();
+        WireGfxCanvas();
+    }
+
+    /// <summary>Every GFX control the mode reads, by its name in the XAML.</summary>
+    private void FindGfxControls()
+    {
         gfxScroll = this.GetControl<DockPanel>("GfxScroll");
         gfxCanvas = this.GetControl<GfxCanvasView>("GfxCanvas");
         gfxKind = this.GetControl<Avalonia.Controls.Shapes.Path>("GfxKind");
@@ -87,7 +94,11 @@ public partial class MainWindow
         gfxPalNote = this.GetControl<TextBlock>("GfxPalNote");
         gfxColors.Rows = 1;
         gfxColors.Cell = 20;
+    }
 
+    /// <summary>The palette bar: the row, the depth the file is read at, and the colour the tools paint with.</summary>
+    private void WireGfxPaletteBar()
+    {
         gfxPalRow.SelectionChanged += (_, _) =>
         {
             if (refillingGfxRows || session.GfxPixels is not { } g) return;
@@ -126,7 +137,11 @@ public partial class MainWindow
             if (i == 0) { SetGfxTool(GfxEdit.Tool.Eraser); return; }
             if (session.GfxPixels is { } g) g.Color = i;
         };
+    }
 
+    /// <summary>What the pixel canvas raises: painting, shapes, picking, the selection and the zoom.</summary>
+    private void WireGfxCanvas()
+    {
         gfxCanvas.PixelPainted += (_, p) =>
         {
             if (session.GfxPixels is not { } g) return;
@@ -680,6 +695,20 @@ public partial class MainWindow
         gfxColors.Select(g.Current == GfxEdit.Tool.Eraser ? 0 : g.Color);
     }
 
+    /// <summary>A filter button: the list is rebuilt, nothing else about the mode changes.</summary>
+    private void OnGfxFilter(object? sender, RoutedEventArgs e) => RefreshGfxBins();
+
+    /// <summary>What one bin's card shows, and so what decides whether it has to be built again.</summary>
+    private readonly record struct GfxCard(GfxBin Bin, bool Open, bool Custom, string? FileName, uint[] Px, int W, int H)
+    {
+        public bool Shows(GfxCard o) => (Bin, Open, Custom, FileName, W, H) == (o.Bin, o.Open, o.Custom, o.FileName, o.W, o.H)
+                                        && Px.AsSpan().SequenceEqual(o.Px);
+    }
+
+    /// <summary>The cards in the drawer, in order, and the submap its overworld group is for.</summary>
+    private readonly List<(GfxCard Card, Border Block)> gfxCards = [];
+    private int gfxCardsSubmap = -1;
+
     /// <summary>
     /// The GFX drawer: one block per VRAM bin — what it holds and what kind of file that is.
     /// Repointing a bin happens through the editor bar's Load, not here, so the head is a label:
@@ -687,12 +716,8 @@ public partial class MainWindow
     /// near-identical composites and a template plus a view model for each would be more
     /// machinery than the thing it builds.
     /// </summary>
-    /// <summary>A filter button: the list is rebuilt, nothing else about the mode changes.</summary>
-    private void OnGfxFilter(object? sender, RoutedEventArgs e) => RefreshGfxBins();
-
     private void RefreshGfxBins()
     {
-        gfxBins.Children.Clear();
         // The ten VRAM bins, then two headed groups: the layer-3 window (LG1-LG4), and the
         // animation slots — AN1/AN2
         // (real bypass words) and the four ExAnimation source files 60-63, which are not bins at
@@ -715,10 +740,16 @@ public partial class MainWindow
         int animFirst = bins.FindIndex(b => b.Name == "AN1");
         bool Showing(int i) =>
             (i >= owFirst ? gfxFilterOw : i >= animFirst ? gfxFilterAnim : gfxFilterLevel).IsChecked == true;
-        for (int i = 0; i < bins.Count; i++)
+        var shown = Enumerable.Range(0, bins.Count).Where(Showing).ToList();
+        var cards = shown.Select(i => GfxCardOf(bins[i])).ToList();
+        if (UpdateGfxCards(cards)) return;
+
+        gfxBins.Children.Clear();
+        gfxCards.Clear();
+        gfxCardsSubmap = session.OwGfxSubmap;
+        foreach (var (i, card) in shown.Zip(cards))
         {
-            if (!Showing(i)) continue;
-            var bin = bins[i];
+            var bin = card.Bin;
             // Headed groups after the ten VRAM bins: the level's layer-3 window, the animation
             // slots, then the overworld. LG1-LG4 are real bins with a real bypass — LM's Layer 3
             // GFX/Tilemap Bypass — they just live behind their own enable bit (CONTRACT §12b).
@@ -757,19 +788,55 @@ public partial class MainWindow
                 else gfxBins.Children.Add(sep);
                 gfxBins.Children.Add(new Border { Height = 1, Background = (IBrush)this.FindResource("BorderBrush")!, Margin = new Thickness(0, 0, 0, 2) });
             }
-            gfxBins.Children.Add(GfxBinCard(bin));
+            var block = GfxBinCard(card);
+            gfxBins.Children.Add(block);
+            gfxCards.Add((card, block));
         }
+    }
+
+    /// <summary>With the same bins listed as before, replace only the cards that show something else
+    /// now. Restyling and laying out thirty new cards was most of what entering the mode, clicking a
+    /// bin or finishing a stroke cost. False when the list itself changed.</summary>
+    private bool UpdateGfxCards(List<GfxCard> cards)
+    {
+        if (gfxCardsSubmap != session.OwGfxSubmap
+            || !cards.Select(c => c.Bin.BypWord).SequenceEqual(gfxCards.Select(c => c.Card.Bin.BypWord))) return false;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            if (cards[i].Shows(gfxCards[i].Card)) continue;
+            var block = GfxBinCard(cards[i]);
+            gfxBins.Children[gfxBins.Children.IndexOf(gfxCards[i].Block)] = block;
+            gfxCards[i] = (cards[i], block);
+        }
+        return true;
+    }
+
+    /// <summary>An ExAnimation source file's row in the list, opened by its own id rather than through a bin.</summary>
+    private static bool IsAltGfxFile(GfxBin bin) => bin.BypWord is >= 0x60 and <= 0x63;
+
+    private GfxCard GfxCardOf(GfxBin bin)
+    {
+        // The SELECTED bin previews in the row being painted with, so the drawer and the editor
+        // show the same colours; the others keep the row the level actually loads them under.
+        // Every layer-3 bin previews in the group the editor is showing them in, so cycling
+        // LG1-LG4 to compare them is a comparison rather than four different palettes.
+        var (row, off) = bin.BypWord == gfxSlot && session.GfxPixels is { } sel
+            ? (sel.PalRow, sel.ColorOffset)
+            : GfxPalFor(bin.Bpp, bin.PalRow, bin.ColorOffset);
+        var (px, w, h) = session.GfxFileSheet(bin.File, row, off, bin.Bpp);
+        bool custom = !IsAltGfxFile(bin) && session.GfxBinNote(bin.BypWord, bin.File, bin.Def) == "custom";
+        return new GfxCard(bin, bin.BypWord == gfxSlot, custom, session.GfxName(bin.File), px, w, h);
     }
 
     /// <summary>One bin's card: a head band naming the bin, its kind and its file, the sheet
     /// preview under it, and the accent border when it is the bin the editor has open.</summary>
-    private Border GfxBinCard(GfxBin bin)
+    private Border GfxBinCard(GfxCard card)
     {
+        var (bin, open, custom, fileName, px, w, h) = card;
         int bypWord = bin.BypWord, palRow = bin.PalRow, file = bin.File, palOff = bin.ColorOffset;
-        bool altFile = bypWord is >= 0x60 and <= 0x63;   // an ExAnimation source file, opened by its own id
+        bool altFile = IsAltGfxFile(bin);
         int openFile = altFile ? Convert.ToInt32(bin.Name[1..], 16) : file;   // "E60" → 0x60
         bool empty = file == 0x7F;
-        bool custom = !altFile && session.GfxBinNote(bypWord, file, bin.Def) == "custom";
         var kind = new Avalonia.Controls.Shapes.Path
         {
             Classes = { "kind" },
@@ -790,7 +857,7 @@ public partial class MainWindow
                                 Width = 40, FontWeight = FontWeight.Bold,
                                 Foreground = (IBrush)this.FindResource("TextDimBrush")! },
                 kind,
-                new TextBlock { Text = empty ? (altFile ? "Empty — click to create" : "Empty") : session.GfxName(file) ?? $"GFX{file:X3}",
+                new TextBlock { Text = empty ? (altFile ? "Empty — click to create" : "Empty") : fileName ?? $"GFX{file:X3}",
                                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center },
             },
         };
@@ -807,14 +874,21 @@ public partial class MainWindow
             CornerRadius = new CornerRadius(4, 4, 0, 0),   // inside the card's 5
         });
 
-        AddGfxBinPreview(block, bin);
+        if (px.Length > 0)
+            block.Children.Add(new PixelImage
+            {
+                // Not an Image: it scales the bitmap itself, outside the one shared pixel
+                // rule, and any fractional zoom the stretch lands on is PixelBlit's job.
+                Source = LevelBitmap.FromPixels(px, w, h),
+                Stretch = true,
+                BottomCornerRadius = 4,
+            });
 
         // The whole block IS the "select this bin" target — selecting a bin and editing its
         // file are the same gesture, so a separate Edit button would be a second way to do one
         // thing. The selected bin carries the accent border, as a selected swatch does, and it
         // is what the header's Load fills.
-        bool open = bin.BypWord == gfxSlot;
-        var card = new Border
+        var outer = new Border
         {
             Child = block,
             CornerRadius = new CornerRadius(5),
@@ -828,33 +902,11 @@ public partial class MainWindow
             Cursor = UiCursors.Hand,
         };
         // An UNUSED bin (0x7F) is clickable too: selecting it is how it gets given something.
-        card.PointerPressed += (_, _) =>
+        outer.PointerPressed += (_, _) =>
         {
             gfxSlot = bypWord;
             EditGfxFile(openFile, palRow, bin.Bpp, palOff);
         };
-        return card;
-    }
-
-    /// <summary>The card's sheet preview, drawn in the row the bin actually shows in.</summary>
-    private void AddGfxBinPreview(StackPanel block, GfxBin bin)
-    {
-        // The SELECTED bin previews in the row being painted with, so the drawer and the editor
-        // show the same colours; the others keep the row the level actually loads them under.
-        // Every layer-3 bin previews in the group the editor is showing them in, so cycling
-        // LG1-LG4 to compare them is a comparison rather than four different palettes.
-        var (previewRow, previewOff) = bin.BypWord == gfxSlot && session.GfxPixels is { } sel
-            ? (sel.PalRow, sel.ColorOffset)
-            : GfxPalFor(bin.Bpp, bin.PalRow, bin.ColorOffset);
-        var (px, w, h) = session.GfxFileSheet(bin.File, previewRow, previewOff, bin.Bpp);
-        if (px.Length > 0)
-            block.Children.Add(new PixelImage
-            {
-                // Not an Image: it scales the bitmap itself, outside the one shared pixel
-                // rule, and any fractional zoom the stretch lands on is PixelBlit's job.
-                Source = LevelBitmap.FromPixels(px, w, h),
-                Stretch = true,
-                BottomCornerRadius = 4,
-            });
+        return outer;
     }
 }

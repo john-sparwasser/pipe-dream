@@ -226,7 +226,6 @@ static class Shots
         yield return new Piece("Menus", "src/ui/MainWindow.axaml", p => MenuDropdowns(p, w));
 
         // Each dialog built with the arguments its real call site passes (grep `new XWindow(`).
-        yield return Dialog(w, "BackgroundPicker", () => New<BackgroundPickerWindow>(s.Backgrounds(), (int?)null));
         yield return Dialog(w, "BlockEdit", () => New<BlockEditWindow>(s, s.BlockNames[0]));
         yield return Dialog(w, "BlockPicker", () => New<BlockPickerWindow>(s, s.BlockNames[0]));
         yield return Dialog(w, "Blocks", () => New<BlocksWindow>(s));
@@ -238,7 +237,6 @@ static class Shots
         yield return Dialog(w, "Entrance", () => new EntranceWindow(entry, EntranceKind.Main, rom.HasFreeMidwayPosition));
         yield return Dialog(w, "EventPiece", () => new EventPieceWindow(s, "Add event step",
             "Pick the piece event 01 lays next, then click where on the map it lands.", null));
-        yield return Dialog(w, "ExAnimSlot", () => new ExAnimSlotWindow(s.ExAnimSlots(true)[0], s.ExAnimAltFile(true), true));
         yield return Dialog(w, "FirstRun", () => new FirstRunWindow());
         yield return Dialog(w, "GfxBrowser", () => New<GfxBrowserWindow>(s, $"Load into this level's {s.GfxBins[0].Name} bin"));
         yield return Dialog(w, "GfxHeader", () =>

@@ -316,10 +316,10 @@ public partial class MainWindow
     /// <summary>The type dropdown: the everyday types, or the engine's whole catalog when Advanced is on.</summary>
     private ComboBox AnimTypeBox(ExAnimation.Slot sel, bool adv)
     {
-        var types = (adv ? ExAnimSlotWindow.Types
-                         : ExAnimSlotWindow.Types.Where(t => t.Code is <= 0x08 or 0x0F or 0x11)).ToList();
+        var types = (adv ? AnimTypes
+                         : AnimTypes.Where(t => t.Code is <= 0x08 or 0x0F or 0x11)).ToList();
         if (types.All(t => t.Code != sel.Type))
-            types.Add(ExAnimSlotWindow.Types.First(t => t.Code == sel.Type));
+            types.Add(AnimTypes.First(t => t.Code == sel.Type));
         var type = new ComboBox { ItemsSource = types.Select(t => t.Name).ToList(), Width = 250,
                                   SelectedIndex = Math.Max(0, types.FindIndex(t => t.Code == sel.Type)) };
         type.SelectionChanged += (_, _) =>
@@ -339,10 +339,10 @@ public partial class MainWindow
     /// <summary>The trigger dropdown, culled the same way as the types.</summary>
     private ComboBox AnimTriggerBox(ExAnimation.Slot sel, bool adv)
     {
-        var trigs = (adv ? ExAnimSlotWindow.Triggers
-                         : ExAnimSlotWindow.Triggers.Where(t => t.Code <= 0x04)).ToList();   // None..Have Star
+        var trigs = (adv ? AnimTriggers
+                         : AnimTriggers.Where(t => t.Code <= 0x04)).ToList();   // None..Have Star
         if (trigs.All(t => t.Code != sel.Trigger))
-            trigs.Add(ExAnimSlotWindow.Triggers.First(t => t.Code == sel.Trigger));
+            trigs.Add(AnimTriggers.First(t => t.Code == sel.Trigger));
         var trig = new ComboBox { ItemsSource = trigs.Select(t => t.Name).ToList(), Width = 210,
                                   SelectedIndex = Math.Max(0, trigs.FindIndex(t => t.Code == sel.Trigger)) };
         trig.SelectionChanged += (_, _) =>
@@ -489,8 +489,8 @@ public partial class MainWindow
     }
     private static string SlotTitle(ExAnimation.Slot s)
     {
-        string type = ExAnimSlotWindow.Types.FirstOrDefault(t => t.Code == s.Type).Name ?? $"type {s.Type:X2}";
-        string trig = s.Trigger == 0 ? "" : " · " + (ExAnimSlotWindow.Triggers.FirstOrDefault(t => t.Code == s.Trigger).Name ?? $"trigger {s.Trigger:X2}");
+        string type = AnimTypes.FirstOrDefault(t => t.Code == s.Type).Name ?? $"type {s.Type:X2}";
+        string trig = s.Trigger == 0 ? "" : " · " + (AnimTriggers.FirstOrDefault(t => t.Code == s.Trigger).Name ?? $"trigger {s.Trigger:X2}");
         return s.IsPalette ? $"{type} → colour {s.DestColor:X2}{trig}" : $"{type} → {s.DestTile:X3}{trig}";
     }
 
@@ -523,7 +523,7 @@ public partial class MainWindow
         await pick.ShowDialog(this);
         if (pick.Picked is not { } tile) return;
 
-        int word = ExAnimSlotWindow.TileToWord(tile, pick.PickedAlt, alt);
+        int word = AnimTileToWord(tile, pick.PickedAlt, alt);
         if (word < 0) return;
         bool useAlt = pick.PickedAlt;
         var frames = (ushort[])sel.Frames.Clone();
@@ -573,5 +573,55 @@ public partial class MainWindow
             a.AddRange(b);
         }
         return s with { FrameCount = n - 1, Frames = [.. a] };
+    }
+
+    // ---- what the record's codes mean ----
+
+    /// <summary>LM's names for the slot types, by code.</summary>
+    private static readonly (int Code, string Name)[] AnimTypes =
+    [
+        (0x01, "8x8 — 1 tile"), (0x02, "16x8 — 2 tiles in a row"), (0x03, "24x8 — 3 tiles in a row"), (0x04, "32x8 — 4 tiles in a row"),
+        (0x05, "40x8 — 5 tiles in a row"), (0x06, "48x8 — 6 tiles in a row"), (0x07, "56x8 — 7 tiles in a row"), (0x08, "64x8 — 8 tiles in a row"),
+        (0x09, "12 tiles in a row"), (0x0A, "16 tiles in a row"), (0x0B, "20 tiles in a row"), (0x0C, "24 tiles in a row"),
+        (0x0D, "28 tiles in a row"), (0x0E, "32 tiles in a row"), (0x0F, "8x8 — 1 tile, 2bpp (layer 3)"), (0x10, "8x16 — 2 tiles stacked"),
+        (0x11, "16x16 — 4 tiles"), (0x12, "32x16 — 8 tiles"), (0x13, "Palette"), (0x14, "Palette + working copies"),
+        (0x15, "Palette + working, stop on fade"), (0x16, "Palette back area colour"),
+        (0x17, "Palette back area colour, stop on fade"), (0x18, "Palette rotate right"),
+        (0x19, "Palette rotate right, reverse on trigger"), (0x1A, "Palette rotate left"),
+        (0x1B, "Palette rotate left, reverse on trigger"),
+    ];
+
+    /// <summary>LM's names for the triggers, by code.</summary>
+    private static readonly (int Code, string Name)[] AnimTriggers = BuildAnimTriggers();
+
+    private static (int, string)[] BuildAnimTriggers()
+    {
+        var t = new List<(int, string)>
+        {
+            (0x00, "None"), (0x01, "POW"), (0x02, "Silver POW"), (0x03, "ON/OFF"), (0x04, "Have Star"),
+            (0x05, "Timer < 100 (unverified code)"), (0x06, "Timer < 100 one shot (unverified code)"),
+            (0x07, ">= 5 Yoshi coins (unverified code)"), (0x08, ">= 5 Yoshi coins one shot (unverified code)"),
+        };
+        for (int n = 0; n < 16; n++) t.Add((0x10 + n, $"Manual {n:X}"));
+        for (int n = 0; n < 16; n++) t.Add((0x20 + n, $"Custom {n:X}"));
+        for (int n = 0; n < 16; n++) t.Add((0x30 + n, $"One shot {n:X}"));
+        return [.. t];
+    }
+
+    /// <summary>LM tile number → record word: RAM address for the AN1/AN2/Mario ranges, byte
+    /// offset for the alternate file. -1 when the tile is outside every range.</summary>
+    private static int AnimTileToWord(int tile, bool alt, int altFileIndex)
+    {
+        if (alt)
+        {
+            int lo = 0xC00 + altFileIndex * 0x400;
+            return tile >= lo && tile < lo + 0x400 ? (tile - lo) * 0x20 : -1;
+        }
+        return tile switch
+        {
+            >= 0x600 and < 0x858 => 0x7D00 + (tile - 0x600) * 0x20,
+            >= 0x900 and < 0xBE8 => 0x2000 + (tile - 0x900) * 0x20,
+            _ => -1,
+        };
     }
 }

@@ -108,21 +108,15 @@ public sealed class LevelScene
         bool vertical = rom.IsVerticalMode(level.Header.LevelMode);
         var backdrop = new uint[4];
         var palettes = new Palette?[4];
+        var fg = new Gfx.FgTiles?[4];
         int w = 0, h = 0;
         Parallel.For(0, 4, p =>
         {
             // The palette comes FIRST and is handed to the tile composers: an edited colour has
             // to reach the tile caches, not just the backdrop, or the level keeps showing the
             // ROM's colours while the swatch shows the new one.
-            var pal = Palette.Load(rom, level.Header, levelNum, p);
-            if (paletteEdits is not null)
-                foreach (var (i, c) in paletteEdits)
-                {
-                    if (i is < 0 or > 255) continue;
-                    pal.Bgr[i] = c;
-                    pal.Rgba[i] = Palette.ToRgba(c);
-                }
-            var fgp = Gfx.FgTiles.Load(rom, level.Header.Tileset, levelNum, p);
+            var pal = EditedPalette(rom, level.Header, levelNum, p, paletteEdits);
+            var fgp = fg[p] = Gfx.FgTiles.Load(rom, level.Header.Tileset, levelNum, p);
             caches[p] = Map16.ComposeAll(rom, level.Header, fgp, pal);
             pipes[p] = Map16.ComposePipes(rom, fgp, pal, vertical);
             palettes[p] = pal;
@@ -130,7 +124,7 @@ public sealed class LevelScene
             // Always, not only when layer 2 is a background image: these 0x200 defs are the Map16
             // editor's BG bank and the drawer's BG sheet, which a level whose layer 2 is an object
             // stream still edits — and until now saw as a black bank.
-            bgCaches[p] = Map16.ComposeAllBg(rom, level.Header, levelNum, p, pal);
+            bgCaches[p] = Map16.ComposeAllBg(rom, fgp, pal);
 
             // Layer 3 does not animate, so one surface serves every phase — but it is rendered
             // per phase anyway because the palette can differ, and it is cheap next to the level.
@@ -156,7 +150,7 @@ public sealed class LevelScene
             Grid = grid, Backdrop = backdrop, Palettes = palettes,
             BgImage = bgImage, BgCaches = bgCaches, BgPeriod = bgPeriod, HalfL2 = halfL2, L2Caches = l2Caches, Layer2 = layer2,
             Pipes = pipes, L2Pipes = l2Pipes, Vertical = vertical,
-            Sprites = spriteData, Overlay = overlay, VisibleRows = visRows,
+            Sprites = spriteData, Overlay = overlay, VisibleRows = visRows, fg = fg,
         };
     }
 
@@ -195,37 +189,31 @@ public sealed class LevelScene
         return new Map16.Layer3Draw(lp, front, lw, lh, screens, ox, oy, Translucent: adv?.CgAdSub == true);
     }
 
-    /// <summary>The Map16 tile sheet for the palette drawer, 16 tiles per row — the same
-    /// composition the level uses, so a tile looks identical in both places.</summary>
-    /// <summary>One half of the FG picker sheet: banks 0-1 (tiles 0-0x3FFF) or, for
-    /// <paramref name="half"/> 1, banks 2-3 (LM's pages 40-7F). Two images because one covering
+    /// <summary>One half of the Map16 tile sheet for the palette drawer, 16 tiles per row — the same
+    /// composition the level uses, so a tile looks identical in both places: banks 0-1 (tiles 0-0x3FFF)
+    /// or, for <paramref name="half"/> 1, banks 2-3 (LM's pages 40-7F). Two images because one covering
     /// all 0x8000 tiles would be 32768px tall, past what a GPU texture holds; each half is cut
     /// at the last tile it has, and is empty when it has none.</summary>
     public (uint[] Px, int W, int H) Sheet(int phase = 0, int half = 0)
     {
-        var cache = TileCaches[phase & 3];
-        int from = half * 0x4000, count = Math.Clamp(cache.Length - from, 0, 0x4000);
-        return count == 0 ? ([], 0, 0) : Map16.ComposeSheet(cache, from, count);
+        return sheets[(half & 1) * 4 + (phase & 3)] ??= Compose();
+
+        (uint[], int, int) Compose()
+        {
+            var cache = TileCaches[phase & 3];
+            int from = half * 0x4000, count = Math.Clamp(cache.Length - from, 0, 0x4000);
+            return count == 0 ? ([], 0, 0) : Map16.ComposeSheet(cache, from, count);
+        }
     }
 
-    /// <summary>The layer-2 background drawn as pixels — <paramref name="cols"/> columns wide
-    /// (two screens side by side is how it repeats) by <paramref name="rows"/> rows. Empty when
-    /// layer 2 is an object stream rather than a background image.</summary>
-    public (uint[] Px, int W, int H) BgSurface(int cols, int rows, int phase)
-    {
-        if (BgImage is not { } bg || BgCaches[phase & 3] is not { } cache) return ([], 0, 0);
-        int w = cols * 16, h = rows * 16;
-        var img = new uint[w * h];
-        // Colour 0 is transparent in a BG tile, and what shows through it in game is the back
-        // area colour — the same backdrop ComposeLevel lays down before layer 2.
-        if (Palettes[phase & 3] is { } pal) Array.Fill(img, pal.Rgba[0]);
-        Map16.DrawBgImage(img, w, h, cols, bg, cache, Math.Max(rows, BgPeriod));
-        return (img, w, h);
-    }
+    /// <summary>The picker sheets composed from the caches as they are now — the FG halves' phases, then
+    /// the BG bank's. Kept because the drawer and the Map16 canvas each ask for all of them after every
+    /// edit; dropped (<see cref="Array.Clear(Array)"/>) wherever a tile cache is recomposed.</summary>
+    private readonly (uint[] Px, int W, int H)?[] sheets = new (uint[], int, int)?[12];
 
     /// <summary>The BG Map16 defs as a picker sheet — the fixed 0x200 at $0D9100.</summary>
     public (uint[] Px, int W, int H) BgSheet(int phase = 0)
-        => BgCaches[phase & 3] is { } cache ? Map16.ComposeSheet(cache) : ([], 0, 0);
+        => sheets[8 + (phase & 3)] ??= BgCaches[phase & 3] is { } cache ? Map16.ComposeSheet(cache) : ([], 0, 0);
 
     /// <summary>LM's default-empty definition (4 × word 0x1004, the bytes GrowRange fills a new
     /// page with) drawn in this level's graphics: what every FG page that has no defs yet looks
@@ -238,7 +226,7 @@ public sealed class LevelScene
 
     /// <summary>GFX per phase, kept across recolours. Loading it is the expensive half of a
     /// compose and a colour change cannot move it.</summary>
-    private readonly Gfx.FgTiles?[] fg = new Gfx.FgTiles?[4];
+    private Gfx.FgTiles?[] fg = new Gfx.FgTiles?[4];
 
     /// <summary>
     /// Recompose every phase for a changed PALETTE, in place. A colour is an input to
@@ -261,7 +249,7 @@ public sealed class LevelScene
     {
         void Phase(int p)
         {
-            var pal = PaletteFor(rom, levelNum, p, edits);
+            var pal = EditedPalette(rom, Level.Header, levelNum, p, edits);
             var tiles = Fg(rom, levelNum, p);
 
             Palettes[p] = pal;
@@ -270,16 +258,21 @@ public sealed class LevelScene
             BgCaches[p] = Map16.ComposeAllBg(rom, tiles, pal);
             RecomposeLayer2AndPipes(rom, p, tiles, pal);
 
-            Phases[p] = Map16.ComposeLevelInto(Phases[p] ?? new uint[Width * Height],
-                                               TileCaches[p], pal.Rgba[0], Grid,
-                                               BgImage, BgCaches[p], Layer2, VisibleRows, bgPeriod: BgPeriod, halfL2: HalfL2,
-                                               l2Cache: L2Caches[p], pipes: Pipes[p], l2Pipes: L2Pipes[p] ?? Pipes[p]);
+            ComposePhase(p);
             DrawOverlay(p);
         }
 
+        Array.Clear(sheets);
         if (onlyPhase is { } q) Phase(q & 3);
         else Parallel.For(0, 4, Phase);
     }
+
+    /// <summary>One whole phase again, in place, from the caches and palette it has now.</summary>
+    private void ComposePhase(int p)
+        => Phases[p] = Map16.ComposeLevelInto(Phases[p] ?? new uint[Width * Height],
+                                              TileCaches[p], Palettes[p]!.Rgba[0], Grid,
+                                              BgImage, BgCaches[p], Layer2, VisibleRows, bgPeriod: BgPeriod, halfL2: HalfL2,
+                                              l2Cache: L2Caches[p], pipes: Pipes[p], l2Pipes: L2Pipes[p] ?? Pipes[p]);
 
     /// <summary>The caches that follow the tile caches: layer 2's recoloured copy, where it has one, and the pipe sets.</summary>
     private void RecomposeLayer2AndPipes(Rom rom, int p, Gfx.FgTiles tiles, Palette pal)
@@ -290,9 +283,10 @@ public sealed class LevelScene
         if (L2Pipes[p] is not null) L2Pipes[p] = Map16.ComposePipes(rom, tiles, pal, Vertical, bits);
     }
 
-    private Palette PaletteFor(Rom rom, int levelNum, int p, IReadOnlyDictionary<int, ushort>? edits)
+    /// <summary>A phase's palette with the level's colour edits over it.</summary>
+    private static Palette EditedPalette(Rom rom, LevelHeader header, int levelNum, int p, IReadOnlyDictionary<int, ushort>? edits)
     {
-        var pal = Palette.Load(rom, Level.Header, levelNum, p);
+        var pal = Palette.Load(rom, header, levelNum, p);
         if (edits is not null)
             foreach (var (i, c) in edits)
             {
@@ -326,6 +320,7 @@ public sealed class LevelScene
     {
         if (tiles.Count == 0) return;
         var set = tiles as HashSet<int> ?? [.. tiles];
+        Array.Clear(sheets);
 
         // Painting an empty page allocated it: the caches still have the old tile count, and
         // ComposeInto ignores tiles past its end — which is how a freshly painted page stayed
@@ -343,7 +338,7 @@ public sealed class LevelScene
         bool bgEdited = set.Any(t => t >= Map16.BgTileBase);
         Parallel.For(0, 4, p =>
         {
-            var pal = PaletteFor(rom, levelNum, p, edits);
+            var pal = EditedPalette(rom, Level.Header, levelNum, p, edits);
             Palettes[p] = pal;
             var tiles = Fg(rom, levelNum, p);
             Map16.ComposeInto(TileCaches[p], rom, Level.Header, tiles, pal, set);
@@ -352,10 +347,7 @@ public sealed class LevelScene
         });
         // A background image is drawn from those caches, so the level shows the edit too. (Every phase's palette was set above.)
         if (bgEdited && BgImage is not null)
-            for (int p = 0; p < 4; p++)
-                Phases[p] = Map16.ComposeLevelInto(Phases[p] ?? new uint[Width * Height], TileCaches[p],
-                                                   Palettes[p]!.Rgba[0], Grid, BgImage, BgCaches[p], Layer2, VisibleRows, bgPeriod: BgPeriod,
-                                                   halfL2: HalfL2, l2Cache: L2Caches[p], pipes: Pipes[p], l2Pipes: L2Pipes[p] ?? Pipes[p]);
+            Parallel.For(0, 4, ComposePhase);
 
         // The grid is small (a full-width level is under 14k cells) and scanning it beats
         // tracking a tile→cells index that every object edit would have to maintain.
@@ -400,22 +392,21 @@ public sealed class LevelScene
         for (int p = 0; p < 4; p++)
         {
             if (Phases[p] is not { } img) continue;
-            uint bg = Backdrop[p];
-            for (int y = 0; y < 16; y++)
-                for (int x = 0; x < 16; x++) img[(py + y) * Width + px + x] = bg;
+            for (int y = 0; y < 16; y++) img.AsSpan((py + y) * Width + px, 16).Fill(Backdrop[p]);
 
             if (BgImage is { } bgi && BgCaches[p] is { } bgc && cy % PipeDream.BgImage.CustomRows is var row && row < BgPeriod)
             {
                 // 2-screen horizontal repeat, 32-row vertical wrap; only BgPeriod rows hold picture (Map16.DrawBgImage).
                 int within = cx & 0x1F;
                 int idx = bgi[PipeDream.BgImage.Cell(within, row)];
-                Blit(img, bgc[idx & 0x1FF], px, py, HalfL2);
+                Map16.Blit(img, Width, bgc[idx & 0x1FF], px, py, HalfL2);
             }
-            else if (Layer2 is { } l2) DrawTile(img, l2.Get(cx, cy), L2Caches[p] ?? TileCaches[p], px, py, HalfL2,
-                                                      (L2Pipes[p] ?? Pipes[p])?.At(l2.Get(cx, cy), cx, cy));
+            else if (Layer2 is { } l2)
+                Map16.DrawCell(img, Width, l2.Get(cx, cy), cx, cy, L2Caches[p] ?? TileCaches[p], HalfL2, L2Pipes[p] ?? Pipes[p]);
 
-            DrawTile(img, Grid.Get(cx, cy), TileCaches[p], px, py, picture: Pipes[p]?.At(Grid.Get(cx, cy), cx, cy));
+            Map16.DrawCell(img, Width, Grid.Get(cx, cy), cx, cy, TileCaches[p], half: false, Pipes[p]);
         }
+        OverlayStale = true;
     }
 
     /// <summary>Re-blit the sprite overlay over the whole image. Sprites are drawn last and
@@ -423,8 +414,12 @@ public sealed class LevelScene
     /// re-blits after applying dirty cells for the same reason.</summary>
     public void RedrawOverlay()
     {
-        for (int p = 0; p < 4; p++) DrawOverlay(p);
+        Parallel.For(0, 4, DrawOverlay);
+        OverlayStale = false;
     }
+
+    /// <summary>Cells were recomposed since the overlay was last drawn, so sprites over them are cut.</summary>
+    public bool OverlayStale { get; private set; }
 
     private void DrawOverlay(int p)
     {
@@ -454,34 +449,5 @@ public sealed class LevelScene
                 { RecomposeCell(x, y); changed++; }
         if (changed > 0) RedrawOverlay();
         return changed;
-    }
-
-    /// <param name="picture">The tile's picture when the cell draws it from elsewhere — a pipe set by screen
-    /// (Map16.PipeColours) — rather than from <paramref name="cache"/>.</param>
-    private void DrawTile(uint[] img, int tile, uint[][] cache, int px, int py, bool half = false, uint[]? picture = null)
-    {
-        if (tile == Map16Grid.Empty) return;
-        // Out-of-range or marker tiles draw magenta, as the ImGui canvas does, so a bad tile
-        // number is visible rather than silently transparent.
-        uint[]? t = (tile & ObjectEngine.Marker) != 0 || tile >= cache.Length ? null : picture ?? cache[tile];
-        if (t is null)
-        {
-            for (int y = 0; y < 16; y++)
-                for (int x = 0; x < 16; x++) img[(py + y) * Width + px + x] = 0xFFFF00FFu;
-            return;
-        }
-        Blit(img, t, px, py, half);
-    }
-
-    private void Blit(uint[] img, uint[] tile, int px, int py, bool half = false)
-    {
-        for (int y = 0; y < 16; y++)
-            for (int x = 0; x < 16; x++)
-            {
-                uint c = tile[y * 16 + x];
-                if (c == 0) continue;
-                int i = (py + y) * Width + px + x;
-                img[i] = Map16.Over(img[i], half ? Map16.Half(c) : c);
-            }
     }
 }

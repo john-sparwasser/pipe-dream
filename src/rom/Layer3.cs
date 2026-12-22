@@ -517,14 +517,6 @@ public static class Layer3
         SetNib(r, 15, v & 0xF);
     }
 
-    /// <summary>
-    /// The twelve auto-scroll entries — the ones that move layer 3 on their own rather than as a
-    /// fraction of layer 1. Codes 0x06-0x11: a speed in 8.8 fixed point accumulated per frame,
-    /// from LM's table (CONTRACT §12b). The tide variant of them (a level whose `$1403` is
-    /// non-zero) is the one part still unported.
-    /// </summary>
-    public static bool IsAutoScroll(int dropdownIndex) => dropdownIndex is >= 9 and <= 20;
-
     /// <summary>A stored scroll code back to its place in LM's dropdown. An unknown code falls
     /// back to "None" rather than throwing — the code space has gaps (0x12-0x17) that no list
     /// entry names, and a record can hold one.</summary>

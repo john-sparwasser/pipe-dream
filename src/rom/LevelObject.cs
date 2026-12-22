@@ -72,15 +72,6 @@ public readonly struct LevelObject
     public int ExitScreen => Y;
 
     /// <summary>
-    /// The EXTENDED flag layout, marked by X-nibble bit 2 (RomPrep §V7, and Lunar Magic's own).
-    /// It repurposes the nibble the vanilla handler threw away: bit0 becomes the destination's
-    /// bit 8 — the only way an exit can name a level above $0FF, since vanilla takes that bit
-    /// from the submap the player is standing on — and bit3 feeds $192A.
-    ///
-    /// A ROM without the patch ignores bit 2 entirely: it stores `XNibble &amp; 1` and reads
-    /// nothing back, so an extended exit degrades to its low byte rather than misbehaving.
-    /// </summary>
-    /// <summary>
     /// The flags byte this exit puts in $19D8,X — the thing every reader downstream actually
     /// decodes. Both forms carry it, in different places: the vanilla object's is its X nibble
     /// ($0DA531), and LM's word form's is the HIGH BYTE of its two-byte word ($0DE1B0 does
@@ -89,6 +80,15 @@ public readonly struct LevelObject
     /// </summary>
     public int ExitFlags => IsLmSecondaryExit ? (ExtraByte >> 8) & 0xFF : XNibble;
 
+    /// <summary>
+    /// The EXTENDED flag layout, marked by X-nibble bit 2 (RomPrep §V7, and Lunar Magic's own).
+    /// It repurposes the nibble the vanilla handler threw away: bit0 becomes the destination's
+    /// bit 8 — the only way an exit can name a level above $0FF, since vanilla takes that bit
+    /// from the submap the player is standing on — and bit3 feeds $192A.
+    ///
+    /// A ROM without the patch ignores bit 2 entirely: it stores `XNibble &amp; 1` and reads
+    /// nothing back, so an extended exit degrades to its low byte rather than misbehaving.
+    /// </summary>
     public bool ExitIsExtended => (ExitFlags & 4) != 0;
 
     /// <summary>Water only exists in the vanilla layout — the extended one spends that bit on

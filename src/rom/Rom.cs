@@ -22,9 +22,7 @@ public sealed class Rom
     // Parsed SNES internal header (CONTRACT §1).
     public readonly string Title;
     public readonly byte MapMode;         // $FFD5 — 0x20 = LoROM
-    public readonly byte CartType;        // $FFD6
     public readonly byte RomSizeCode;     // $FFD7 — log2(KB)
-    public readonly byte SramSizeCode;    // $FFD8
     public readonly ushort Checksum;      // $FFDE
     public readonly ushort ChecksumComplement; // $FFDC
 
@@ -43,9 +41,7 @@ public sealed class Rom
         int h = 0x7FC0 + HeaderOffset;
         Title = Encoding.ASCII.GetString(Data, h, 21).TrimEnd();
         MapMode = Data[h + 0x15];
-        CartType = Data[h + 0x16];
         RomSizeCode = Data[h + 0x17];
-        SramSizeCode = Data[h + 0x18];
         ChecksumComplement = (ushort)(Data[h + 0x1C] | (Data[h + 0x1D] << 8));
         Checksum = (ushort)(Data[h + 0x1E] | (Data[h + 0x1F] << 8));
     }
@@ -200,12 +196,10 @@ public sealed class Rom
     public const int LmAltExGfxTable = 0x03BCC0;
     public const int LmEntranceLayer2 = 0x06FA00;
 
-    /// <summary>Bytes 6-9 are LM's midway tables, wherever this ROM keeps them (per-ROM, 0x200
-    /// apart); like the method-2 bytes they are read as zero and dropped on write where the
-    /// routine that consumes them is absent.</summary>
     /// <summary>Bytes 0-3 always; 4, 5 and 10 ($05DE00, $06FC00, $06FE00) where LM's method-2
-    /// routine is; 6-9 where its midway routine is; 11 where its level-height engine is. -1 = not on
-    /// this base.</summary>
+    /// routine is; 6-9, its midway tables (0x200 apart, placed per ROM), where its midway
+    /// routine is; 11 where its level-height engine is. -1 = not on this base: such a byte reads as
+    /// zero and is dropped on write.</summary>
     private int MainEntranceByteAddr(int t, int level) => t switch
     {
         < 4 => MainEntranceTables[t] + level,

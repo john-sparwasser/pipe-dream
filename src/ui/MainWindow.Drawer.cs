@@ -30,6 +30,26 @@ public partial class MainWindow
     /// <summary>The left drawer: the Tiles bank and lasso, the sprite/object tabs, the Palette pane, and the pane sizing.</summary>
     private void WireDrawer()
     {
+        WireTileBank();
+        FindCatalogs();
+        WirePaletteScope();
+        WireSwatches();
+        KeepAltClicksOffTheMenu();
+        WirePicker();
+        WireCatalogs();
+
+        drawer.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty) OnDrawerVisibilityChanged();
+        };
+
+        ApplyDrawerPane(Pane.Level);
+        drawer.AddHandler(PointerWheelChangedEvent, DrawerWheel, RoutingStrategies.Tunnel);
+    }
+
+    /// <summary>The Tiles pane: which bank it shows, and what picking or lassoing in it arms.</summary>
+    private void WireTileBank()
+    {
         bankBox.SelectionChanged += (_, _) =>
         {
             palette.Bank = Math.Max(0, bankBox.SelectedIndex);
@@ -53,7 +73,11 @@ public partial class MainWindow
             selLabel.Text = $"{b.W}x{b.H} tiles";
             SetBrush(b.Tiles, b.W, b.H);
         };
+    }
 
+    /// <summary>The tab strip and the sprite and object catalogs behind it.</summary>
+    private void FindCatalogs()
+    {
         // ---- drawer tabs: Map16 tiles / sprite catalog / object catalog ----
         paletteTabs = this.GetControl<TabStrip>("PaletteTabs");
         spritePanel = this.GetControl<DockPanel>("SpritePanel");
@@ -62,7 +86,11 @@ public partial class MainWindow
         objectList = this.GetControl<ListBox>("ObjectList");
         loadedOnly = this.GetControl<CheckBox>("LoadedOnly");
         spFilesLabel = this.GetControl<TextBlock>("SpFiles");
+    }
 
+    /// <summary>The Palette pane's controls, and whose colours it shows: the level's, or a submap's.</summary>
+    private void WirePaletteScope()
+    {
         palettePanel = this.GetControl<DockPanel>("PalettePanel");
         paletteLayer3 = this.GetControl<CheckBox>("PaletteLayer3");
         paletteLayer3.PointerEntered += (_, _) => PreviewLayer3Palette(true);
@@ -71,7 +99,6 @@ public partial class MainWindow
         paletteNote = this.GetControl<TextBlock>("PaletteNote");
         paletteIndex = this.GetControl<TextBlock>("PaletteIndex");
         paletteColor = this.GetControl<TextBlock>("PaletteColor");
-        paletteReset = this.GetControl<Button>("PaletteReset");
         paletteExport = this.GetControl<Button>("PaletteExport");
         paletteImport = this.GetControl<Button>("PaletteImport");
         palScopeTabs = this.GetControl<TabStrip>("PalScopeTabs");
@@ -83,7 +110,11 @@ public partial class MainWindow
         palScopeTabs.SelectionChanged += (_, _) => ApplyPaletteScope();
         palSubmap.SelectionChanged += (_, _) => { if (palettePanel.IsVisible) RefreshPaletteTab(); };
         palSpecialPassed.IsCheckedChanged += (_, _) => { paletteGrid.Select(-1); RefreshPaletteTab(); };
+    }
 
+    /// <summary>The swatch grid, and the background colour's own swatch above it.</summary>
+    private void WireSwatches()
+    {
         paletteGrid.IsEdited = SwatchEdited;
         paletteGrid.IsDisabled = OwSwatchFixed;
         // No hover tip: the footer reads out the swatch under the pointer, and the selected one
@@ -110,11 +141,21 @@ public partial class MainWindow
         paletteGrid.CopyGestures = paletteBg.CopyGestures = true;
         paletteGrid.GradientHere += (_, i) => GradientSwatches(i);
         paletteBg.GradientHere += (_, _) => GradientSwatches(0);
-        // Avalonia opens the main menu when Alt is let go unless another KEY went down while it
-        // was held — a click does not count, so every Alt+click on a swatch left the menu bar
-        // holding the keyboard (seen in the app on Windows). Undo that, for these clicks only:
-        // Alt on its own still opens the menu. The close is posted rather than done in place, so
-        // it lands after Avalonia's own Alt-up handler whichever of the two runs first.
+        paletteGrid.QuietSelect += (_, i) => { paletteBg.Select(-1); ShowPaletteColor(i); };
+        paletteBg.QuietSelect += (_, _) => { paletteGrid.Select(0); ShowPaletteColor(0); };
+        paletteGrid.CopyHere += (_, i) => CopySwatch(i);
+        paletteBg.CopyHere += (_, _) => CopySwatch(0);
+    }
+
+    /// <summary>
+    /// Avalonia opens the main menu when Alt is let go unless another KEY went down while it
+    /// was held — a click does not count, so every Alt+click on a swatch left the menu bar
+    /// holding the keyboard (seen in the app on Windows). Undo that, for these clicks only:
+    /// Alt on its own still opens the menu. The close is posted rather than done in place, so
+    /// it lands after Avalonia's own Alt-up handler whichever of the two runs first.
+    /// </summary>
+    private void KeepAltClicksOffTheMenu()
+    {
         bool altSwatchClick = false;
         AddHandler(PointerPressedEvent, (_, e) =>
         {
@@ -131,10 +172,11 @@ public partial class MainWindow
                 paletteGrid.Focus();
             });
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        paletteGrid.QuietSelect += (_, i) => { paletteBg.Select(-1); ShowPaletteColor(i); };
-        paletteBg.QuietSelect += (_, _) => { paletteGrid.Select(0); ShowPaletteColor(0); };
-        paletteGrid.CopyHere += (_, i) => CopySwatch(i);
-        paletteBg.CopyHere += (_, _) => CopySwatch(0);
+    }
+
+    /// <summary>The colour picker, and the undo stroke that lasts as long as it is open.</summary>
+    private void WirePicker()
+    {
         picker.ColorChanged += (_, c) => OnPickerColor(c);
         picker.Confirmed += (_, _) => pickerFlyout.Hide();     // the Closed handler below ends the stroke
         pickerFlyout.Content = picker;
@@ -151,7 +193,11 @@ public partial class MainWindow
             AdoptSession();                // the phases and sheets the live drag skipped
             if (PaletteScopeOverworld) RepaintOverworld();
         };
+    }
 
+    /// <summary>The tabs, and what picking in the sprite and object catalogs arms on the canvas.</summary>
+    private void WireCatalogs()
+    {
         paletteTabs.SelectionChanged += (_, _) => OnPaletteTab();
         loadedOnly.IsCheckedChanged += (_, _) => ApplySpriteFilter();
         spriteList.SelectionChanged += (_, _) =>
@@ -166,14 +212,6 @@ public partial class MainWindow
             canvas.CatalogObject = it.Number;
             canvas.InvalidateVisual();
         };
-
-        drawer.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == IsVisibleProperty) OnDrawerVisibilityChanged();
-        };
-
-        ApplyDrawerPane(Pane.Level);
-        drawer.AddHandler(PointerWheelChangedEvent, DrawerWheel, RoutingStrategies.Tunnel);
     }
 
     // ---- drawer tabs ----

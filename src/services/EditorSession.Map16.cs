@@ -41,7 +41,6 @@ public sealed partial class EditorSession
         objectCatalog = null;
         if (Map16?.CommittedTiles is { } tiles) Scene.RecomposeTiles(Rom, LevelNum, tiles, paletteEdits);
         else Recolour();
-        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     // ---- picker sheets ----
@@ -53,6 +52,7 @@ public sealed partial class EditorSession
         if (Scene is not { } s) return (new uint[4][], 0, 0);
         var px = new uint[4][];
         int w = 0, h = 0;
+        Parallel.For(0, 4, p => s.Sheet(p, half));       // composes what is stale; the scene keeps them
         for (int p = 0; p < 4; p++) (px[p], w, h) = s.Sheet(p, half);
         return (px, w, h);
     }

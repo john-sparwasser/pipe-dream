@@ -55,7 +55,6 @@ public sealed partial class EditorSession
                     for (int cx = x0 >> 4; cx <= (x1 - 1) >> 4; cx++)
                         Scene.RecomposeCell(cx, cy);
         DrawSprites(sp.Sprites);
-        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>

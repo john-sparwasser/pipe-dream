@@ -2110,8 +2110,8 @@ slot written by our writer (RomPrepTests.v11_exanimation_engine_runs_a_written_s
 WRITERS: Rom.WriteLevelExAnim / WriteGlobalExAnim (ExAnimation.Encode = ParseSlots⁻¹, RATS
 allocate/release, table entry / setup immediates); Rom.SetLmAltExGfx for files 60-63 ($03BCC0).
 PROJECT: ProjectFile.ExAnimation (record hex per level + global), files 60-63 in Gfx["060".."063"];
-RomBuilder.ReplayExAnimation shared by build and hydrate. UI: Animations mode (slot lists +
-ExAnimSlotWindow). NOT transplanted: LM's $0FEFDB metadata bytes (LM bookkeeping, unknown meaning).
+RomBuilder.ReplayExAnimation shared by build and hydrate. UI: Animations mode
+(the timeline). NOT transplanted: LM's $0FEFDB metadata bytes (LM bookkeeping, unknown meaning).
 
 PREP V17 transplants LM's OVERWORLD ExAnimation hack — the separate one LM 2.40 added, not the
 level engine (LmOwExAnimEngine; RomPrep.AppendV17Stamps): the 0xC20 blob from a vanilla ROM LM

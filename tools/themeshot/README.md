@@ -44,6 +44,4 @@ Stand-ins, where the real value would be wrong for a screenshot:
 - `RomInfo`: the temp folder in the file path is replaced with `/Users/mario/Hacks`.
 - `TilePicker` (first image): switched to the AN1 source. It opens on file 60, which is blank on a
   vanilla base.
-- `BackgroundPicker` and `ExAnimSlot`: nothing in the app opens these. They are built from
-  `Backgrounds()` and the seeded slot.
 - `LocateBase`: real text, taken from opening a copy of the project with no base ROM beside it.

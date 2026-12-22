@@ -66,6 +66,55 @@ public class LevelHeightTests(ITestOutputHelper log)
         Assert.NotEqual(1, owners.Get(3, 8));
     }
 
+    /// <summary>The editor re-renders at the level's own height. It used to fall back to 27 rows, so
+    /// the grid changed shape on load and nothing below row 26 could be painted. What is painted down
+    /// there has to stay there: the project file once dropped the 32-row band, and row 60 came back
+    /// as row 28.</summary>
+    [RealRomFact]
+    public void a_taller_level_is_edited_saved_and_built_at_its_height()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "pdtall-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var s = new Services.EditorSession();
+            Assert.True(s.NewProject(dir, TestRom.RealRomPath), s.Status);
+            s.ShowLevel(0x105);
+            s.ApplyHeader(s.Header!.Value with { Screens = 6 });          // 149 rows leave room for six columns
+            s.ApplyEntry(s.MainEntrance!.Value with { HeightIndex = 0x17 });
+            Assert.Equal((96, 149), (s.Scene!.Grid.Width, s.Scene.Grid.Height));
+
+            Assert.True(s.Edit!.Paint(3, 60, 0x130));
+            s.Edit.EndStroke();
+            Assert.Equal((96, 149), (s.Scene.Grid.Width, s.Scene.Grid.Height));
+            Assert.NotNull(s.Edit.ObjectAt(3, 60));                       // the engine drew it, not just the brush
+            s.Save();
+            s.Build();
+
+            var again = new Services.EditorSession();
+            Assert.True(again.OpenProject(s.Project!.FilePath), again.Status);
+            again.ShowLevel(0x105);
+            Assert.Equal(0x130, again.Scene!.Grid.Get(3, 60));
+
+            var built = Rom.Load(Path.Combine(dir, "build", s.Project.Name + ".smc"));
+            Assert.Equal(149, built.LevelHeightRows(0x105));
+            Assert.Equal(0x130, ObjectEngine.Render(built, LevelParser.Parse(built, 0x105)).Get(3, 60));
+
+            // Six columns is all there is: a copy past them is dropped, and a click past them finds nothing.
+            s.Edit.CycleSelectionAt(96 + 3, 59);
+            Assert.Empty(s.Edit.Selection);
+            s.Edit.Paint(13, 60, 0x130);
+            s.Edit.EndStroke();
+            s.Edit.Selection.Clear();
+            s.Edit.Selection.Add(s.Edit.ObjectAt(3, 60)!.Value);
+            s.Edit.Selection.Add(s.Edit.ObjectAt(13, 60)!.Value);
+            int had = s.Edit.Objects.Count;
+            Assert.True(s.Edit.DuplicateSelected(90, 70));
+            Assert.Equal(had + 1, s.Edit.Objects.Count);
+            Assert.Equal(0x130, s.Scene.Grid.Get(90, 70));
+        }
+        finally { try { Directory.Delete(dir, recursive: true); } catch { } }
+    }
+
     /// <summary>DogsOfWar is the only reference ROM with tall levels; its $109 is one column of
     /// 896 rows and $10F three columns of 149. Parsed with bands and rendered by its own engine,
     /// the tiles reach the bottom — the same numbers the --tallprobe oracle produced.</summary>

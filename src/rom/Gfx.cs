@@ -256,6 +256,15 @@ public static class Gfx
         /// </summary>
         private void OverlayAnimatedTiles(Rom rom, int tileset, int phase, int level)
         {
+            if (AnimationSource(rom, level) is not { } source) return;
+            OverlayVanilla(rom, tileset, phase, source);
+            if (level >= 0) OverlayLevelSlots(rom, level, phase, source);
+            if (rom.LmGlobalExAnimPtr >= 0) OverlayGlobalSlots(rom, phase, source);
+        }
+
+        /// <summary>Reads the 8x8 tile at a bank $7E address out of the animation graphics the game keeps there; null when the blobs do not decode.</summary>
+        private static Func<int, byte[]?>? AnimationSource(Rom rom, int level)
+        {
             // Two boot-time blobs ($00B888/$00B8D7, operands read per-ROM):
             // blob1 (vanilla $08BFC0): 3bpp, converted to occupy $7E7D00-$7EACFF.
             // blob2 (vanilla $088000): raw 4bpp at $7E2000-$7E7CFF — the decompressor writes
@@ -267,7 +276,7 @@ public static class Gfx
                 anim1 = Lz2Decompress(rom.Data, rom.FileOffset(bank | rom.ReadValue(0x00B88B, 2)));
                 anim2 = Lz2Decompress(rom.Data, rom.FileOffset(bank | rom.ReadValue(0x00B8D8, 2)));
             }
-            catch { return; }
+            catch { return null; }
 
             // blob1's depth is the blob's own, NOT the ROM's: 3bpp on vanilla and on our prepped
             // bases (prep v6 converts the tile files and leaves this one alone, because its
@@ -282,7 +291,7 @@ public static class Gfx
             int an2File = byp is not null && (byp[0] & 0xFFF) != 0x7F ? byp[0] & 0xFFF : -1;
             byte[]? an2Data = an2File >= 0 ? Cached(rom, an2File) : null;
             int a2bpp = an2File >= 0 ? FileBpp(rom, an2File) : 4, a2tb = TileBytes(a2bpp);
-            byte[]? Source(int srcAddr) =>
+            return srcAddr =>
                 srcAddr >= 0xAD00 && an2Data is not null
                         && (srcAddr - 0xAD00) / 0x20 * a2tb + a2tb <= an2Data.Length
                     ? DecodeTile(an2Data, (srcAddr - 0xAD00) / 0x20 * a2tb, a2bpp)
@@ -291,34 +300,11 @@ public static class Gfx
                 : srcAddr >= 0x2000 && srcAddr - 0x2000 + 0x20 <= anim2.Length
                     ? DecodeTile(anim2, srcAddr - 0x2000, 4)
                 : null;
+        }
 
-            void Overlay(int vramTile, int srcAddr)
-            {
-                if (Source(srcAddr) is { } px) OverlayPx(vramTile, px);
-            }
-
-            // A POW-dependent id that shows nothing until a POW is hit — the coin, door and ? block that appear then —
-            // keeps the frame it shows then as a ghost of its four tiles, which Lunar Magic draws at half strength
-            // (its View ▸ Invisible POW Objects). The ids that show something either way (coins that turn into blocks)
-            // draw as they are.
-            void AddPowGhosts(int vramTile, int offAddr, int onAddr)
-            {
-                for (int k = 0; k < 4; k++)
-                    if (Source(offAddr + k * 0x20) is { } off && off.Any(p => p != 0)) return;
-                for (int k = 0; k < 4; k++)
-                    if (Source(onAddr + k * 0x20) is { } on && on.Any(p => p != 0)) ghosts[vramTile + k] = on;
-            }
-
-            void OverlayPx(int vramTile, byte[] px)
-            {
-                // The FG sheet is tiles 000-3FF; a sprite (400-5FF) or layer-3 (1C00+) dest
-                // must not wrap onto an FG page through the &7 below.
-                if (vramTile is < 0 or >= 0x400) return;
-                if (px.Any(p => p != 0)) ghosts.Remove(vramTile);    // an ExAnimation drawing there: not invisible
-                int s = (vramTile >> 7) & 7, t = vramTile & 0x7F;
-                if (slots[s] is { } arr && t < arr.Length) slots[s][t] = px;
-            }
-
+        /// <summary>The game's own 24 animated entries.</summary>
+        private void OverlayVanilla(Rom rom, int tileset, int phase, Func<int, byte[]?> source)
+        {
             for (int id = 0; id < 24; id++)
             {
                 int dest = rom.ReadValue(0x05B93B + id * 2, 2);
@@ -329,72 +315,102 @@ public static class Gfx
                 // behavior 1 = POW-dependent: editor shows the inactive state (id unchanged)
                 int srcAddr = rom.ReadValue(0x05B999 + animId * 8 + StepAt(id, phase) * 2, 2);
                 // The ghost stands still on its first step, face on, as Lunar Magic draws it.
-                if (behavior == 1 && dest != 0x800) AddPowGhosts(dest / 16, srcAddr,
+                if (behavior == 1 && dest != 0x800) AddPowGhosts(source, dest / 16, srcAddr,
                     rom.ReadValue(0x05B999 + (id + PowOnIds) * 8, 2));
                 if (dest == 0x800)
                 {
                     // Berry slot ($00A3DA split): tiles 80/81 then 90/91. The 4 phase
                     // pointers land in Mario's 4bpp sheet (Yoshi berry-eat tiles, wobble
                     // frames pre-stored incl. the mirrored one) — no transform needed.
-                    Overlay(0x80, srcAddr); Overlay(0x81, srcAddr + 0x20);
-                    Overlay(0x90, srcAddr + 0x40); Overlay(0x91, srcAddr + 0x60);
+                    OverlayPx(0x80, source(srcAddr)); OverlayPx(0x81, source(srcAddr + 0x20));
+                    OverlayPx(0x90, source(srcAddr + 0x40)); OverlayPx(0x91, source(srcAddr + 0x60));
                 }
                 else
                 {
-                    for (int k = 0; k < 4; k++) Overlay(dest / 16 + k, srcAddr + k * 0x20);
+                    for (int k = 0; k < 4; k++) OverlayPx(dest / 16 + k, source(srcAddr + k * 0x20));
                 }
             }
+        }
 
+        /// <summary>
+        /// A POW-dependent id that shows nothing until a POW is hit — the coin, door and ? block that appear then —
+        /// keeps the frame it shows then as a ghost of its four tiles, which Lunar Magic draws at half strength
+        /// (its View ▸ Invisible POW Objects). The ids that show something either way (coins that turn into blocks)
+        /// draw as they are.
+        /// </summary>
+        private void AddPowGhosts(Func<int, byte[]?> source, int vramTile, int offAddr, int onAddr)
+        {
+            for (int k = 0; k < 4; k++)
+                if (source(offAddr + k * 0x20) is { } off && off.Any(p => p != 0)) return;
+            for (int k = 0; k < 4; k++)
+                if (source(onAddr + k * 0x20) is { } on && on.Any(p => p != 0)) ghosts[vramTile + k] = on;
+        }
+
+        /// <summary>The level's ExAnimation slots.</summary>
+        private void OverlayLevelSlots(Rom rom, int level, int phase, Func<int, byte[]?> source)
+        {
             // LM ExAnimation (CONTRACT §12e): overlay each per-level tile slot's current frame onto
             // its dest tiles — a RAM source through the same $7D00 model as vanilla, an alternate
             // ExGFX file (60-63) straight from its uncompressed ROM bytes. Palette slots have no
             // tiles to draw; triggered slots show their untriggered half.
-            if (level >= 0)
-                foreach (var slot in ExAnimation.ReadLevel(rom, level))
+            foreach (var slot in ExAnimation.ReadLevel(rom, level))
+            {
+                if (slot.IsPalette || slot.TileCount == 0) continue;
+                int frame = slot.Frame(phase);
+                if (!slot.AltFile)
                 {
-                    if (slot.IsPalette || slot.TileCount == 0) continue;
-                    int frame = slot.Frame(phase);
-                    if (!slot.AltFile)
-                    {
-                        for (int k = 0; k < slot.TileCount; k++) Overlay(slot.DestTileAt(k), frame + k * 0x20);
-                        continue;
-                    }
-                    int file = rom.LmAltExGfx(slot.AltFileIndex);
-                    if (file < 0) continue;
-                    int abpp = slot.Type == ExAnimation.Type2bpp ? 2 : RomBpp(rom), atb = TileBytes(abpp);
-                    int afo = rom.FileOffset(file) + frame;
-                    for (int k = 0; k < slot.TileCount; k++)
-                    {
-                        if (afo < 0 || afo + (k + 1) * atb > rom.Data.Length) break;
-                        OverlayPx(slot.DestTileAt(k), DecodeTile(rom.Data, afo + k * atb, abpp));
-                    }
+                    for (int k = 0; k < slot.TileCount; k++) OverlayPx(slot.DestTileAt(k), source(frame + k * 0x20));
+                    continue;
                 }
+                int file = rom.LmAltExGfx(slot.AltFileIndex);
+                if (file < 0) continue;
+                int abpp = slot.Type == ExAnimation.Type2bpp ? 2 : RomBpp(rom), atb = TileBytes(abpp);
+                int afo = rom.FileOffset(file) + frame;
+                for (int k = 0; k < slot.TileCount; k++)
+                {
+                    if (afo < 0 || afo + (k + 1) * atb > rom.Data.Length) break;
+                    OverlayPx(slot.DestTileAt(k), DecodeTile(rom.Data, afo + k * atb, abpp));
+                }
+            }
+        }
 
+        /// <summary>The global ExAnimation slots.</summary>
+        private void OverlayGlobalSlots(Rom rom, int phase, Func<int, byte[]?> source)
+        {
             // LM global ExAnimation (CONTRACT §12f): resolved by emulating LM's engine. Unlike the
             // vanilla/per-level paths the source is raw ROM GFX (RomBpp), so decode it directly
             // rather than through the $7D00/$2000 anim buffers.
-            if (rom.LmGlobalExAnimPtr >= 0)
+            int gbpp = RomBpp(rom), gtb = TileBytes(gbpp);
+            foreach (var (destTile, anim) in ExAnimation.GlobalStates(rom)[phase & 3])
             {
-                int gbpp = RomBpp(rom), gtb = TileBytes(gbpp);
-                foreach (var (destTile, anim) in ExAnimation.GlobalStates(rom)[phase & 3])
+                // A RAM source (AN1's $7E:7D00 region, AN2's $7E:AD00, Mario's $7E:2000):
+                // the engine DMAs from bank $7E, so the manifest's address is not a ROM
+                // offset — route it through the same RAM model the level slots use.
+                if (anim.SrcSnes >> 16 == 0x7E)
                 {
-                    // A RAM source (AN1's $7E:7D00 region, AN2's $7E:AD00, Mario's $7E:2000):
-                    // the engine DMAs from bank $7E, so the manifest's address is not a ROM
-                    // offset — route it through the same RAM model the level slots use.
-                    if (anim.SrcSnes >> 16 == 0x7E)
-                    {
-                        for (int k = 0; k < anim.TileCount; k++)
-                            Overlay(destTile + k, (anim.SrcSnes & 0xFFFF) + k * 0x20);
-                        continue;
-                    }
-                    int gfo = rom.FileOffset(anim.SrcSnes);
                     for (int k = 0; k < anim.TileCount; k++)
-                    {
-                        if (gfo < 0 || gfo + (k + 1) * gtb > rom.Data.Length) break;
-                        OverlayPx(destTile + k, DecodeTile(rom.Data, gfo + k * gtb, gbpp));
-                    }
+                        OverlayPx(destTile + k, source((anim.SrcSnes & 0xFFFF) + k * 0x20));
+                    continue;
+                }
+                int gfo = rom.FileOffset(anim.SrcSnes);
+                for (int k = 0; k < anim.TileCount; k++)
+                {
+                    if (gfo < 0 || gfo + (k + 1) * gtb > rom.Data.Length) break;
+                    OverlayPx(destTile + k, DecodeTile(rom.Data, gfo + k * gtb, gbpp));
                 }
             }
+        }
+
+        /// <summary>Put one 8x8 tile over a loaded slot; null (the source has no such tile) leaves it.</summary>
+        private void OverlayPx(int vramTile, byte[]? px)
+        {
+            if (px is null) return;
+            // The FG sheet is tiles 000-3FF; a sprite (400-5FF) or layer-3 (1C00+) dest
+            // must not wrap onto an FG page through the &7 below.
+            if (vramTile is < 0 or >= 0x400) return;
+            if (px.Any(p => p != 0)) ghosts.Remove(vramTile);    // an ExAnimation drawing there: not invisible
+            int s = (vramTile >> 7) & 7, t = vramTile & 0x7F;
+            if (slots[s] is { } arr && t < arr.Length) slots[s][t] = px;
         }
 
         /// <param name="levelAnimation">Overlay the level engine's animated tiles (§12). The

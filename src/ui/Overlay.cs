@@ -56,12 +56,12 @@ internal static class Overlay
     /// wear, for the same reason: it annotates the level rather than selecting anything in it.</summary>
     public static void CameraScreen(DrawingContext ctx, Rect r) => ctx.DrawRectangle(null, CameraPen, r);
 
-    /// <summary>A sprite spawn column beside the camera screen — the one 16px strip the loader
-    /// tests as the screen moves that way. The sprites' own teal, so it reads with the sprite
-    /// overlay rather than as another piece of the camera.</summary>
     /// <summary>A sprite with no picture: the level canvas's sprite box, for the overworld's.</summary>
     public static void Sprite(DrawingContext ctx, Rect r) => ctx.DrawRectangle(UiColors.SpriteFill, SpritePen, r);
 
+    /// <summary>A sprite spawn column beside the camera screen — the one 16px strip the loader
+    /// tests as the screen moves that way. The sprites' own teal, so it reads with the sprite
+    /// overlay rather than as another piece of the camera.</summary>
     public static void CameraSpawn(DrawingContext ctx, Rect r) => ctx.DrawRectangle(UiColors.SpriteFill, CameraSpawnPen, r);
 
     /// <summary>One band inside the camera screen: where the player is held while the screen

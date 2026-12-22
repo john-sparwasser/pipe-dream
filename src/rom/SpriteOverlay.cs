@@ -53,15 +53,6 @@ public sealed class SpriteOverlay
         return new SpriteOverlay(items, sp, vert, pixi);
     }
 
-    /// <summary>Re-resolve the SP tile sheets (e.g. after a GFX override) WITHOUT re-running
-    /// the expensive OAM captures — captures produce tile indices, independent of GFX data.</summary>
-    public SpriteOverlay WithReloadedTiles(Rom rom, LevelHeader h, int level)
-    {
-        byte[][]? sp2 = null;
-        try { sp2 = SpriteRender.LoadMap16Tiles(rom, SpriteRender.ResolveSpFiles(rom, h, level)); } catch { }
-        return new SpriteOverlay(items, sp2, vert, pixi);
-    }
-
     public void Draw(uint[] img, int W, int H, Palette pal, ISet<int>? skip = null)
     {
         for (int i = 0; i < items.Length; i++)
@@ -111,13 +102,5 @@ public sealed class SpriteOverlay
                        next[i].oam?.Select(o => o with { X = o.X + dxPx, Y = o.Y + dyPx }).ToList());
         }
         return new SpriteOverlay(next, sp, vert, pixi);
-    }
-
-    /// <summary>Draw one sprite shifted by (shiftX, shiftY) pixels — for drag ghosts.</summary>
-    public void DrawOne(int i, uint[] img, int W, int H, Palette pal, int shiftX, int shiftY)
-    {
-        var (_, oam) = items[i];
-        if (oam is null || sp is null) return;
-        SpriteRender.Draw(img, W, H, oam.Select(o => o with { X = o.X + shiftX, Y = o.Y + shiftY }).ToList(), sp, pal);
     }
 }

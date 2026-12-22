@@ -154,59 +154,12 @@ public static class Map16
     }
 
     /// <summary>Compose the 0x200 BG Map16 tiles (defs at fixed $0D9100 + idx*8, CONTRACT §10).</summary>
-    public static uint[][] ComposeAllBg(Rom rom, LevelHeader h, int level = -1, int animPhase = 0,
-                                        Palette? palOverride = null)
-        => ComposeAllBg(rom, Gfx.FgTiles.Load(rom, h.Tileset, level, animPhase),
-                        palOverride ?? Palette.Load(rom, h, level, animPhase));
-
-    /// <summary>The same, over already-loaded GFX — see the ComposeAll overload.</summary>
     public static uint[][] ComposeAllBg(Rom rom, Gfx.FgTiles fg, Palette pal)
     {
         var tiles = new uint[0x200][];
         for (int t = 0; t < 0x200; t++)
-        {
-            int fo = rom.FileOffset(0x0D9100 + t * 8);
-            var w = new Word[4];
-            for (int i = 0; i < 4; i++)
-                w[i] = new Word((ushort)(rom.Data[fo + i * 2] | (rom.Data[fo + i * 2 + 1] << 8)));
-            tiles[t] = Compose(w, fg.Fetch, pal);
-        }
+            tiles[t] = Compose(WordsAt(rom, 0x0D9100 + t * 8), fg.Fetch, pal);
         return tiles;
-    }
-
-    /// <summary>
-    /// Compose a full level canvas: backdrop, then layer 2 (background image or object
-    /// layer), then the layer-1 grid. Markers render magenta.
-    /// </summary>
-    public static (uint[] px, int w, int h) ComposeLevel(Rom rom, LevelHeader h, Map16Grid grid, int level = -1, int animPhase = 0)
-    {
-        var fg = Gfx.FgTiles.Load(rom, h.Tileset, level, animPhase);
-        var pal = Palette.Load(rom, h, level, animPhase);
-        var cache = ComposeAll(rom, h, fg, pal);
-        bool vertical = rom.IsVerticalMode(h.LevelMode);
-        uint backdrop = Palette.Load(rom, h, level).Rgba[0];
-        // The engine sizes the grid to the level's height (27 rows vanilla, LM's LUT height
-        // otherwise, a vertical level's full extent), so every row is shown. A 32-row grid from
-        // the ported fallback still shows only the 27 the game draws.
-        int rows = rom.IsVerticalMode(h.LevelMode) || grid.Height != 32 ? grid.Height : 27;
-        int W = grid.Width * 16, H = rows * 16;
-        var img = new uint[W * H];
-        Array.Fill(img, backdrop);
-
-        if (level >= 0 && LevelParser.DecodeBgImage(rom, level) is { } bgImg)
-        {
-            var bgCache = ComposeAllBg(rom, h, level, animPhase);
-            DrawBgImage(img, W, H, grid.Width, bgImg, bgCache, BgImage.Period(rom, level), Layer2Halved(rom, h.LevelMode));
-        }
-        else if (level >= 0 && ObjectEngine.RenderLayer2(rom, h, level) is { } l2grid)
-        {
-            int bits = Layer2WordOr(h.Tileset);
-            var l2Cache = bits != 0 ? ComposeAll(rom, h, fg, pal, bits) : cache;
-            DrawGrid(img, W, H, l2grid, l2Cache, Layer2Halved(rom, h.LevelMode), ComposePipes(rom, fg, pal, vertical, bits));
-        }
-
-        DrawGrid(img, W, H, grid, cache, pipes: ComposePipes(rom, fg, pal, vertical));
-        return (img, W, H);
     }
 
     /// <summary>
@@ -219,21 +172,18 @@ public static class Map16
     public static void DrawBgImage(uint[] img, int W, int H, int gridW, ushort[] bgImg, uint[][] bgCache, int period = BgImage.VanillaRows,
                                    bool half = false)
     {
-        for (int cy = 0; cy < H / 16; cy++)
-            for (int cx = 0; cx < gridW; cx++)
-            {
-                int row = cy % BgImage.CustomRows;
-                if (row >= period) continue;
-                int within = cx & 0x1F;                          // 2-screen horizontal repeat
-                int idx = bgImg[BgImage.Cell(within, row)];
-                uint[] tile = bgCache[idx & 0x1FF];
-                for (int y = 0; y < 16; y++)
-                    for (int x = 0; x < 16; x++)
-                    {
-                        uint c = tile[y * 16 + x];
-                        if (c != 0) img[(cy * 16 + y) * W + (cx * 16 + x)] = half ? Half(c) : c;
-                    }
-            }
+        for (int cy = 0; cy < H / 16; cy++) DrawBgRow(img, W, cy, gridW, bgImg, bgCache, period, half);
+    }
+
+    private static void DrawBgRow(uint[] img, int W, int cy, int gridW, ushort[] bgImg, uint[][] bgCache, int period, bool half)
+    {
+        int row = cy % BgImage.CustomRows;
+        if (row >= period) return;
+        for (int cx = 0; cx < gridW; cx++)
+        {
+            int idx = bgImg[BgImage.Cell(cx & 0x1F, row)];       // 2-screen horizontal repeat
+            Blit(img, W, bgCache[idx & 0x1FF], cx * 16, cy * 16, half);
+        }
     }
 
     /// <summary>
@@ -262,7 +212,7 @@ public static class Map16
     }
 
     /// <summary>
-    /// Tile a rendered layer-3 surface across the canvas. A PREVIEW: the real thing scrolls at
+    /// Tile a rendered layer-3 surface across the canvas's rows <paramref name="fromY"/> up to <paramref name="toY"/>. A PREVIEW: the real thing scrolls at
     /// its own rate and sits wherever the level's scroll settings put it, none of which is
     /// modelled — this repeats it from the top-left, the way the background image repeats, so
     /// the whole canvas shows something rather than one 512px corner.
@@ -276,12 +226,12 @@ public static class Map16
     /// <paramref name="oy"/> and $24. This is where the level's Initial X/Y Position lands. Rows a negative
     /// <paramref name="oy"/> puts above the tilemap's top stay empty rather than wrapping round, as Lunar Magic draws a
     /// tide: nothing above the level's water.</param>
-    public static void DrawLayer3(uint[] img, int W, int H, uint[] l3, int l3W, int l3H,
-                                  bool blend = false, bool half = false, int ox = 0, int oy = 0)
+    private static void DrawLayer3(uint[] img, int W, int fromY, int toY, uint[] l3, int l3W, int l3H,
+                                   bool blend, bool half, int ox, int oy)
     {
         if (l3W <= 0 || l3H <= 0) return;
         ox = ((ox % l3W) + l3W) % l3W;                  // negative offsets wrap the other way
-        for (int y = 0; y < H; y++)
+        for (int y = fromY; y < toY; y++)
         {
             if (y + oy < 0) continue;
             int row = (y + oy) % l3H;
@@ -346,34 +296,49 @@ public static class Map16
         {
             px[s] = new uint[PipeCount][];
             for (int t = 0; t < PipeCount; t++)
-            {
-                int fo = rom.FileOffset(sets[s] + t * 8);
-                var w = new Word[4];
-                for (int i = 0; i < 4; i++) w[i] = new Word((ushort)(rom.Data[fo + i * 2] | rom.Data[fo + i * 2 + 1] << 8));
-                px[s][t] = Compose(Or(w, wordOr), fg.Fetch, pal);
-            }
+                px[s][t] = Compose(Or(WordsAt(rom, sets[s] + t * 8), wordOr), fg.Fetch, pal);
         }
         return new PipeColours(px, vertical);
     }
 
-    /// <summary>Draw a Map16 grid onto an existing canvas (transparent pixels leave it).</summary>
-    public static void DrawGrid(uint[] img, int W, int H, Map16Grid grid, uint[][] cache, bool half = false, PipeColours? pipes = null)
+    /// <summary>Draw one row of a Map16 grid onto an existing canvas (transparent pixels leave it).</summary>
+    private static void DrawGridRow(uint[] img, int W, int cy, Map16Grid grid, uint[][] cache, bool half, PipeColours? pipes)
     {
-        for (int cy = 0; cy < Math.Min(grid.Height, H / 16); cy++)
-            for (int cx = 0; cx < grid.Width; cx++)
+        // Never past the canvas: layer 2 is wider than layer 1 when only layer 2 fell back to the ported
+        // engine, and a cell off the right edge would land in the next row, which is another thread's.
+        for (int cx = 0; cx < Math.Min(grid.Width, W / 16); cx++)
+            DrawCell(img, W, grid.Get(cx, cy), cx, cy, cache, half, pipes);       // past the grid's last row: Empty
+    }
+
+    /// <summary>Draw one grid cell's tile. An out-of-range or marker tile draws magenta, so a bad
+    /// tile number is visible rather than silently transparent.</summary>
+    public static void DrawCell(uint[] img, int W, int tile, int cx, int cy, uint[][] cache, bool half, PipeColours? pipes)
+    {
+        if (tile == Map16Grid.Empty) return;
+        int px = cx * 16, py = cy * 16;
+        if (((tile & ObjectEngine.Marker) != 0 || tile >= cache.Length ? null : pipes?.At(tile, cx, cy) ?? cache[tile]) is { } t)
+            Blit(img, W, t, px, py, half);
+        else
+            for (int y = 0; y < 16; y++) img.AsSpan((py + y) * W + px, 16).Fill(half ? Half(Magenta) : Magenta);
+    }
+
+    private const uint Magenta = 0xFFFF00FF;
+
+    /// <summary>Lay a 16x16 tile over the canvas at (px, py): transparent pixels leave what is there,
+    /// ghosts mix with it (<see cref="Over"/>). Every level pixel goes through here, so it works on
+    /// row spans — the bounds are checked once a row rather than once a pixel.</summary>
+    public static void Blit(uint[] img, int W, uint[] tile, int px, int py, bool half = false)
+    {
+        for (int y = 0; y < 16; y++)
+        {
+            var src = tile.AsSpan(y * 16, 16);
+            var dst = img.AsSpan((py + y) * W + px, 16);
+            for (int x = 0; x < src.Length; x++)
             {
-                int t = grid.Get(cx, cy);
-                if (t == Map16Grid.Empty) continue;
-                uint[]? tile = (t & ObjectEngine.Marker) != 0 || t >= cache.Length ? null : pipes?.At(t, cx, cy) ?? cache[t];
-                for (int y = 0; y < 16; y++)
-                    for (int x = 0; x < 16; x++)
-                    {
-                        uint c = tile is null ? 0xFFFF00FFu : tile[y * 16 + x];
-                        if (c == 0) continue;                   // transparent → keep what's behind
-                        int i = (cy * 16 + y) * W + (cx * 16 + x);
-                        img[i] = Over(img[i], half ? Half(c) : c);
-                    }
+                uint c = src[x];
+                if (c != 0) dst[x] = Over(dst[x], half ? Half(c) : c);
             }
+        }
     }
 
     /// <summary>
@@ -392,7 +357,8 @@ public static class Map16
     {
         int rows = Math.Min(visibleRows, grid.Height);
         int W = grid.Width * 16, H = rows * 16;
-        return (ComposeLevelInto(new uint[W * H], cache, backdrop, grid, bgImg, bgCache, l2,
+        // Uninitialized: the backdrop fill writes every pixel, and zeroing 13.5MB first doubles that.
+        return (ComposeLevelInto(GC.AllocateUninitializedArray<uint>(W * H), cache, backdrop, grid, bgImg, bgCache, l2,
                                  visibleRows, layer3, bgPeriod, halfL2, l2Cache, pipes, l2Pipes),
                 W, H);
     }
@@ -407,27 +373,33 @@ public static class Map16
         Layer3Draw? layer3 = null, int bgPeriod = BgImage.VanillaRows, bool halfL2 = false, uint[][]? l2Cache = null,
         PipeColours? pipes = null, PipeColours? l2Pipes = null)
     {
-        int rows = Math.Min(visibleRows, grid.Height);
-        int W = grid.Width * 16, H = rows * 16;
-        Array.Fill(img, backdrop);
-        // Layer 3 sits BEHIND layer 2 and layer 1, which is the whole reason a preview has to go
-        // through the compose rather than being painted over the finished canvas. Its priority
-        // cells are the exception, and only when the header sets mode 1's BG3-priority bit: then
-        // they come out on top of everything instead.
-        // It is drawn SOLID, as Lunar Magic draws it, wherever it shares the main screen with layer 1: a tide's water
-        // and the smasher are their own colours (0C1, 002, 01F), where adding them to what is under them, as the
-        // console's colour math does, washed the level out. Two cases blend: LM's CGADSUB box ticked (Translucent),
-        // which is what its help says the box is for; and a mode that puts layer 3 alone over everything (0E's mist).
-        void L3(uint[] px, Layer3Draw d, bool blend)
-            => DrawLayer3(img, W, H, px, d.W, d.H, blend, d.Screens.Half, d.OffX, d.OffY);
+        int W = grid.Width * 16;
+        // One row of cells at a time, every layer of it: the row stays in cache from the backdrop to
+        // layer 1, where a pass per layer streams the whole 13.5MB through memory each time. No row
+        // draws outside itself, so they also share out over the cores.
+        Parallel.For(0, Math.Min(visibleRows, grid.Height), cy =>
+        {
+            int fromY = cy * 16, toY = fromY + 16;
+            // Layer 3 sits BEHIND layer 2 and layer 1, which is the whole reason a preview has to go
+            // through the compose rather than being painted over the finished canvas. Its priority
+            // cells are the exception, and only when the header sets mode 1's BG3-priority bit: then
+            // they come out on top of everything instead.
+            // It is drawn SOLID, as Lunar Magic draws it, wherever it shares the main screen with layer 1: a tide's water
+            // and the smasher are their own colours (0C1, 002, 01F), where adding them to what is under them, as the
+            // console's colour math does, washed the level out. Two cases blend: LM's CGADSUB box ticked (Translucent),
+            // which is what its help says the box is for; and a mode that puts layer 3 alone over everything (0E's mist).
+            void L3(uint[] px, Layer3Draw d, bool blend)
+                => DrawLayer3(img, W, fromY, toY, px, d.W, d.H, blend, d.Screens.Half, d.OffX, d.OffY);
 
-        if (layer3 is { Screens.AboveBg2: false } under) L3(under.Back, under, under.Translucent && under.Screens.Blend);
-        if (bgImg is not null && bgCache is not null) DrawBgImage(img, W, H, grid.Width, bgImg, bgCache, bgPeriod, halfL2);
-        else if (l2 is not null) DrawGrid(img, W, H, l2, l2Cache ?? cache, halfL2, l2Pipes);
-        if (layer3 is { Screens.AboveBg2: true, Screens.AboveBg1: false } over) L3(over.Back, over, over.Translucent && over.Screens.Blend);
-        DrawGrid(img, W, H, grid, cache, pipes: pipes);
-        if (layer3 is { Screens.AboveBg1: true } top) L3(top.Back, top, top.Screens.Blend);
-        if (layer3 is { Front: { } fp } front) L3(fp, front, front.Translucent && front.Screens.Blend);
+            img.AsSpan(fromY * W, 16 * W).Fill(backdrop);
+            if (layer3 is { Screens.AboveBg2: false } under) L3(under.Back, under, under.Translucent && under.Screens.Blend);
+            if (bgImg is not null && bgCache is not null) DrawBgRow(img, W, cy, grid.Width, bgImg, bgCache, bgPeriod, halfL2);
+            else if (l2 is not null) DrawGridRow(img, W, cy, l2, l2Cache ?? cache, halfL2, l2Pipes);
+            if (layer3 is { Screens.AboveBg2: true, Screens.AboveBg1: false } over) L3(over.Back, over, over.Translucent && over.Screens.Blend);
+            DrawGridRow(img, W, cy, grid, cache, half: false, pipes);
+            if (layer3 is { Screens.AboveBg1: true } top) L3(top.Back, top, top.Screens.Blend);
+            if (layer3 is { Front: { } fp } front) L3(fp, front, front.Translucent && front.Screens.Blend);
+        });
         return img;
     }
 
@@ -448,36 +420,15 @@ public static class Map16
             var img = from + t < cache.Length ? cache[from + t] : null;
             if (img is null) continue;
             int ox = (t % cols) * 16, oy = (t / cols) * 16;
-            for (int y = 0; y < 16; y++)
-                for (int x = 0; x < 16; x++)
-                {
-                    uint c = img[y * 16 + x];
-                    sheet[(oy + y) * w + (ox + x)] = c == 0 ? 0xFF303030u : Over(0xFF303030u, c);
-                }
+            for (int y = 0; y < 16; y++) sheet.AsSpan((oy + y) * w + ox, 16).Fill(0xFF303030u);   // grey = transparent
+            Blit(sheet, w, img, ox, oy);
         }
         return (sheet, w, ht);
     }
 
     /// <summary>Compose all 512 FG Map16 tiles into one RGBA sheet (cols wide, 16px each).</summary>
     public static (uint[] px, int w, int h) ComposeSheet(Rom rom, LevelHeader h, int cols = 16)
-    {
-        var tilesImg = ComposeAll(rom, h);
-        int rows = (FgTiles + cols - 1) / cols;
-        int w = cols * 16, ht = rows * 16;
-        var sheet = new uint[w * ht];
-        for (int t = 0; t < FgTiles; t++)
-        {
-            var img = tilesImg[t];
-            int ox = (t % cols) * 16, oy = (t / cols) * 16;
-            for (int y = 0; y < 16; y++)
-                for (int x = 0; x < 16; x++)
-                {
-                    uint c = img[y * 16 + x];
-                    sheet[(oy + y) * w + (ox + x)] = c == 0 ? 0xFF303030u : Over(0xFF303030u, c);   // grey = transparent
-                }
-        }
-        return (sheet, w, ht);
-    }
+        => ComposeSheet(ComposeAll(rom, h), 0, FgTiles, cols);
 
     /// <summary>
     /// The 4 words (TL, BL, TR, BR) of an extended Map16 tile (0x200+) from LM's def region:
@@ -491,11 +442,7 @@ public static class Map16
         // the hole, but nothing stops a caller asking anyway. LM's default-empty def beats a
         // negative file offset.
         if (addr < 0) return [new Word(0x1004), new Word(0x1004), new Word(0x1004), new Word(0x1004)];
-        int fo = rom.FileOffset(addr);
-        var w = new Word[4];
-        for (int i = 0; i < 4; i++)
-            w[i] = new Word((ushort)(rom.Data[fo + i * 2] | (rom.Data[fo + i * 2 + 1] << 8)));
-        return w;
+        return WordsAt(rom, addr);
     }
 
     /// <summary>Where the BG Map16 table sits in tile numbering — LM's own: pages 80-81, tiles
@@ -519,8 +466,11 @@ public static class Map16
 
     /// <summary>The 4 words (TL, BL, TR, BR) of a Map16 tile.</summary>
     public static Word[] Definition(Rom rom, int[] defPtr, int tile)
+        => WordsAt(rom, defPtr[tile & (FgTiles - 1)]);
+
+    /// <summary>The 8-byte definition at a SNES address.</summary>
+    private static Word[] WordsAt(Rom rom, int snes)
     {
-        int snes = defPtr[tile & (FgTiles - 1)];
         int fo = rom.FileOffset(snes);
         var w = new Word[4];
         for (int i = 0; i < 4; i++)
@@ -538,24 +488,25 @@ public static class Map16
     public static uint[] Compose(Word[] words, Func<int, byte[]> fetch8, Palette pal, Func<int, byte[]?>? ghost8 = null)
     {
         var img = new uint[16 * 16];
-        // quadrant screen offsets, matching word order TL, BL, TR, BR
-        (int ox, int oy)[] q = { (0, 0), (0, 8), (8, 0), (8, 8) };
         for (int i = 0; i < 4; i++)
         {
             var w = words[i];
             var ghost = ghost8?.Invoke(w.Tile);
             var src = ghost ?? fetch8(w.Tile);
             uint alpha = ghost is null ? 0xFF000000u : GhostAlpha;
-            int baseColor = w.Palette * 16;
+            var colors = pal.Rgba.AsSpan(w.Palette * 16, 16);
+            int at = (i & 1) * 8 * 16 + (i >> 1) * 8;               // word order TL, BL, TR, BR
+            int flipX = w.FlipX ? 7 : 0, flipY = w.FlipY ? 7 : 0;
             for (int y = 0; y < 8; y++)
-                for (int x = 0; x < 8; x++)
+            {
+                var from = src.AsSpan((y ^ flipY) * 8, 8);
+                var to = img.AsSpan(at + y * 16, 8);
+                for (int x = 0; x < to.Length; x++)
                 {
-                    int sx = w.FlipX ? 7 - x : x;
-                    int sy = w.FlipY ? 7 - y : y;
-                    int idx = src[sy * 8 + sx];
-                    uint rgba = idx == 0 ? 0u : pal.Rgba[baseColor + idx] & 0xFFFFFF | alpha; // color 0 transparent
-                    img[(q[i].oy + y) * 16 + (q[i].ox + x)] = rgba;
+                    int idx = from[x ^ flipX];
+                    if (idx != 0) to[x] = colors[idx] & 0xFFFFFF | alpha;   // color 0 stays transparent
                 }
+            }
         }
         return img;
     }

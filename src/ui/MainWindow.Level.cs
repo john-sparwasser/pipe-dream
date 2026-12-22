@@ -43,6 +43,39 @@ public partial class MainWindow
         canvas.PointerMoved += (_, _) => UpdateReadout();
         canvas.PointerExited += (_, _) => UpdateReadout();
 
+        WireLevelEditing();
+        WireExitsAndEntrances();
+        canvas.SampleRequested += (_, p) =>
+        {
+            if (session.SampleCgramIndex(p.X, p.Y) is not { } idx)
+            {
+                return;
+            }
+            // Land the user where they can act on it: Palette mode, that swatch selected.
+            if (modePalette.IsChecked != true) OnMode(modePalette, new RoutedEventArgs());
+            paletteGrid.Select(idx);
+            paletteBg.Select(idx == 0 ? 0 : -1);
+            ShowPaletteColor(idx);
+        };
+        // A sprite edit changes what the overlay draws, so the level has to recompose. The
+        // adopt comes from SceneRebuilt, below.
+        canvas.SpritesChanged += (_, _) => { session.RefreshSprites(); PushSpritePixels(); };
+        // A live drag step shifts cached overlay pixels in place instead of rebuilding the
+        // scene, so only the bitmap upload is left to do here.
+        canvas.SpritesMoved += (_, d) => { session.MoveSprites(d.Dx, d.Dy); PushSpritePixels(); };
+
+        // Wheel scrolls the level sideways (Shift: vertically) — the canvas decides, the
+        // scroll viewer applies, since it owns the offsets.
+        canvas.ScrollRequested += (_, d) =>
+        {
+            var sv = this.GetControl<ScrollViewer>("CanvasScroll");
+            sv.Offset = new Vector(Math.Max(0, sv.Offset.X + d.Dx), Math.Max(0, sv.Offset.Y + d.Dy));
+        };
+    }
+
+    /// <summary>Painting, placing, grabbing and moving layer objects.</summary>
+    private void WireLevelEditing()
+    {
         // RIGHT drag stamps the drawer's tile, one undo entry per stroke (ImGui parity: the
         // left button belongs to selection).
         canvas.CellPainted += (_, c) =>
@@ -84,7 +117,12 @@ public partial class MainWindow
         // Moving and resizing raise this too, and they change PIXELS — without the push the
         // objects stayed where they were drawn and the edit looked like it had not happened.
         // RefreshPixels is a no-op when nothing is dirty, so a plain selection costs nothing.
-        canvas.SelectionChanged += (_, _) => PushDirty();;
+        canvas.SelectionChanged += (_, _) => PushDirty();
+    }
+
+    /// <summary>What the exits and entrances overlays raise: follow or edit an exit, move or edit an entrance.</summary>
+    private void WireExitsAndEntrances()
+    {
         canvas.ExitScreenClicked += async (_, screen) => await EditScreenExit(screen);
         canvas.ExitBadgeClicked += (_, screen) => FollowExit(screen);
         canvas.EntranceMoved += (_, m) =>
@@ -106,32 +144,6 @@ public partial class MainWindow
             }
             RefreshEntranceMarkers();
             UpdateTitle();
-        };
-        canvas.SampleRequested += (_, p) =>
-        {
-            if (session.SampleCgramIndex(p.X, p.Y) is not { } idx)
-            {
-                return;
-            }
-            // Land the user where they can act on it: Palette mode, that swatch selected.
-            if (modePalette.IsChecked != true) OnMode(modePalette, new RoutedEventArgs());
-            paletteGrid.Select(idx);
-            paletteBg.Select(idx == 0 ? 0 : -1);
-            ShowPaletteColor(idx);
-        };
-        // A sprite edit changes what the overlay draws, so the level has to recompose. The
-        // adopt comes from SceneRebuilt, below.
-        canvas.SpritesChanged += (_, _) => { session.RefreshSprites(); PushSpritePixels(); };
-        // A live drag step shifts cached overlay pixels in place instead of rebuilding the
-        // scene, so only the bitmap upload is left to do here.
-        canvas.SpritesMoved += (_, d) => { session.MoveSprites(d.Dx, d.Dy); PushSpritePixels(); };
-
-        // Wheel scrolls the level sideways (Shift: vertically) — the canvas decides, the
-        // scroll viewer applies, since it owns the offsets.
-        canvas.ScrollRequested += (_, d) =>
-        {
-            var sv = this.GetControl<ScrollViewer>("CanvasScroll");
-            sv.Offset = new Vector(Math.Max(0, sv.Offset.X + d.Dx), Math.Max(0, sv.Offset.Y + d.Dy));
         };
     }
 

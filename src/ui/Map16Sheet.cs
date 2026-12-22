@@ -73,8 +73,6 @@ internal sealed class Map16Sheet
 
     private static readonly Pen PageLine = new(new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)));
 
-    /// <summary>Draw <paramref name="bank"/> at <paramref name="tile"/> screen pixels per tile,
-    /// from the owner's origin.</summary>
     private static readonly IBrush PageBrush = new SolidColorBrush(Color.Parse("#205C99"));
     private static readonly Pen PagePen = new(PageBrush, 2);
 
@@ -121,6 +119,8 @@ internal sealed class Map16Sheet
         holeBlit.Draw(owner, ctx, ph, new Rect(0, 0, qw * 8, qh * 8), dst, TopLevel.GetTopLevel(owner)?.RenderScaling ?? 1);
     }
 
+    /// <summary>Draw <paramref name="bank"/> at <paramref name="tile"/> screen pixels per tile,
+    /// from the owner's origin.</summary>
     public void Draw(Control owner, DrawingContext ctx, int bank, int phase, double tile)
     {
         var full = new Rect(0, 0, Map16Layout.Cols * tile, Map16Layout.BankRows * tile);

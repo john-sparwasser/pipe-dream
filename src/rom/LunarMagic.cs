@@ -395,15 +395,6 @@ public static class LunarMagic
         /// </summary>
         public int LmExAnimBase => rom.lmExAnimBase != -2 ? rom.lmExAnimBase : rom.lmExAnimBase = ScanExAnimBase(rom);
 
-        /// <summary>SNES entry of the overworld hack's per-load SETUP, or -1: the overworld reaches
-        /// it through `JSR $048086` at $048EEB, and the hack takes that call with a JSL of its own —
-        /// so the hook site names the entry, on our prepped base and on an LM-saved ROM alike.</summary>
-        public int LmOwExAnimSetupEntry => rom.ReadByte(0x048086) == 0x22 ? rom.ReadValue(0x048087, 3) : -1;
-
-        /// <summary>SNES entry of the overworld hack's per-frame TICK (vanilla's OW_Tile_Animation
-        /// at $0480E0, taken the same way), or -1. It is what fills the $7FC0C0 DMA records.</summary>
-        public int LmOwExAnimTickEntry => rom.ReadByte(0x0480E0) == 0x22 ? rom.ReadValue(0x0480E1, 3) : -1;
-
         /// <summary>
         /// SNES address of Lunar Magic's overworld palette table, or -1 for the vanilla loader.
         /// LM's first overworld palette edit swaps the vanilla tables for 14 whole palettes,
@@ -633,10 +624,6 @@ public static class LunarMagic
             => rom.Layer3AdvancedOverrides.TryGetValue(level, out var o) ? o
              : rom.LmGfxRecord(level) is { } r ? Layer3.ReadAdvanced(r) : null;
 
-        /// <summary>True when LM's advanced layer-3 reader is installed — the routine that
-        /// gathers those nibbles into $7FC01A-$7FC01C and $145E (CONTRACT §12b). Probed by the
-        /// routine itself rather than an address: `LDY #$17 : LDA [$8A],Y : LSR x4 : STA $7FC01A`
-        /// is its opening, and the operand it stores to is the confirmation.</summary>
         /// <summary>True when the layer-2 pointer's bank check at `$05803B` is hijacked, which is
         /// what makes a CUSTOM background possible: vanilla treats a non-`$FF` bank as an object
         /// stream, and the hook instead reads the per-level settings byte at `$0EF310` and lets a
@@ -645,6 +632,10 @@ public static class LunarMagic
         /// only be rewritten in place, inside the stream it came from.</summary>
         public bool HasLmLayer2Custom => rom.ReadByte(0x05803B) is 0x5C or 0x22;
 
+        /// <summary>True when LM's advanced layer-3 reader is installed — the routine that
+        /// gathers those nibbles into $7FC01A-$7FC01C and $145E (CONTRACT §12b). Probed by the
+        /// routine itself rather than an address: `LDY #$17 : LDA [$8A],Y : LSR x4 : STA $7FC01A`
+        /// is its opening, and the operand it stores to is the confirmation.</summary>
         public bool HasLmLayer3Advanced
             => ScanOperand(rom, [0xA0, 0x17, 0xB7, 0x8A, 0x4A, 0x4A, 0x4A, 0x4A, 0x8F], []) == 0x7FC01A;
 

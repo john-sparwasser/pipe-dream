@@ -47,75 +47,10 @@ public static class SpriteRender
             int cx = cellX >= 0 ? cellX : s.AbsoluteX, cy = cellY >= 0 ? cellY : s.Y;
             int wx = cx * 16, wy = cy * 16;
             int bx = Math.Max(0, wx - 0x40), by = Math.Max(0, wy - 0x40);
-            R(0x1A) = (byte)bx; R(0x1B) = (byte)(bx >> 8);            // screen boundary X
-            R(0x1C) = (byte)by; R(0x1D) = (byte)(by >> 8);
-            // Mario far LEFT of the sprite: on the side sprites expect an approaching
-            // player (Banzai Bill's init erases itself when Mario is to its right,
-            // $01838B) and too far for any contact. Exactly -0x140 because proximity
-            // gates like Monty Mole's ($01E2E3) use only the LOW byte of the distance:
-            // -0x140 aliases to -0x40, "near" enough to activate, while the true 16-bit
-            // position stays far away.
-            int mx = Math.Max(0, wx - 0x140);
-            R(0x94) = (byte)mx; R(0x95) = (byte)(mx >> 8);
-            R(0x96) = (byte)by; R(0x97) = (byte)(by >> 8);
-            // SubHorizPos/SubVertPos ($01AD30/$01AD42) read Mario from the $D1-$D4
-            // mirrors, not $94-$97 — unseeded they put Mario at (0,0), which makes
-            // proximity gates (e.g. Monty Mole state 0) fail by X-low-byte accident.
-            R(0xD1) = (byte)mx; R(0xD2) = (byte)(mx >> 8);
-            R(0xD3) = (byte)by; R(0xD4) = (byte)(by >> 8);
-            R(0x64) = 0x30;                                            // priority
-            R(0x5B) = (byte)(vertical ? 1 : 0);                        // level orientation
-            R(0x190F) = 0; R(0x9D) = 0;                                // sprites not locked
-
-            // Solid ground (Map16 $130) a few rows below the sprite, level-wide, plus
-            // $5D screens-in-level — the block probe ($019441) treats any position whose
-            // screen number >= $5D as "no blocks", so unseeded NOTHING is ever solid:
-            // walkers then run their in-air path (2px/frame gravity sag, stay-on-ledge
-            // direction flip, walk animation frozen at the standing pose). $C800 layout
-            // verified against the probe's pointer tables DATA_00BA60/BA9C (horizontal:
-            // screen*$1B0, rows 16+ at +$100) and BA80/BABC (vertical: band*$200, right
-            // half at +$100).
-            R(0x5D) = 0x20;
+            SeedPlayerAndCamera(cpu, wx, bx, by, vertical);
             int stride = heightRows * 16;                              // a horizontal column's bytes
-            int cy2 = wy / 16;
-            for (int gy = cy2 + 1; gy <= cy2 + 4; gy++)
-            {
-                if (!vertical && gy >= heightRows) break;
-                for (int gx = 0; gx < (vertical ? 32 : 512); gx++)
-                {
-                    int a = vertical
-                        ? 0xC800 + (gy >> 4) * 0x200 + (gy & 15) * 16 + (gx & 15) + (gx >= 16 ? 0x100 : 0)
-                        : 0xC800 + (gx >> 4) * stride + gy * 16 + (gx & 15);
-                    if (a >= 0xC800 && a < 0x10000) { R(a) = 0x30; cpu.At(0x7F0000 | a) = 0x01; }
-                }
-            }
-
-            // Spawn through the ROM's OWN loader ($02A7FC — the stream walker at $02A82C,
-            // sole caller $028B1D) via a synthetic 1-record stream in scratch RAM, pointed
-            // to by the stream pointer $CE-$D0. This runs every installed spawn hijack (LM
-            // extra bytes, PIXI's per-slot $7FAB10 extra-bits/$7FAB9E custom-number tables,
-            // acts-like + tweaker overrides) instead of us re-implementing each tool's
-            // seeding, so vanilla AND custom placements dispatch exactly as in-game.
-            // Record fields are packed so Cell(vertical) == (cx, cy) ($02A943 swap).
-            int fScr = vertical ? cy / 16 : cx / 16;
-            int fXn = vertical ? cy % 16 : cx % 16;
-            int fY = vertical ? cx : cy;
-            // Past row 31 on a horizontal level the record needs LM's 32-row band: an extended
-            // list (header bit 5) opening with `FF band`, and $0A = band*2, which its loader keeps
-            // for the Y high byte ($108F49) and which the skipped list head would have set.
-            int band = vertical ? 0 : fY >> 5;
-            int sl = 0;
-            cpu.Ram7F[0x0100 + sl++] = (byte)(band != 0 ? 0x20 : 0);   // stream header byte
-            if (band != 0) { cpu.Ram7F[0x0100 + sl++] = 0xFF; cpu.Ram7F[0x0100 + sl++] = (byte)band; }
-            int rec = sl;
-            cpu.Ram7F[0x0100 + sl++] = (byte)(((fY & 0x0F) << 4) | ((s.Extra & 3) << 2)
-                                       | ((fScr & 0x10) >> 3) | ((fY & 0x10) >> 4));
-            cpu.Ram7F[0x0100 + sl++] = (byte)((fXn << 4) | (fScr & 0x0F));
-            cpu.Ram7F[0x0100 + sl++] = (byte)s.Number;
-            if (s.ExtraBytes is { } eb) foreach (var b in eb) cpu.Ram7F[0x0100 + sl++] = b;
-            cpu.Ram7F[0x0100 + sl] = 0xFF;                             // terminator
-            if (band != 0) cpu.Ram7F[0x0100 + sl + 1] = 0xFE;
-            R(0xCE) = 0x00; R(0xCF) = 0x01; R(0xD0) = 0x7F;            // stream ptr -> $7F0100
+            LayGround(cpu, wy, vertical, heightRows);
+            var (rec, band) = WriteStream(cpu, s, cx, cy, vertical);
 
             // Enter the loop at the record-spawn BODY ($02A84E: column check → spawned
             // flag / classification, both tool-hijacked in LM ROMs → CreateSprite), with
@@ -182,45 +117,140 @@ public static class SpriteRender
             List<Oam>? last = null;
             for (int frame = 0; frame < 11; frame++)
             {
-                for (int i = 0; i < 0x200; i += 4) R(0x201 + i) = 0xF0;   // OAM Y offscreen
-                R(0x13)++; R(0x14)++;                                      // frame counters
-                S(0xE4, slot) = (byte)wx; S(0x14E0, slot) = (byte)(wx >> 8);
-                S(0xD8, slot) = (byte)wy; S(0x14D4, slot) = (byte)(wy >> 8);
-                S(0x157C, slot) = 1;                                      // face left
-                S(0x15A0, slot) = 0;                                      // "offscreen" flag — spawn sets it 1;
-                                                                           // nothing in our 2-call frame recomputes it
-                if (rom.Map is Sa1Map)
-                {
-                    // What the pack's sprite loop does before $0180D2 (more_sprites.asm SPRITE_MAIN_HACK,
-                    // at $0180A9): three direct-page pointers to the slot's number, Y and X low bytes,
-                    // which its code reads through, and the number cached at $87.
-                    void Pointer(int dp, int table) { int a = Sa1Remap.SpriteTableBases[table] + slot; R(dp) = (byte)a; R(dp + 1) = (byte)(a >> 8); }
-                    Pointer(0xB4, 0x9E); Pointer(0xCC, 0xD8); Pointer(0xEE, 0xE4);
-                    R(0x87) = S(0x9E, slot);
-                    cpu.PresetWidths(m8: true, x8: true);                  // the loop's SEP #$30: a frame may end 16-bit
-                }
-                // A frame stuck in a wait loop (e.g. fireball init spinning on state we
-                // don't emulate) overruns the budget; later frames still draw fine.
-                try { cpu.PresetX(slot); cpu.CallNear(0x0180D2, 400_000); }
-                catch (InvalidOperationException) { }
-                try { cpu.PresetX(slot); cpu.CallNear(0x018127, 400_000); }
-                catch (InvalidOperationException) { }
-                var list = new List<Oam>();
-                for (int i = 0; i < 0x80; i++)
-                {
-                    int y = R(0x201 + i * 4);
-                    if (y >= 0xE0) continue;
-                    int sz = R(0x420 + i);
-                    int x = R(0x200 + i * 4) - ((sz & 1) << 8);
-                    int tile = R(0x202 + i * 4), attr = R(0x203 + i * 4);
-                    list.Add(new Oam(x + bx, y + by, tile | ((attr & 1) << 8), attr, (sz & 2) != 0));
-                }
+                var list = RunFrame(rom, cpu, slot, wx, wy, bx, by);
                 if (list.Count is > 0 and < 40) last = list;
             }
             if (Trace) { LastOamWrites = cpu.OamLog?.Count ?? 0; LastStatus = S(0x14C8, slot); }
             return last;
         }
         catch { return null; }
+    }
+
+    /// <summary>The screen, and Mario off to its left, where a sprite expects him.</summary>
+    private static void SeedPlayerAndCamera(Cpu65816 cpu, int wx, int bx, int by, bool vertical)
+    {
+        ref byte R(int a) => ref cpu.At(0x7E0000 | a);
+        R(0x1A) = (byte)bx; R(0x1B) = (byte)(bx >> 8);            // screen boundary X
+        R(0x1C) = (byte)by; R(0x1D) = (byte)(by >> 8);
+        // Mario far LEFT of the sprite: on the side sprites expect an approaching
+        // player (Banzai Bill's init erases itself when Mario is to its right,
+        // $01838B) and too far for any contact. Exactly -0x140 because proximity
+        // gates like Monty Mole's ($01E2E3) use only the LOW byte of the distance:
+        // -0x140 aliases to -0x40, "near" enough to activate, while the true 16-bit
+        // position stays far away.
+        int mx = Math.Max(0, wx - 0x140);
+        R(0x94) = (byte)mx; R(0x95) = (byte)(mx >> 8);
+        R(0x96) = (byte)by; R(0x97) = (byte)(by >> 8);
+        // SubHorizPos/SubVertPos ($01AD30/$01AD42) read Mario from the $D1-$D4
+        // mirrors, not $94-$97 — unseeded they put Mario at (0,0), which makes
+        // proximity gates (e.g. Monty Mole state 0) fail by X-low-byte accident.
+        R(0xD1) = (byte)mx; R(0xD2) = (byte)(mx >> 8);
+        R(0xD3) = (byte)by; R(0xD4) = (byte)(by >> 8);
+        R(0x64) = 0x30;                                            // priority
+        R(0x5B) = (byte)(vertical ? 1 : 0);                        // level orientation
+        R(0x190F) = 0; R(0x9D) = 0;                                // sprites not locked
+    }
+
+    /// <summary>Something to stand on: without it every walker is falling, and draws that way.</summary>
+    private static void LayGround(Cpu65816 cpu, int wy, bool vertical, int heightRows)
+    {
+        ref byte R(int a) => ref cpu.At(0x7E0000 | a);
+        // Solid ground (Map16 $130) a few rows below the sprite, level-wide, plus
+        // $5D screens-in-level — the block probe ($019441) treats any position whose
+        // screen number >= $5D as "no blocks", so unseeded NOTHING is ever solid:
+        // walkers then run their in-air path (2px/frame gravity sag, stay-on-ledge
+        // direction flip, walk animation frozen at the standing pose). $C800 layout
+        // verified against the probe's pointer tables DATA_00BA60/BA9C (horizontal:
+        // screen*$1B0, rows 16+ at +$100) and BA80/BABC (vertical: band*$200, right
+        // half at +$100).
+        R(0x5D) = 0x20;
+        int stride = heightRows * 16;                              // a horizontal column's bytes
+        int cy2 = wy / 16;
+        for (int gy = cy2 + 1; gy <= cy2 + 4; gy++)
+        {
+            if (!vertical && gy >= heightRows) break;
+            for (int gx = 0; gx < (vertical ? 32 : 512); gx++)
+            {
+                int a = vertical
+                    ? 0xC800 + (gy >> 4) * 0x200 + (gy & 15) * 16 + (gx & 15) + (gx >= 16 ? 0x100 : 0)
+                    : 0xC800 + (gx >> 4) * stride + gy * 16 + (gx & 15);
+                if (a >= 0xC800 && a < 0x10000) { R(a) = 0x30; cpu.At(0x7F0000 | a) = 0x01; }
+            }
+        }
+    }
+
+    /// <summary>The one-record sprite list the loader spawns from: where its record starts, and its 32-row band.</summary>
+    private static (int Rec, int Band) WriteStream(Cpu65816 cpu, Sprite s, int cx, int cy, bool vertical)
+    {
+        ref byte R(int a) => ref cpu.At(0x7E0000 | a);
+        // Spawn through the ROM's OWN loader ($02A7FC — the stream walker at $02A82C,
+        // sole caller $028B1D) via a synthetic 1-record stream in scratch RAM, pointed
+        // to by the stream pointer $CE-$D0. This runs every installed spawn hijack (LM
+        // extra bytes, PIXI's per-slot $7FAB10 extra-bits/$7FAB9E custom-number tables,
+        // acts-like + tweaker overrides) instead of us re-implementing each tool's
+        // seeding, so vanilla AND custom placements dispatch exactly as in-game.
+        // Record fields are packed so Cell(vertical) == (cx, cy) ($02A943 swap).
+        int fScr = vertical ? cy / 16 : cx / 16;
+        int fXn = vertical ? cy % 16 : cx % 16;
+        int fY = vertical ? cx : cy;
+        // Past row 31 on a horizontal level the record needs LM's 32-row band: an extended
+        // list (header bit 5) opening with `FF band`, and $0A = band*2, which its loader keeps
+        // for the Y high byte ($108F49) and which the skipped list head would have set.
+        int band = vertical ? 0 : fY >> 5;
+        int sl = 0;
+        cpu.Ram7F[0x0100 + sl++] = (byte)(band != 0 ? 0x20 : 0);   // stream header byte
+        if (band != 0) { cpu.Ram7F[0x0100 + sl++] = 0xFF; cpu.Ram7F[0x0100 + sl++] = (byte)band; }
+        int rec = sl;
+        cpu.Ram7F[0x0100 + sl++] = (byte)(((fY & 0x0F) << 4) | ((s.Extra & 3) << 2)
+                                   | ((fScr & 0x10) >> 3) | ((fY & 0x10) >> 4));
+        cpu.Ram7F[0x0100 + sl++] = (byte)((fXn << 4) | (fScr & 0x0F));
+        cpu.Ram7F[0x0100 + sl++] = (byte)s.Number;
+        if (s.ExtraBytes is { } eb) foreach (var b in eb) cpu.Ram7F[0x0100 + sl++] = b;
+        cpu.Ram7F[0x0100 + sl] = 0xFF;                             // terminator
+        if (band != 0) cpu.Ram7F[0x0100 + sl + 1] = 0xFE;
+        R(0xCE) = 0x00; R(0xCF) = 0x01; R(0xD0) = 0x7F;            // stream ptr -> $7F0100
+        return (rec, band);
+    }
+
+    /// <summary>One game frame of the sprite in <paramref name="slot"/>, and the tiles it drew.</summary>
+    private static List<Oam> RunFrame(Rom rom, Cpu65816 cpu, int slot, int wx, int wy, int bx, int by)
+    {
+        ref byte R(int a) => ref cpu.At(0x7E0000 | a);
+        ref byte S(int table, int slot) => ref cpu.Sprite(table, slot);
+        for (int i = 0; i < 0x200; i += 4) R(0x201 + i) = 0xF0;   // OAM Y offscreen
+        R(0x13)++; R(0x14)++;                                      // frame counters
+        S(0xE4, slot) = (byte)wx; S(0x14E0, slot) = (byte)(wx >> 8);
+        S(0xD8, slot) = (byte)wy; S(0x14D4, slot) = (byte)(wy >> 8);
+        S(0x157C, slot) = 1;                                      // face left
+        S(0x15A0, slot) = 0;                                      // "offscreen" flag — spawn sets it 1;
+                                                                   // nothing in our 2-call frame recomputes it
+        if (rom.Map is Sa1Map)
+        {
+            // What the pack's sprite loop does before $0180D2 (more_sprites.asm SPRITE_MAIN_HACK,
+            // at $0180A9): three direct-page pointers to the slot's number, Y and X low bytes,
+            // which its code reads through, and the number cached at $87.
+            void Pointer(int dp, int table) { int a = Sa1Remap.SpriteTableBases[table] + slot; R(dp) = (byte)a; R(dp + 1) = (byte)(a >> 8); }
+            Pointer(0xB4, 0x9E); Pointer(0xCC, 0xD8); Pointer(0xEE, 0xE4);
+            R(0x87) = S(0x9E, slot);
+            cpu.PresetWidths(m8: true, x8: true);                  // the loop's SEP #$30: a frame may end 16-bit
+        }
+        // A frame stuck in a wait loop (e.g. fireball init spinning on state we
+        // don't emulate) overruns the budget; later frames still draw fine.
+        try { cpu.PresetX(slot); cpu.CallNear(0x0180D2, 400_000); }
+        catch (InvalidOperationException) { }
+        try { cpu.PresetX(slot); cpu.CallNear(0x018127, 400_000); }
+        catch (InvalidOperationException) { }
+        var list = new List<Oam>();
+        for (int i = 0; i < 0x80; i++)
+        {
+            int y = R(0x201 + i * 4);
+            if (y >= 0xE0) continue;
+            int sz = R(0x420 + i);
+            int x = R(0x200 + i * 4) - ((sz & 1) << 8);
+            int tile = R(0x202 + i * 4), attr = R(0x203 + i * 4);
+            list.Add(new Oam(x + bx, y + by, tile | ((attr & 1) << 8), attr, (sz & 2) != 0));
+        }
+        return list;
     }
 
     /// <summary>

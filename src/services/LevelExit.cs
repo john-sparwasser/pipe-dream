@@ -36,7 +36,5 @@ public sealed class LevelExit
     /// position in the stream instead of being rewritten onto the screen it governs.</summary>
     internal LevelObject? Source { get; set; }
 
-    public bool IsNew => Source is null;
-
     public string Kind => LmForm ? "LM word" : "vanilla";
 }

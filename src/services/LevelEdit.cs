@@ -35,7 +35,6 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
     public bool CanUndo => undo.Count > 0;
     public bool CanRedo => redo.Count > 0;
     public bool Dirty { get; internal set; }
-    public bool InStroke => stroke.Count > 0;
 
     /// <summary>Cells whose pixels changed since the last <see cref="TakeDirty"/>.</summary>
     private readonly HashSet<(int X, int Y)> dirty = [];
@@ -162,10 +161,6 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
         Reconcile();
     }
 
-    /// <summary>Re-render the object stream and reconcile the image against it. This is what
-    /// makes the optimistic paint honest: if the engine renders something different from what
-    /// was painted (a clipped object, an overlap), the canvas ends up showing the ENGINE's
-    /// answer rather than the guess.</summary>
     // ---- selection, from the tracked render ----
 
     /// <summary>Selected object indices.</summary>
@@ -191,7 +186,7 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
     /// <summary>Indices stacked under a cell, bottom→top (z = stream order).</summary>
     private int[] StackAt(int cx, int cy)
     {
-        if (owners is { } og && stacks?.TryGetValue(cy * og.Width + cx, out var ids) == true)
+        if (owners is { } og && cx >= 0 && cx < og.Width && stacks?.TryGetValue(cy * og.Width + cx, out var ids) == true)
             return ids.Where(v => v >= 1 && v <= objects.Count).Select(v => (int)v - 1).ToArray();
         return ObjectAt(cx, cy) is int i ? [i] : [];
     }
@@ -236,8 +231,6 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
         return (t, rw, rh);
     }
 
-    /// <summary>Shift the selection. <paramref name="coalesce"/> skips the undo snapshot, so a
-    /// live drag across twenty cells stays ONE undo entry rather than twenty.</summary>
     /// <summary>Where the selection sat when the current drag began: a coalesced move is measured
     /// from HERE, not from where the last step left things. Measured from the last step, a step
     /// the edge clamped away is never made up — the object falls behind the cursor by that much
@@ -324,13 +317,21 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
         int ox = picked.Min(i => BBox(i)?.X ?? objects[i].AbsoluteX);
         int oy = picked.Min(i => BBox(i)?.Y ?? objects[i].AbsoluteY);
 
-        undo.Push([.. objects]);
-        redo.Clear();
+        // A taller level has fewer columns, and a copy past the last one would write past the tilemap.
+        // Asked before AtCell, which wraps at 32 screens. Horizontal levels only: a vertical level's
+        // Screen field counts down, not across.
+        if (!rom.IsVerticalMode(Scene.Level.Header.LevelMode))
+            picked.RemoveAll(i => objects[i].AbsoluteX + (cx - ox) >= (Target?.Width ?? 0));
+        if (picked.Count == 0) return false;
+
         var added = picked.Select(i =>
         {
             var o = objects[i];
             return o.AtCell(o.AbsoluteX + (cx - ox), Math.Clamp(o.AbsoluteY + (cy - oy), 0, Scene.VisibleRows - 1));
         }).ToList();
+
+        undo.Push([.. objects]);
+        redo.Clear();
         objects.AddRange(added);
         Selection.Clear();
         for (int k = 0; k < added.Count; k++) Selection.Add(objects.Count - added.Count + k);
@@ -670,6 +671,10 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
                                b3, o.ExtraByte, o.Dm16Tile, o.Dm16Page, o.Dm16ExtX, o.Dm16ExtH, p.Y >> 5);
     }
 
+    /// <summary>Re-render the object stream and reconcile the image against it. This is what
+    /// makes the optimistic paint honest: if the engine renders something different from what
+    /// was painted (a clipped object, an overlap), the canvas ends up showing the ENGINE's
+    /// answer rather than the guess.</summary>
     private void Reconcile()
     {
         Reconciles++;
@@ -695,8 +700,10 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
         Map16Grid next;
         try
         {
+            // The level's own height, as the first render used: LM levels can be taller than 27 rows.
             next = ObjectEngine.RenderEmulatedStream(rom, Scene.Level.Header, encoded, Layer,
-                                                     streamOwner, out owners, out stacks);
+                                                     streamOwner, out owners, out stacks,
+                                                     heightRows: rom.LevelHeightRows(Scene.Level.Number));
         }
         catch { return; }                      // emulation failed: keep the optimistic pixels
 

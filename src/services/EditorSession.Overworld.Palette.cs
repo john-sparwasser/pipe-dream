@@ -75,6 +75,5 @@ public sealed partial class EditorSession
             Project.MarkDirty();
         }
         Overworld?.InvalidatePalette();
-        Changed?.Invoke(this, EventArgs.Empty);
     }
 }

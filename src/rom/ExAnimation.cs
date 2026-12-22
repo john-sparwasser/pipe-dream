@@ -243,13 +243,6 @@ public sealed class ExAnimation
     }
 
 
-    /// <summary>
-    /// Resolve the global list by EMULATING LM's own engine (CONTRACT §12f): run the setup +
-    /// processor under Cpu65816 for a given animation phase and read back the eight stride-7 DMA
-    /// records LM builds at $7FC0C0. Returns each non-empty record's 7 raw bytes (record i at
-    /// $7FC0C0 + i*7). Format-agnostic — no per-slot handler decode needed. Empty if the ROM has
-    /// no global list or the engine can't be located.
-    /// </summary>
     /// <summary>One resolved global-ExAnimation DMA job: at frame <see cref="Frame"/> LM's engine
     /// writes the GFX at <see cref="SrcSnes"/> (a ROM address) into FG <see cref="DestTile"/>.
     /// <see cref="Ctrl"/> 0 = the tile isn't rewritten that frame (keeps its prior source).</summary>
@@ -299,6 +292,9 @@ public sealed class ExAnimation
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Rom,
         Dictionary<int, TileAnim>[]> globalStateCache = new();
 
+    /// <summary>Drop the cached phase snapshots after the global list was rewritten.</summary>
+    public static void InvalidateGlobal(Rom rom) => globalStateCache.Remove(rom);
+
     /// <summary>
     /// Global ExAnimation as 4 display-phase snapshots (CONTRACT §12f), cached per ROM. Each
     /// snapshot maps a dest FG 8x8 tile → its current ROM GFX source for that phase. Built by
@@ -307,9 +303,6 @@ public sealed class ExAnimation
     /// so a tile keeps its source on the frames it isn't rewritten). ctrl = DMA byte count, so a
     /// record covers ctrl/0x20 consecutive tiles. Empty array if the ROM has no global list.
     /// </summary>
-    /// <summary>Drop the cached phase snapshots after the global list was rewritten.</summary>
-    public static void InvalidateGlobal(Rom rom) => globalStateCache.Remove(rom);
-
     public static Dictionary<int, TileAnim>[] GlobalStates(Rom rom)
     {
         if (globalStateCache.TryGetValue(rom, out var cached)) return cached;

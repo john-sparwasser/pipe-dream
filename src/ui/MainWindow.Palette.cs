@@ -20,7 +20,7 @@ namespace PipeDream.Ui;
 public partial class MainWindow
 {
     private CheckBox paletteLayer3 = null!;
-    private Button paletteReset = null!, paletteExport = null!, paletteImport = null!;
+    private Button paletteExport = null!, paletteImport = null!;
 
     private PaletteGridView paletteGrid = null!, paletteBg = null!;
     private TextBlock paletteNote = null!, paletteIndex = null!, paletteColor = null!;

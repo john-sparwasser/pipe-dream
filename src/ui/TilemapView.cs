@@ -231,11 +231,11 @@ public sealed class TilemapView : Control
         return new(Cols * Step, Rows * Step);
     }
 
-    /// <summary>Screen point → the cell under it, or null past the grid.</summary>
     /// <summary>The cell under the pointer, or null when it is off the grid — what the gutter
     /// readout asks for.</summary>
     public (int Col, int Row)? Hover => hover;
 
+    /// <summary>Screen point → the cell under it, or null past the grid.</summary>
     public (int Col, int Row)? At(Point p) => Lasso.CellAt(p, Step, Cols, Rows);
 
     /// <summary>The whole surface from scratch — a reshape, or anything that may have changed

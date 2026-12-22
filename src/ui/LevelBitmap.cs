@@ -70,31 +70,15 @@ public sealed class LevelBitmap : IDisposable
             bmp = bmps[p] = new WriteableBitmap(new PixelSize(PxW, PxH), new Vector(96, 96),
                                                 PixelFormat.Rgba8888, AlphaFormat.Premul);
         }
-        using (var fb = bmp.Lock())
-        {
-            int rowBytes = PxW * 4;
-            unsafe
-            {
-                fixed (uint* src = img)
-                {
-                    var dst = (byte*)fb.Address;
-                    // The framebuffer stride is not guaranteed to be width*4, so only take
-                    // the single-copy path when it is; otherwise copy row by row. Either way
-                    // nothing is allocated here — this runs on every repaint.
-                    if (fb.RowBytes == rowBytes)
-                        Buffer.MemoryCopy(src, dst, (long)rowBytes * PxH, (long)rowBytes * PxH);
-                    else
-                        for (int y = 0; y < PxH; y++)
-                            Buffer.MemoryCopy(src + (long)y * PxW, dst + (long)y * fb.RowBytes, rowBytes, rowBytes);
-                }
-            }
-        }
+        Upload(bmp, img, PxW, 0, PxH);
         stale[p] = false;
     }
 
     public void Dispose()
     {
         for (int p = 0; p < 4; p++) { bmps[p]?.Dispose(); bmps[p] = null; imgs[p] = null; }
+        foreach (var old in retired) old.Dispose();
+        retired.Clear();
     }
 
     /// <summary>
@@ -111,8 +95,15 @@ public sealed class LevelBitmap : IDisposable
             fixed (uint* src = px)
             {
                 var dst = (byte*)fb.Address;
-                for (int y = rowFrom; y < rowTo; y++)
-                    Buffer.MemoryCopy(src + (long)y * w, dst + (long)y * fb.RowBytes, rowBytes, rowBytes);
+                // The framebuffer stride is not guaranteed to be width*4, so only take
+                // the single-copy path when it is; otherwise copy row by row. Either way
+                // nothing is allocated here — this runs on every repaint.
+                if (fb.RowBytes == rowBytes)
+                    Buffer.MemoryCopy(src + (long)rowFrom * w, dst + (long)rowFrom * rowBytes,
+                                      (long)rowBytes * (rowTo - rowFrom), (long)rowBytes * (rowTo - rowFrom));
+                else
+                    for (int y = rowFrom; y < rowTo; y++)
+                        Buffer.MemoryCopy(src + (long)y * w, dst + (long)y * fb.RowBytes, rowBytes, rowBytes);
             }
         }
     }
@@ -123,20 +114,7 @@ public sealed class LevelBitmap : IDisposable
     {
         var bmp = new WriteableBitmap(new PixelSize(w, h), new Vector(96, 96),
                                       PixelFormat.Rgba8888, AlphaFormat.Premul);
-        using var fb = bmp.Lock();
-        int rowBytes = w * 4;
-        unsafe
-        {
-            fixed (uint* src = px)
-            {
-                var dst = (byte*)fb.Address;
-                if (fb.RowBytes == rowBytes)
-                    Buffer.MemoryCopy(src, dst, (long)rowBytes * h, (long)rowBytes * h);
-                else
-                    for (int y = 0; y < h; y++)
-                        Buffer.MemoryCopy(src + (long)y * w, dst + (long)y * fb.RowBytes, rowBytes, rowBytes);
-            }
-        }
+        Upload(bmp, px, w, 0, h);
         return bmp;
     }
 }

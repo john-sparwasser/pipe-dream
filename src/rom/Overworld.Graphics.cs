@@ -228,11 +228,6 @@ public sealed partial class Overworld
          | (((((a >> 8) & 0xFF) + ((b >> 8) & 0xFF)) >> 1) << 8)
          | (((((a >> 16) & 0xFF) + ((b >> 16) & 0xFF)) >> 1) << 16);
 
-    /// <summary>The quarter of the layer 1 tile over an 8x8 cell, transparent where it has no
-    /// art — the layer drawn OVER the land, kept apart so a layer 2 edit never carries it.</summary>
-    public uint[] Layer1QuarterPixels(int cx, int cy, bool submapMap)
-        => OverlayQuarter(cx, cy, submapMap, layer1: true, paths: false)!;
-
     /// <summary>
     /// What the overlay shows over an 8x8 map cell: the quarter of the layer 1 tile's picture,
     /// the quarter of Lunar Magic's path picture for it, or the second over the first — whichever

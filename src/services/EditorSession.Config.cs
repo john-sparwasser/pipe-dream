@@ -42,13 +42,6 @@ public sealed partial class EditorSession
     // The UI cannot reach the config or the filesystem (ArchitectureTests enforces it), so the
     // whole update path is exposed here: settings, the check, the download, the install.
 
-    /// <summary>Whether startup asks GitHub about newer releases.</summary>
-    public bool CheckForUpdates
-    {
-        get => Config.CheckForUpdates;
-        set { Config.CheckForUpdates = value; SaveConfig(); }
-    }
-
     /// <summary>
     /// A newer release, or null for nothing to offer. <paramref name="userAsked"/> forces the
     /// request; otherwise it is rate-limited to once a day and honours the setting, so calling

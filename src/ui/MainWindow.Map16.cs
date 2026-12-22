@@ -52,7 +52,14 @@ public partial class MainWindow
     /// <summary>Map16 mode: the sheet, the 8x8 picker and the tile fields in the canvas header.</summary>
     private void WireMap16()
     {
-        // ---- Map16 canvas mode ----
+        WireMap16Canvas();
+        FindTileFields();
+        WireTileFields();
+    }
+
+    /// <summary>The sheet and the 8x8 picker: painting quadrants, moving and copying tiles.</summary>
+    private void WireMap16Canvas()
+    {
         map16Canvas = this.GetControl<Map16CanvasView>("Map16Canvas");
         chr = this.GetControl<ChrPaletteView>("Chr");
         grain16 = this.GetControl<ToggleButton>("Grain16");
@@ -99,8 +106,11 @@ public partial class MainWindow
         // Subscribed once, on the session: a committed definition change invalidates the tile
         // caches behind the level, the picker and the sheet alike.
         session.Map16Committed += (_, _) => OnMap16Committed();
+    }
 
-        // ---- Map16 tile fields, in the canvas header ----
+    /// <summary>The tile fields in the canvas header, and the tip that names what is under the pointer.</summary>
+    private void FindTileFields()
+    {
         m16Fields = this.GetControl<StackPanel>("M16Fields");
         m16Unallocated = this.GetControl<TextBlock>("M16Unallocated");
         m16Acts = this.GetControl<TextBox>("M16Acts");
@@ -121,7 +131,11 @@ public partial class MainWindow
         m16Colors.Rows = 1;
         m16Colors.Cell = 20;
         m16Colors.Selectable = false;      // it shows the row, it does not choose within it
+    }
 
+    /// <summary>The fields follow the selection, and an edit in one writes to every tile selected.</summary>
+    private void WireTileFields()
+    {
         map16Canvas.SelectionChanged += (_, _) => RefreshMap16Props();
         map16Canvas.TilePicked += (_, _) => RefreshMap16Props();
         // Clicking the desk beside the sheet drops the selection. The canvas is only as wide as

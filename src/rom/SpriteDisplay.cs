@@ -37,9 +37,6 @@ public static class SpriteDisplay
     public static string NameOf(int number) =>
         Table.TryGetValue(number, out var e) ? e.Name : "";
 
-    public static (int X, int Y, int W, int H)? HitboxOf(int number) =>
-        Table.TryGetValue(number, out var e) ? e.Hitbox : null;
-
     /// <summary>
     /// True when the level's SP1-4 files satisfy every slot requirement the sprite has.
     /// Sprites with no known requirements (never appear in a vanilla level) pass.

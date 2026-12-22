@@ -395,6 +395,10 @@ public static partial class RomPrep
         s.Add((Pc(Gfx4bppLoopSite), a.Bytes()));
     }
 
+    /// <summary>Bisect knob (debug builds of a ROM only, --prep10): which v10 groups to stamp.
+    /// 1 entrances, 2 level-entry A/B, 4 height C-F, 8 render. All by default.</summary>
+    internal static int V10Groups = 15;
+
     /// <summary>
     /// V10: an entrance that can stand anywhere — on Lunar Magic's rails.
     ///
@@ -419,10 +423,6 @@ public static partial class RomPrep
     /// A previous v10 used private stubs on the two `JMP $05DA17` sites and its own table. LM
     /// wiped them on save (CONTRACT §0); a mechanism LM does not know is data LM loses.
     /// </summary>
-    /// <summary>Bisect knob (debug builds of a ROM only, --prep10): which v10 groups to stamp.
-    /// 1 entrances, 2 level-entry A/B, 4 height C-F, 8 render. All by default.</summary>
-    internal static int V10Groups = 15;
-
     private static void AppendV10Stamps(List<(int Pc, byte[] Bytes)> s, RomTarget t)
     {
         if ((V10Groups & 1) != 0) V10Entrances(s);

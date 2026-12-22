@@ -311,17 +311,19 @@ public sealed class ProjectFile
         public int Dm16Page { get; set; } = -1;
         public int Dm16ExtX { get; set; } = -1;
         public int Dm16ExtH { get; set; } = -1;
+        /// <summary>LM's 32-row band; 0 for everything above row 32.</summary>
+        public int Band { get; set; }
 
         public static ObjectDto From(LevelObject o) => new()
         {
             NewScreen = o.NewScreen, Number = o.Number, Screen = o.Screen, XNibble = o.XNibble,
             Y = o.Y, Byte3 = o.Byte3, ExtraByte = o.ExtraByte, Dm16Tile = o.Dm16Tile,
-            Dm16Page = o.Dm16Page, Dm16ExtX = o.Dm16ExtX, Dm16ExtH = o.Dm16ExtH,
+            Dm16Page = o.Dm16Page, Dm16ExtX = o.Dm16ExtX, Dm16ExtH = o.Dm16ExtH, Band = o.Band,
         };
 
         public LevelObject ToLevelObject() =>
             new(NewScreen, Number, Screen, XNibble, Y, Byte3, ExtraByte, Dm16Tile,
-                Dm16Page, Dm16ExtX, Dm16ExtH);
+                Dm16Page, Dm16ExtX, Dm16ExtH, Band);
     }
 
     public sealed class SpriteDto

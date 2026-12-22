@@ -57,9 +57,6 @@ internal static class RomBuilder
                && level >= 0 && level < Rom.LevelCount;
     }
 
-    /// <summary>Replay the project's entrance-table edits into a ROM — secondary entrance
-    /// records and per-level main entrances. Same code for the session ROM and a fresh build
-    /// copy, so the editor can't drift from the built game.</summary>
     /// <summary>
     /// Write the project's ExAnimation into the ROM: source files 60-63 (from <c>Gfx</c>, raw,
     /// uncompressed — the engine DMAs them straight from ROM), then the per-level records and
@@ -101,6 +98,9 @@ internal static class RomBuilder
         }
     }
 
+    /// <summary>Replay the project's entrance-table edits into a ROM — secondary entrance
+    /// records and per-level main entrances. Same code for the session ROM and a fresh build
+    /// copy, so the editor can't drift from the built game.</summary>
     internal static void ReplayEntrances(Rom rom, ProjectFile data)
     {
         foreach (var (idxHex, hex) in data.Entrances)
@@ -288,39 +288,7 @@ internal static class RomBuilder
             ReplayEntrances(rom, project.Data);
             WriteGfx(rom, project.Data, warnings);
             ReplayExAnimation(rom, project.Data, warnings);
-            if (project.Data.Overworld.Layer2 is { } ow
-                && Overworld.WriteLayer2(rom, ProjectSession.WordsOf(Convert.FromBase64String(ow))) is { } owErr)
-                warnings.Add("overworld: " + owErr);
-            if (project.Data.Overworld.Layer1 is { } ow1
-                && Overworld.WriteLayer1(rom, ProjectSession.WordsOf(Convert.FromBase64String(ow1))) is { } ow1Err)
-                warnings.Add("overworld: " + ow1Err);
-            if (project.Data.Overworld.Translevels is { } owt
-                && Overworld.WriteLevelTable(rom, Convert.FromBase64String(owt)) is { } owtErr)
-                warnings.Add("overworld: " + owtErr);
-            if (project.Data.Overworld.BaseEvents is { } owb) Overworld.WriteBaseEvents(rom, Convert.FromBase64String(owb));
-            if (project.Data.Overworld.ExitDirs is { } owd) Overworld.WriteExitDirs(rom, Convert.FromBase64String(owd));
-            if (project.Data.Overworld.Warps is { } oww) Overworld.WriteWarps(rom, Convert.FromBase64String(oww));
-            if (project.Data.Overworld.Exits is { } owe) Overworld.WriteExits(rom, Convert.FromBase64String(owe));
-            if (owSprites is not null && Overworld.WriteSprites(rom, owSprites) is { } owzErr) warnings.Add(owzErr);
-            if (project.Data.Overworld.EventPieces is { } owp
-                && Overworld.WriteEventPieces(rom, ProjectSession.WordsOf(Convert.FromBase64String(owp))) is { } owpErr)
-                warnings.Add("overworld: " + owpErr);
-            // Overworld colours go back where Lunar Magic keeps them, in place: the vanilla tables,
-            // or its own whole-palette table once it has saved one (LunarMagic.LmOwPaletteTable).
-            foreach (var (at, bgr) in project.Data.Overworld.Palette)
-            {
-                // The key is an address taken on trust from the file; a hand-edited one must not
-                // become a two-byte write anywhere in the ROM.
-                if (!Palette.IsOverworldColor(rom, at))
-                { warnings.Add($"overworld: ignored palette entry ${at:X6} — not an overworld colour"); continue; }
-                int fo = rom.FileOffset(at);
-                rom.Data[fo] = (byte)bgr;
-                rom.Data[fo + 1] = (byte)(bgr >> 8);
-            }
-            if (project.Data.Overworld.Layer1Defs is { } owf) Overworld.WriteLayer1Defs(rom, ProjectSession.WordsOf(Convert.FromBase64String(owf)));
-            if (project.Data.Overworld.EventSteps is { } ows
-                && Overworld.WriteEventSteps(rom, Overworld.UnpackEventSteps(Convert.FromBase64String(ows))) is { } owsErr)
-                warnings.Add("overworld: " + owsErr);
+            ReplayOverworld(rom, project.Data, owSprites, warnings);
             WriteOwGfxRecords(rom, project.Data, warnings);
 
             // Skip level entries whose key is not a level number. A project should never contain
@@ -339,107 +307,7 @@ internal static class RomBuilder
                 if (state.Header is { } hx)
                     rom.LevelHeaderOverrides[Convert.ToInt32(key, 16)] = Convert.FromHexString(hx);
 
-            foreach (var (key, state) in levels)
-            {
-                int level = Convert.ToInt32(key, 16);
-                var lv = LevelParser.Parse(rom, level);
-
-                // Layer-1 objects (DM16 placements need LM's ASM in the base to render in-game).
-                var objs = state.Objects.Select(o => o.ToLevelObject()).ToList();
-                if (!rom.HasDm16Hijack && objs.Any(o => o.IsDm16))
-                {
-                    warnings.Add($"level {key}: DM16 tile objects skipped (base lacks LM's Direct Map16 ASM)");
-                    objs = objs.Where(o => !o.IsDm16).ToList();
-                }
-                byte[] encoded = LevelEncoder.Encode(lv, LevelEncoder.NormalizeStream(objs));
-                rom.SetLayer1Pointer(level, AllocateAutoExpand(rom, encoded));
-
-                // Layer 2 as a background image: bank $FF IS the mode, and the low 16 bits
-                // pick the stream. Checked first — a level's layer 2 is a background or an
-                // object stream, never both.
-                if (state.Layer2Background is { } bgLo16)
-                    rom.SetLayer2Pointer(level, 0xFF0000 | (bgLo16 & 0xFFFF));
-                // Layer 2, when the project carries a stream for it. Same format as layer 1
-                // (its own header copy, which the game skips), and writing a real bank into
-                // the pointer is what puts the level in object mode at all.
-                else if (state.Layer2Objects is { } l2dto)
-                {
-                    var l2 = l2dto.Select(o => o.ToLevelObject()).ToList();
-                    byte[] enc2 = LevelEncoder.Encode(lv, LevelEncoder.NormalizeStream(l2));
-                    rom.SetLayer2Pointer(level, AllocateAutoExpand(rom, enc2));
-                    if (!Rom.LoadsLayer2Objects(lv.Header.LevelMode))
-                        warnings.Add($"level {key}: layer-2 objects written but level mode " +
-                                     $"{lv.Header.LevelMode:X2} never loads them");
-                }
-
-                // Sprites: relocatable only when LM's per-level bank table exists; a vanilla
-                // base reads bank $07 fixed, so there it's overwrite-in-place-if-it-fits.
-                var sd = new SpriteData { SpriteMemory = state.SpriteMemory, Buoyancy = state.Buoyancy };
-                // In the order the game reads them: its loader walks the list until a record lies
-                // past the screen it is loading ($02A842), so one placed left of an earlier record
-                // would never spawn. The editor appends; Lunar Magic sorts on save, and so do we.
-                // Stable, so sprites on one column keep the order they were placed in.
-                sd.Sprites.AddRange(state.Sprites.Select(s => s.ToSprite()).OrderBy(s => s.Band).ThenBy(s => s.Screen).ThenBy(s => s.XNibble));
-                // LM's size table (CONTRACT §11): a record's length is per (extra bits, number), and
-                // the game reads the table, so every sprite carrying extra bytes registers its size.
-                // Two placements of one sprite with different lengths cannot both be right.
-                // A custom sprite's length is its config's, already in the table (InsertSprites):
-                // a placement carrying another count is resized to it, or the loader would read the
-                // rest of the list out of step.
-                for (int i = 0; i < sd.Sprites.Count; i++)
-                {
-                    var s = sd.Sprites[i];
-                    if (!IsCustom(project.Data, level, s)) continue;
-                    int want = rom.SpriteEntrySize(s.Extra, s.Number) - 3, have = s.ExtraBytes?.Length ?? 0;
-                    if (want == have) continue;
-                    warnings.Add($"level {key}: custom sprite {s.Number:X2} placed with {have} extra byte(s); its config says {want}, so it gets {want}");
-                    var bytes = new byte[want];
-                    s.ExtraBytes?.AsSpan(0, Math.Min(want, have)).CopyTo(bytes);
-                    sd.Sprites[i] = s with { ExtraBytes = want > 0 ? bytes : null };
-                }
-                foreach (var g in sd.Sprites.Where(s => s.ExtraBytes is not null && !IsCustom(project.Data, level, s))
-                                            .GroupBy(s => (s.Extra, s.Number)))
-                {
-                    int size = 3 + g.Max(s => s.ExtraBytes!.Length);
-                    if (g.Select(s => s.ExtraBytes!.Length).Distinct().Count() > 1)
-                        warnings.Add($"level {key}: sprite {g.Key.Number:X2} (extra bits {g.Key.Extra}) placed with differing extra-byte counts; the game reads {size} bytes for all of them");
-                    rom.SetSpriteEntrySize(g.Key.Extra, g.Key.Number, size);
-                }
-                byte[] sprites = sd.Encode();
-                if (rom.LmSpriteBankTable >= 0)
-                {
-                    int snes = AllocateAutoExpand(rom, sprites);
-                    rom.SetSpritePointerWord(level, snes & 0xFFFF);
-                    rom.Data[rom.FileOffset(rom.LmSpriteBankTable + level)] = (byte)(snes >> 16);
-                }
-                else
-                {
-                    int cur = rom.SpritePointer(level);
-                    int curLen = SpriteData.Parse(rom, level).Encode().Length;   // Encode is Parse's exact inverse
-                    if (sprites.Length <= curLen)
-                        sprites.CopyTo(rom.Data, rom.FileOffset(cur));
-                    else
-                        warnings.Add($"level {key}: sprite list grew and the vanilla base can't relocate it (needs an LM-saved base)");
-                }
-
-                // Palette: base level palette + the project's CGRAM edits as an LM custom palette.
-                if (state.Palette.Count > 0)
-                {
-                    if (!rom.HasLmPaletteHook)
-                        warnings.Add($"level {key}: palette edits skipped (base lacks LM's palette ASM)");
-                    else
-                    {
-                        var pal = Palette.Load(rom, lv.Header, level);
-                        foreach (var (idx, bgr) in state.Palette)
-                            if (idx is >= 0 and < 256) pal.Bgr[idx] = (ushort)bgr;
-                        rom.WriteLmCustomPalette(level, pal.Bgr[0], pal.Bgr);
-                    }
-                }
-
-                WriteBackground(rom, level, key, state, warnings);
-                int lt3 = WriteLayer3Tilemap(rom, project.Data, level, key, state, warnings);
-                WriteGfxRecord(rom, level, key, state, warnings, lt3);
-            }
+            foreach (var (key, state) in levels) WriteLevel(rom, project.Data, key, state, warnings);
 
             Directory.CreateDirectory(Path.Combine(project.Folder, "build"));
             string outPath = Path.Combine(project.Folder, "build", project.Name + ".smc");
@@ -452,6 +320,161 @@ internal static class RomBuilder
         // A file that cannot be read or written is the caller's to explain — it knows what the
         // user was doing and owns the dialog. Everything else is still a build failure here.
         catch (Exception e) when (!FileProblem.IsFile(e)) { return ("build failed: " + e.Message, null); }
+    }
+
+    /// <summary>Write the project's overworld edits: both layers, levels, events, warps, sprites and colours.</summary>
+    private static void ReplayOverworld(Rom rom, ProjectFile data, List<Overworld.OwSprite>? owSprites, List<string> warnings)
+    {
+        if (data.Overworld.Layer2 is { } ow
+            && Overworld.WriteLayer2(rom, ProjectSession.WordsOf(Convert.FromBase64String(ow))) is { } owErr)
+            warnings.Add("overworld: " + owErr);
+        if (data.Overworld.Layer1 is { } ow1
+            && Overworld.WriteLayer1(rom, ProjectSession.WordsOf(Convert.FromBase64String(ow1))) is { } ow1Err)
+            warnings.Add("overworld: " + ow1Err);
+        if (data.Overworld.Translevels is { } owt
+            && Overworld.WriteLevelTable(rom, Convert.FromBase64String(owt)) is { } owtErr)
+            warnings.Add("overworld: " + owtErr);
+        if (data.Overworld.BaseEvents is { } owb) Overworld.WriteBaseEvents(rom, Convert.FromBase64String(owb));
+        if (data.Overworld.ExitDirs is { } owd) Overworld.WriteExitDirs(rom, Convert.FromBase64String(owd));
+        if (data.Overworld.Warps is { } oww) Overworld.WriteWarps(rom, Convert.FromBase64String(oww));
+        if (data.Overworld.Exits is { } owe) Overworld.WriteExits(rom, Convert.FromBase64String(owe));
+        if (owSprites is not null && Overworld.WriteSprites(rom, owSprites) is { } owzErr) warnings.Add(owzErr);
+        if (data.Overworld.EventPieces is { } owp
+            && Overworld.WriteEventPieces(rom, ProjectSession.WordsOf(Convert.FromBase64String(owp))) is { } owpErr)
+            warnings.Add("overworld: " + owpErr);
+        // Overworld colours go back where Lunar Magic keeps them, in place: the vanilla tables,
+        // or its own whole-palette table once it has saved one (LunarMagic.LmOwPaletteTable).
+        foreach (var (at, bgr) in data.Overworld.Palette)
+        {
+            // The key is an address taken on trust from the file; a hand-edited one must not
+            // become a two-byte write anywhere in the ROM.
+            if (!Palette.IsOverworldColor(rom, at))
+            { warnings.Add($"overworld: ignored palette entry ${at:X6} — not an overworld colour"); continue; }
+            int fo = rom.FileOffset(at);
+            rom.Data[fo] = (byte)bgr;
+            rom.Data[fo + 1] = (byte)(bgr >> 8);
+        }
+        if (data.Overworld.Layer1Defs is { } owf) Overworld.WriteLayer1Defs(rom, ProjectSession.WordsOf(Convert.FromBase64String(owf)));
+        if (data.Overworld.EventSteps is { } ows
+            && Overworld.WriteEventSteps(rom, Overworld.UnpackEventSteps(Convert.FromBase64String(ows))) is { } owsErr)
+            warnings.Add("overworld: " + owsErr);
+    }
+
+    /// <summary>Write one level of the project into the ROM: its layers, sprites, palette, background and GFX.</summary>
+    private static void WriteLevel(Rom rom, ProjectFile data, string key, ProjectFile.LevelState state, List<string> warnings)
+    {
+        int level = Convert.ToInt32(key, 16);
+        var lv = LevelParser.Parse(rom, level);
+
+        WriteObjects(rom, lv, level, key, state, warnings);
+        WriteSpriteList(rom, data, level, key, state, warnings);
+        WriteLevelPalette(rom, lv, level, key, state, warnings);
+        WriteBackground(rom, level, key, state, warnings);
+        int lt3 = WriteLayer3Tilemap(rom, data, level, key, state, warnings);
+        WriteGfxRecord(rom, level, key, state, warnings, lt3);
+    }
+
+    /// <summary>The level's layer 1 objects, and its layer 2: a background image or an object stream.</summary>
+    private static void WriteObjects(Rom rom, Level lv, int level, string key, ProjectFile.LevelState state, List<string> warnings)
+    {
+        // Layer-1 objects (DM16 placements need LM's ASM in the base to render in-game).
+        var objs = state.Objects.Select(o => o.ToLevelObject()).ToList();
+        if (!rom.HasDm16Hijack && objs.Any(o => o.IsDm16))
+        {
+            warnings.Add($"level {key}: DM16 tile objects skipped (base lacks LM's Direct Map16 ASM)");
+            objs = objs.Where(o => !o.IsDm16).ToList();
+        }
+        byte[] encoded = LevelEncoder.Encode(lv, LevelEncoder.NormalizeStream(objs));
+        rom.SetLayer1Pointer(level, AllocateAutoExpand(rom, encoded));
+
+        // Layer 2 as a background image: bank $FF IS the mode, and the low 16 bits
+        // pick the stream. Checked first — a level's layer 2 is a background or an
+        // object stream, never both.
+        if (state.Layer2Background is { } bgLo16)
+            rom.SetLayer2Pointer(level, 0xFF0000 | (bgLo16 & 0xFFFF));
+        // Layer 2, when the project carries a stream for it. Same format as layer 1
+        // (its own header copy, which the game skips), and writing a real bank into
+        // the pointer is what puts the level in object mode at all.
+        else if (state.Layer2Objects is { } l2dto)
+        {
+            var l2 = l2dto.Select(o => o.ToLevelObject()).ToList();
+            byte[] enc2 = LevelEncoder.Encode(lv, LevelEncoder.NormalizeStream(l2));
+            rom.SetLayer2Pointer(level, AllocateAutoExpand(rom, enc2));
+            if (!Rom.LoadsLayer2Objects(lv.Header.LevelMode))
+                warnings.Add($"level {key}: layer-2 objects written but level mode " +
+                             $"{lv.Header.LevelMode:X2} never loads them");
+        }
+    }
+
+    /// <summary>The level's sprite list, and the size of every sprite that carries extra bytes.</summary>
+    private static void WriteSpriteList(Rom rom, ProjectFile data, int level, string key, ProjectFile.LevelState state, List<string> warnings)
+    {
+        // Sprites: relocatable only when LM's per-level bank table exists; a vanilla
+        // base reads bank $07 fixed, so there it's overwrite-in-place-if-it-fits.
+        var sd = new SpriteData { SpriteMemory = state.SpriteMemory, Buoyancy = state.Buoyancy };
+        // In the order the game reads them: its loader walks the list until a record lies
+        // past the screen it is loading ($02A842), so one placed left of an earlier record
+        // would never spawn. The editor appends; Lunar Magic sorts on save, and so do we.
+        // Stable, so sprites on one column keep the order they were placed in.
+        sd.Sprites.AddRange(state.Sprites.Select(s => s.ToSprite()).OrderBy(s => s.Band).ThenBy(s => s.Screen).ThenBy(s => s.XNibble));
+        // LM's size table (CONTRACT §11): a record's length is per (extra bits, number), and
+        // the game reads the table, so every sprite carrying extra bytes registers its size.
+        // Two placements of one sprite with different lengths cannot both be right.
+        // A custom sprite's length is its config's, already in the table (InsertSprites):
+        // a placement carrying another count is resized to it, or the loader would read the
+        // rest of the list out of step.
+        for (int i = 0; i < sd.Sprites.Count; i++)
+        {
+            var s = sd.Sprites[i];
+            if (!IsCustom(data, level, s)) continue;
+            int want = rom.SpriteEntrySize(s.Extra, s.Number) - 3, have = s.ExtraBytes?.Length ?? 0;
+            if (want == have) continue;
+            warnings.Add($"level {key}: custom sprite {s.Number:X2} placed with {have} extra byte(s); its config says {want}, so it gets {want}");
+            var bytes = new byte[want];
+            s.ExtraBytes?.AsSpan(0, Math.Min(want, have)).CopyTo(bytes);
+            sd.Sprites[i] = s with { ExtraBytes = want > 0 ? bytes : null };
+        }
+        foreach (var g in sd.Sprites.Where(s => s.ExtraBytes is not null && !IsCustom(data, level, s))
+                                    .GroupBy(s => (s.Extra, s.Number)))
+        {
+            int size = 3 + g.Max(s => s.ExtraBytes!.Length);
+            if (g.Select(s => s.ExtraBytes!.Length).Distinct().Count() > 1)
+                warnings.Add($"level {key}: sprite {g.Key.Number:X2} (extra bits {g.Key.Extra}) placed with differing extra-byte counts; the game reads {size} bytes for all of them");
+            rom.SetSpriteEntrySize(g.Key.Extra, g.Key.Number, size);
+        }
+        byte[] sprites = sd.Encode();
+        if (rom.LmSpriteBankTable >= 0)
+        {
+            int snes = AllocateAutoExpand(rom, sprites);
+            rom.SetSpritePointerWord(level, snes & 0xFFFF);
+            rom.Data[rom.FileOffset(rom.LmSpriteBankTable + level)] = (byte)(snes >> 16);
+        }
+        else
+        {
+            int cur = rom.SpritePointer(level);
+            int curLen = SpriteData.Parse(rom, level).Encode().Length;   // Encode is Parse's exact inverse
+            if (sprites.Length <= curLen)
+                sprites.CopyTo(rom.Data, rom.FileOffset(cur));
+            else
+                warnings.Add($"level {key}: sprite list grew and the vanilla base can't relocate it (needs an LM-saved base)");
+        }
+    }
+
+    /// <summary>The base level palette with the project's CGRAM edits, as an LM custom palette.</summary>
+    private static void WriteLevelPalette(Rom rom, Level lv, int level, string key, ProjectFile.LevelState state, List<string> warnings)
+    {
+        if (state.Palette.Count > 0)
+        {
+            if (!rom.HasLmPaletteHook)
+                warnings.Add($"level {key}: palette edits skipped (base lacks LM's palette ASM)");
+            else
+            {
+                var pal = Palette.Load(rom, lv.Header, level);
+                foreach (var (idx, bgr) in state.Palette)
+                    if (idx is >= 0 and < 256) pal.Bgr[idx] = (ushort)bgr;
+                rom.WriteLmCustomPalette(level, pal.Bgr[0], pal.Bgr);
+            }
+        }
     }
 
     /// <summary>Build, then export export\&lt;name&gt;.bps. For a prepped project the patch

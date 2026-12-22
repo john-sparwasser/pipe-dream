@@ -199,13 +199,30 @@ public partial class MainWindow
             return;
         }
         bool tiles = OwModeNow == OwMode.Tiles, layer1Tab = OwModeNow == OwMode.Layer1 && !OwColorsOnly, colours = OwColorsOnly;
+        ShowOwBars(tiles, colours);
+        RefreshOwCanvas(tiles, layer1Tab, colours);
+        RefreshOwDrawer(tiles, layer1Tab);
+        ShowOwEventList(OwModeNow == OwMode.Events);
+        RefreshOwEventPanel();                      // shows on the Events tab with an event picked, else not
+        RefreshOwTransitionPanel();                 // and this one on the Transitions tab with a tile picked
+        RefreshOwSpritePanel();                     // and the sprites' on the Sprites tab
+        RefreshOwNote();
+    }
+
+    /// <summary>The bars and toggles the current tab has a use for.</summary>
+    private void ShowOwBars(bool tiles, bool colours)
+    {
         owBrushBar.IsVisible = tiles && !colours;
         owPaletteFooter.IsVisible = tiles && !colours;
         owShowLayer1.IsVisible = tiles;         // the other tabs always show layer 1: it is what they edit
         owViewBar.IsVisible = !colours;
         owShowEventNumbers.IsVisible = OwModeNow == OwMode.Events;      // event numbers belong to the Events tab
         owNewEvent.IsVisible = OwModeNow == OwMode.Events;
+    }
 
+    /// <summary>The map: what is drawn over the land, and what a click or a drag on it means, on the current tab.</summary>
+    private void RefreshOwCanvas(bool tiles, bool layer1Tab, bool colours)
+    {
         // One canvas for every tab: the land in 8x8 cells, laid out as Lunar Magic lays it out
         // (EditorSession.OwMapCell: the lower map rotated two cells right and one down, wrapping),
         // with layer 1 and the path pictures riding in an overlay a
@@ -238,6 +255,11 @@ public partial class MainWindow
         // full width either way, so a cell means the same thing on every tab.
         owView.Reshape(tiles ? EditorSession.Ow8Cols : EditorSession.Ow8MapCols,
                        tiles ? session.Ow8VisibleRows : EditorSession.Ow8MapRows, 8);
+    }
+
+    /// <summary>The drawer's sheet: 8x8 tiles, layer 1's Map16 tiles, or nothing where the tab has a list.</summary>
+    private void RefreshOwDrawer(bool tiles, bool layer1Tab)
+    {
         if (tiles)
         {
             // The drawer is the 256 8x8 tiles the two FG files give layer 2, in the brush's palette row.
@@ -265,11 +287,6 @@ public partial class MainWindow
             else { owView.ClearSelection(); owSheet.Selected = null; owSheet.ClearSelection(); }
             owSheet.Reshape(16, ((session.Overworld?.Map16Count ?? 0) + 15) / 16, 16);
         }
-        ShowOwEventList(OwModeNow == OwMode.Events);
-        RefreshOwEventPanel();                      // shows on the Events tab with an event picked, else not
-        RefreshOwTransitionPanel();                 // and this one on the Transitions tab with a tile picked
-        RefreshOwSpritePanel();                     // and the sprites' on the Sprites tab
-        RefreshOwNote();
     }
 
     /// <summary>The footer's swatches: the brush's palette row in the main map's colours, colour 0

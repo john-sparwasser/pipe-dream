@@ -307,7 +307,7 @@ public static class MmlParser
             {
                 case "tempoimmunity": song.TempoImmunity = true; song.OptionOrder.Add(name); break;
                 case "noloop": song.NoLoop = true; break;
-                case "smwvtable": song.SmwVTable = true; song.OptionOrder.Add(name); break;
+                case "smwvtable": song.OptionOrder.Add(name); break;
                 case "dividetempo": { SkipSpaces(); int? v = ReadInt(); if (v is null or < 1) Error("Error parsing #option dividetempo.", dLine, dCol); else song.DivideTempo = v; break; }
                 default: Error("Unknown #option.", dLine, dCol); break;
             }

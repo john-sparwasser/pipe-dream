@@ -93,18 +93,29 @@ public partial class LevelPropertiesWindow : Window
 
     private void Build()
     {
-        var fields = this.GetControl<StackPanel>("Fields");
         this.GetControl<Button>("RevertBtn").IsEnabled = hasHeaderOverride;
+        LevelFields();
+        PaletteFields();
+        PlayFields();
+        ScrollingFields();
+        EntryFields();
+        UberFields();
+        SpriteFields();
+        Refresh();
+    }
 
-        // Staging helpers: each names the record it writes, so a row below reads as its label,
-        // its control and the one field it sets.
-        void H(Control c) => fields.Children.Add(c);
-        Action<int> SetH(Func<int, LevelHeader> set) => v => { header = set(v); Refresh(); };
-        Action<int> SetE(Func<int, MainEntrance> set) => v => { entry = set(v); Refresh(); };
-        // A field packed as bits of a wider one: read and write bit `b` of `whole`.
-        Action<bool> SetEBit(Func<int> whole, int b, Func<int, MainEntrance> set)
-            => on => { entry = set(on ? whole() | 1 << b : whole() & ~(1 << b)); Refresh(); };
+    // Staging helpers: each names the record it writes, so a row below reads as its label,
+    // its control and the one field it sets.
+    private void H(Control c) => this.GetControl<StackPanel>("Fields").Children.Add(c);
+    private Action<int> SetH(Func<int, LevelHeader> set) => v => { header = set(v); Refresh(); };
+    private Action<int> SetE(Func<int, MainEntrance> set) => v => { entry = set(v); Refresh(); };
+    // A field packed as bits of a wider one: read and write bit `b` of `whole`.
+    private Action<bool> SetEBit(Func<int> whole, int b, Func<int, MainEntrance> set)
+        => on => { entry = set(on ? whole() | 1 << b : whole() & ~(1 << b)); Refresh(); };
 
+    /// <summary>The level itself: mode, layer 2, and its size.</summary>
+    private void LevelFields()
+    {
         H(Section("Level"));
         H(Choice("Level mode", header.LevelMode, choices.LevelMode, SetH(v => header with { LevelMode = v })));
         // Under the mode because the two go together: a background level's mode usually never
@@ -124,7 +135,11 @@ public partial class LevelPropertiesWindow : Window
         // fit the tilemap — the session refuses a pair that does not, which is why this is the
         // one place the two dimensions are next to each other.
         H(Choice("Height", entry.HeightIndex, choices.Height, SetE(v => entry with { HeightIndex = v })));
+    }
 
+    /// <summary>The colour blocks the level starts from.</summary>
+    private void PaletteFields()
+    {
         // "Base": these four pick the ROM's built-in colour blocks the level STARTS from — the
         // Palette tab edits colours on top of whatever they assemble.
         H(Section("Base palettes"));
@@ -134,12 +149,20 @@ public partial class LevelPropertiesWindow : Window
         H(Number("Back area color", header.BackAreaColor, 0, 7, SetH(v => header with { BackAreaColor = v })));
         // The level's GFX sets used to sit here. They are the Graphics tab's Header button now:
         // a tileset is chosen by the files it loads, which is what that drawer already shows.
+    }
 
+    /// <summary>Music, time and item memory.</summary>
+    private void PlayFields()
+    {
         H(Section("Play"));
         H(Choice("Music", header.Music, choices.Music, SetH(v => header with { Music = v })));
         H(Choice("Time", header.Time, choices.Time, SetH(v => header with { Time = v })));
         H(Choice("Item memory", header.ItemMemory, LevelOptions.ItemMemory, SetH(v => header with { ItemMemory = v })));
+    }
 
+    /// <summary>How the layers scroll.</summary>
+    private void ScrollingFields()
+    {
         H(Section("Scrolling"));
         H(Choice("Layer 1 vertical", header.ScrollSetting, LevelOptions.VerticalScroll,
                  SetH(v => header with { ScrollSetting = v })));
@@ -150,7 +173,11 @@ public partial class LevelPropertiesWindow : Window
         H(Number("BG height (tiles)", entry.BgHeight, 0, 63, SetE(v => entry with { BgHeight = v })));
         // Layer 3's two fields — the priority flag and the entrance's layer 3 option — are the
         // Background tab's "Layer 3 Options", where the result is on screen.
+    }
 
+    /// <summary>How Mario arrives, and which way the level runs.</summary>
+    private void EntryFields()
+    {
         H(Section("Entry"));
         // $141F, read at $00A6A7 and $05DA42: both gate the No-Yoshi intro — Mario dismounting
         // and walking in — which only runs at all on the tilesets DATA_00A625 marks (1,2,5,6,8,D).
@@ -166,7 +193,11 @@ public partial class LevelPropertiesWindow : Window
                 SetEBit(() => entry.VerticalLevel, 0, v => entry with { VerticalLevel = v })));
         H(Check("Unknown vertical level", (entry.VerticalLevel & 2) != 0,
                 SetEBit(() => entry.VerticalLevel, 1, v => entry with { VerticalLevel = v })));
+    }
 
+    /// <summary>The level's UberASM, when the project has it.</summary>
+    private void UberFields()
+    {
         // The level's line in the UberASM list (ASM ▸ UberASM… has the files and every other line), in list.txt's own syntax.
         if (uber is { } u)
         {
@@ -181,14 +212,16 @@ public partial class LevelPropertiesWindow : Window
                 H(star);
             }
         }
+    }
 
+    /// <summary>How sprites spawn.</summary>
+    private void SpriteFields()
+    {
         H(Section("Sprites"));
         H(Choice("Spawn range", entry.SpriteSpawnRange, LevelOptions.SpriteSpawnRange,
                  SetE(v => entry with { SpriteSpawnRange = v })));
         H(Check("Smart spawn", entry.SmartSpawn != 0,
                 on => { entry = entry with { SmartSpawn = on ? 1 : 0 }; Refresh(); }));
-
-        Refresh();
     }
 
     private void Refresh()

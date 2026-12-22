@@ -68,8 +68,6 @@ public sealed partial class EditorSession
     /// <summary>Levels whose edits have not been stashed into the project yet.</summary>
     private readonly HashSet<int> touched = [];
 
-    public event EventHandler? Changed;
-
     /// <summary>The scene and BOTH layers' editors were replaced (see <see cref="Rebuild"/>).
     /// Anything holding one has to let go: an edit made through a discarded LevelEdit renders
     /// into a discarded scene, so it looks like it worked and changes nothing on screen.</summary>
@@ -77,7 +75,7 @@ public sealed partial class EditorSession
 
     public string Status { get; private set; } = "";
 
-    private void Report(string s) { Status = s; Changed?.Invoke(this, EventArgs.Empty); }
+    private void Report(string s) => Status = s;
 
     /// <summary>A file could not be read or written. The status line gets the one-line form; the
     /// UI subscribes here to put the whole thing — file, reason, way forward — in front of the
@@ -140,9 +138,6 @@ public sealed partial class EditorSession
     public int PxW => Scene?.Width ?? 0;
     public int PxH => Scene?.Height ?? 0;
 
-    /// <summary>How many objects the level currently holds — the edited list, not the parse.</summary>
-    public int ObjectCount => Edit?.Objects.Count ?? 0;
-
     /// <summary>
     /// Fold pending edits into the level image, returning true when the pixels changed.
     /// Sprites are drawn last and straddle cell boundaries, so the overlay is re-blitted rather
@@ -152,7 +147,7 @@ public sealed partial class EditorSession
     {
         if (Scene is null || Edit is null) return false;
         if (Edit.TakeDirty().Count == 0) return false;
-        Scene.RedrawOverlay();
+        if (Scene.OverlayStale) Scene.RedrawOverlay();     // a re-render has already drawn it; a painted cell has not
         return true;
     }
     public int Tileset => Scene?.Level.Header.Tileset ?? 0;
@@ -406,7 +401,6 @@ public sealed partial class EditorSession
             spriteCatalog = null;
             InvalidateLayer3Cells();
             OpenBackgroundEdits();
-            Changed?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex) { Report($"level ${num:X3}: {ex.Message}"); }
     }
@@ -519,7 +513,6 @@ public sealed partial class EditorSession
         if (layer == 1 && layer2 is null)
             return "layer 2 is a background image — turn on Layer 2 in Properties to edit it";
         EditLayer = layer;
-        Changed?.Invoke(this, EventArgs.Empty);
         string note = $"editing layer {layer + 1} ({Edit?.Objects.Count ?? 0} objects)";
         if (layer == 1 && !LevelModeReadsLayer2)
             note += $" — warning: level mode {Scene?.Level.Header.LevelMode:X2} never loads layer-2 objects";
@@ -563,7 +556,6 @@ public sealed partial class EditorSession
                 Scene.UseObjectLayer2();
                 layer2!.Rerender();
             }
-            Changed?.Invoke(this, EventArgs.Empty);
         }
         string note = objectMode
             ? "layer 2 is now an editable object layer"
@@ -689,7 +681,6 @@ public sealed partial class EditorSession
                 layer2.Rerender();
             }
             else layer2 = null;
-            Changed?.Invoke(this, EventArgs.Empty);
             SceneRebuilt?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex) { Report($"{what} failed: {ex.Message}"); }

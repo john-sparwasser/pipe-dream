@@ -84,7 +84,7 @@ public sealed class MmlSong
     public int? Pad;
     public bool HalveTempo;
     public int? DivideTempo;
-    public bool TempoImmunity, NoLoop, SmwVTable;
+    public bool TempoImmunity, NoLoop;
     /// <summary>The #option lines in the order written, which is the order their bytes are inserted.</summary>
     public List<string> OptionOrder { get; } = new();
     public Dictionary<string, string> Spc { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -97,5 +97,4 @@ public sealed class MmlSong
     public List<RemoteDefCmd> RemoteDefs { get; } = new();
 
     public List<MmlDiagnostic> Diagnostics { get; } = new();
-    public bool HasErrors => Diagnostics.Count > 0;
 }

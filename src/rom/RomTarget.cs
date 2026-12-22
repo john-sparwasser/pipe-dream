@@ -52,13 +52,12 @@ public sealed class LoRomTarget : RomTarget
 }
 
 /// <summary>
-/// An SA-1 build on the SA-1 Pack in <see cref="PackDir"/>: RAM where the pack moved it
+/// An SA-1 build on the SA-1 Pack in <paramref name="packDir"/>: RAM where the pack moved it
 /// (<see cref="Sa1Remap"/>, its sprite tables read from the pack), the prep's SA-1 form, and the
 /// pack applied first with the prep restamped over it (<see cref="RomPrep.ApplySa1"/>).
 /// </summary>
 public sealed class Sa1Target(string packDir) : RomTarget
 {
-    public string PackDir => packDir;
     public Sa1Remap Remap { get; } = Sa1Remap.FromSpriteTables(File.ReadAllText(Path.Combine(packDir, "more_sprites", "sprite_tables.asm")));
 
     public override RomMap Map => RomMap.Sa1;

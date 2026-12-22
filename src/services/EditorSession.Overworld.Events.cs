@@ -147,9 +147,6 @@ public partial class EditorSession
     // since the steps are not a grid; the window sends Ctrl+Z here while the Events tab is up.
     private readonly Stack<List<Overworld.EventStep>> owEventUndo = new(), owEventRedo = new();
 
-    public bool OwCanUndoEvent => owEventUndo.Count > 0;
-    public bool OwCanRedoEvent => owEventRedo.Count > 0;
-
     private void OwEventSnapshot()
     {
         if (Overworld is not { } ow) return;

@@ -17,11 +17,6 @@ public sealed partial class EditorSession
 
     public int PaletteEditCount => paletteEdits.Count;
 
-    /// <summary>True when this level's colours come from an LM custom palette rather than being
-    /// assembled from the header's palette fields — worth showing, because it changes what an
-    /// edit will eventually be saved as.</summary>
-    public bool HasCustomPalette => Rom?.LmCustomPalette(LevelNum) is not null;
-
     /// <summary>The level's 256 CGRAM colours as RGBA, edits included.</summary>
     public uint[] PaletteRgba => Scene?.Palettes[0]?.Rgba ?? new uint[256];
 
@@ -71,7 +66,6 @@ public sealed partial class EditorSession
     {
         if (Rom is null || Scene is null) return;
         Scene.Repalette(Rom, LevelNum, paletteEdits, livePhaseOnly ? LivePhase : null);
-        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Which animation phase the canvas is showing. Mid-drag only that one is worth
@@ -130,8 +124,6 @@ public sealed partial class EditorSession
     private readonly Stack<(int Index, ushort? Before, ushort? After)[]> palRedo = new();
 
     public int PaletteUndoDepth => palUndo.Count;
-    public bool CanUndoPalette => palUndo.Count > 0;
-    public bool CanRedoPalette => palRedo.Count > 0;
 
     private ushort? Edited(int key)
         => (IsOwKey(key) ? Rom?.OwPaletteEdits : paletteEdits) is { } edits && edits.TryGetValue(key, out var v) ? v : null;
@@ -256,21 +248,6 @@ public sealed partial class EditorSession
         EndPaletteStroke();
         Report(changed == 0 ? $"{Path.GetFileName(path)} matches this level's palette — nothing changed"
                             : $"imported {Path.GetFileName(path)} — {changed} colours");
-        return true;
-    }
-
-    /// <summary>
-    /// The ROM's SHARED palettes as LM's `smw.pal` — a flat copy of `$00B0A0` onwards
-    /// (<see cref="PalFile.SharedSnes"/>). Export only: these are base-ROM data, and this
-    /// editor's project replays edits onto a freshly prepped base, so an import would be
-    /// discarded by the next build. Giving it a home in the project file is what it needs.
-    /// </summary>
-    public bool ExportSharedPalettes(string path)
-    {
-        if (Rom is not { } rom) { Report("no ROM open"); return false; }
-        if (!Guard("export the shared palettes", () => File.WriteAllBytes(path, PalFile.ExportShared(rom)), path))
-            return false;
-        Report($"wrote {Path.GetFileName(path)} — 0x{PalFile.SharedSize:X} bytes of shared palette data");
         return true;
     }
 }

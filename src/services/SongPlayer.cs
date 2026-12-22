@@ -59,8 +59,6 @@ public sealed class SongPlayer
         playing = null;
     }
 
-    public bool IsPlaying => playing is { HasExited: false };
-
     private static IEnumerable<(string, string[])> Players(string wav)
     {
         if (OperatingSystem.IsMacOS()) yield return ("afplay", [wav]);

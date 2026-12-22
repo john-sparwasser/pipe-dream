@@ -56,7 +56,6 @@ public class Map16CanvasView : Control
     /// <summary>Whether a tile has a custom block (GPS) behind it, marked in its corner; null
     /// when the ROM has none.</summary>
     public Func<int, bool>? CustomBlocks { get; set; }
-    public int TileCount => sheet.TileCount;
     public Point Origin { get; set; }
 
     private readonly Map16Sheet sheet = new();

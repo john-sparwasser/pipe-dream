@@ -20,9 +20,10 @@ public sealed class Cpu65816(Rom rom)
     public readonly byte[] Ram7F = new byte[0x10000];
 
     private readonly bool sa1 = rom.Map is Sa1Map;
-    /// <summary>The SA-1's I-RAM ($3000-$37FF) and BW-RAM ($40:0000-$43:FFFF); unused on LoROM.</summary>
-    public readonly byte[] Iram = new byte[0x800];
-    public readonly byte[] Bwram = new byte[0x40000];
+    /// <summary>The SA-1's I-RAM ($3000-$37FF) and BW-RAM ($40:0000-$43:FFFF); empty on LoROM, where nothing
+    /// reaches them and a CPU is made per sprite drawn.</summary>
+    public readonly byte[] Iram = new byte[rom.Map is Sa1Map ? 0x800 : 0];
+    public readonly byte[] Bwram = new byte[rom.Map is Sa1Map ? 0x40000 : 0];
 
     private int A, X, Y, SP = 0x01FF, DP = rom.Map is Sa1Map ? 0x3000 : 0;
     private int DBR, PBR, PC;
@@ -74,6 +75,11 @@ public sealed class Cpu65816(Rom rom)
     public byte Read(int bank, int addr)
     {
         bank &= 0xFF; addr &= 0xFFFF;
+        if (!sa1 && addr >= 0x8000 && bank is not (0x7E or 0x7F))   // LoROM code and tables: most reads, so first
+        {
+            int at = ((bank & 0x7F) << 15 | addr & 0x7FFF) + rom.HeaderOffset;
+            return (uint)at < (uint)rom.Data.Length ? rom.Data[at] : (byte)0;
+        }
         if (sa1 && Sa1Read(bank, addr) is >= 0 and var s) return (byte)s;
         if (bank == 0x7E) return Ram7E[addr];
         if (ApuRead is not null && addr is >= 0x2140 and <= 0x2143 && (bank < 0x40 || (bank >= 0x80 && bank < 0xC0))) return ApuRead(addr - 0x2140);
@@ -341,7 +347,6 @@ public sealed class Cpu65816(Rom rom)
     private int m7a, m7Latch, m7Product;
 
     private int Read16(int bank, int addr) => Read(bank, addr) | (Read(bank, addr + 1) << 8);
-    private int Read24(int bank, int addr) => Read16(bank, addr) | (Read(bank, addr + 2) << 16);
     private void Write16(int bank, int addr, int v)
     { Write(bank, addr, (byte)v); Write(bank, addr + 1, (byte)(v >> 8)); }
 

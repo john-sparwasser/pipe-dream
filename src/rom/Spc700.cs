@@ -230,13 +230,6 @@ public sealed class Spc700
         while (!Halted && Cycles < stop) Step();
     }
 
-    /// <summary>Run until <paramref name="until"/> says stop or <paramref name="maxCycles"/> pass.</summary>
-    public void RunUntil(Func<Spc700, bool> until, long maxCycles)
-    {
-        long stop = Cycles + maxCycles;
-        while (!Halted && Cycles < stop && !until(this)) Step();
-    }
-
     public void Step()
     {
         if (Pc >= 0xFFC0 && (control & 0x80) != 0) { IplStep(); return; }

@@ -253,9 +253,7 @@ public partial class MainWindow : Window
 
     private void LoadRom(string path)
     {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
         if (!session.OpenRom(path)) return;
-        composeMs = sw.Elapsed.TotalMilliseconds;
         AdoptSession();
         levelBox.SelectedIndex = session.LevelNum;
     }
@@ -315,9 +313,7 @@ public partial class MainWindow : Window
 
     private void ShowLevel(int num)
     {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
         session.ShowLevel(num);
-        composeMs = sw.Elapsed.TotalMilliseconds;
         AdoptSession();
     }
 
@@ -338,8 +334,6 @@ public partial class MainWindow : Window
             : "pipe-dream") + (Program.DevMode ? "  [dev]" : "");
         titleText.Text = Title;
     }
-
-    private double composeMs;
 
     // ---- canvas modes ----
 
@@ -455,48 +449,7 @@ public partial class MainWindow : Window
             UndoRedo(redo: true);
             e.Handled = true;
         }
-        // F cycles the GFX tools from anywhere in the mode. The canvas handles it too when it
-        // has focus; this is for when a bar button or the header took the focus with a click,
-        // which left F doing nothing until the sheet was clicked again.
-        else if (modeGfx.IsChecked == true && e.Key == Key.F && e.KeyModifiers == KeyModifiers.None
-                 && FocusManager?.GetFocusedElement() is not TextBox)
-        {
-            CycleGfxTool();
-            e.Handled = true;
-        }
-        // GFX selection clipboard. The clipboard lives in GfxEdit as colour indices, so a copy
-        // in one bin pastes into whichever bin is open when Ctrl+V lands. A focused TextBox (a
-        // bin's id field) keeps its own Ctrl+C/X/V.
-        else if (modeGfx.IsChecked == true && Hotkeys.Command(e.KeyModifiers)
-                 && e.Key is Key.C or Key.X or Key.V && session.GfxPixels is { } gp
-                 && FocusManager?.GetFocusedElement() is not TextBox)
-        {
-            GfxClipboardKey(e, gp);
-            e.Handled = true;
-        }
-        // Delete on a Map16 selection resets the tiles to the base ROM's definitions. A focused
-        // TextBox (the acts-like field) keeps its own Delete.
-        else if (e.Key is Key.Delete or Key.Back && modeMap16.IsChecked == true
-                 && FocusManager?.GetFocusedElement() is not TextBox)
-        {
-            if (session.ResetMap16Tiles(map16Canvas.SelectedTiles())) RefreshMap16Props();
-            e.Handled = true;
-        }
-        // Delete on an overworld lasso empties it: layer 1 tiles go, land goes back to its
-        // region's fill — whichever layer the tab edits.
-        else if (e.Key is Key.Delete or Key.Back && modeOverworld.IsChecked == true
-                 && FocusManager?.GetFocusedElement() is not TextBox)
-        {
-            OwDeleteSelection();
-            e.Handled = true;
-        }
-        // X and Y mirror and flip the selected land, as the bar's two buttons do.
-        else if (e.Key is Key.X or Key.Y && e.KeyModifiers == KeyModifiers.None && modeOverworld.IsChecked == true
-                 && FocusManager?.GetFocusedElement() is not TextBox)
-        {
-            OwFlipSelection(mirror: e.Key == Key.X);
-            e.Handled = true;
-        }
+        else if (CanvasModeKey(e)) e.Handled = true;
         // Browser bindings, and the same keys the GFX canvas's [ ] do for its own sheet: the
         // zoom keys always act on whatever canvas is showing.
         else if (e.Key is Key.OemMinus or Key.Subtract or Key.OemPlus or Key.Add)
@@ -510,6 +463,50 @@ public partial class MainWindow : Window
             EscapeKey();
             e.Handled = true;
         }
+    }
+
+    /// <summary>The keys one canvas mode owns. True when the key was that mode's.</summary>
+    private bool CanvasModeKey(KeyEventArgs e)
+    {
+        // F cycles the GFX tools from anywhere in the mode. The canvas handles it too when it
+        // has focus; this is for when a bar button or the header took the focus with a click,
+        // which left F doing nothing until the sheet was clicked again.
+        if (modeGfx.IsChecked == true && e.Key == Key.F && e.KeyModifiers == KeyModifiers.None
+                 && FocusManager?.GetFocusedElement() is not TextBox)
+        {
+            CycleGfxTool();
+        }
+        // GFX selection clipboard. The clipboard lives in GfxEdit as colour indices, so a copy
+        // in one bin pastes into whichever bin is open when Ctrl+V lands. A focused TextBox (a
+        // bin's id field) keeps its own Ctrl+C/X/V.
+        else if (modeGfx.IsChecked == true && Hotkeys.Command(e.KeyModifiers)
+                 && e.Key is Key.C or Key.X or Key.V && session.GfxPixels is { } gp
+                 && FocusManager?.GetFocusedElement() is not TextBox)
+        {
+            GfxClipboardKey(e, gp);
+        }
+        // Delete on a Map16 selection resets the tiles to the base ROM's definitions. A focused
+        // TextBox (the acts-like field) keeps its own Delete.
+        else if (e.Key is Key.Delete or Key.Back && modeMap16.IsChecked == true
+                 && FocusManager?.GetFocusedElement() is not TextBox)
+        {
+            if (session.ResetMap16Tiles(map16Canvas.SelectedTiles())) RefreshMap16Props();
+        }
+        // Delete on an overworld lasso empties it: layer 1 tiles go, land goes back to its
+        // region's fill — whichever layer the tab edits.
+        else if (e.Key is Key.Delete or Key.Back && modeOverworld.IsChecked == true
+                 && FocusManager?.GetFocusedElement() is not TextBox)
+        {
+            OwDeleteSelection();
+        }
+        // X and Y mirror and flip the selected land, as the bar's two buttons do.
+        else if (e.Key is Key.X or Key.Y && e.KeyModifiers == KeyModifiers.None && modeOverworld.IsChecked == true
+                 && FocusManager?.GetFocusedElement() is not TextBox)
+        {
+            OwFlipSelection(mirror: e.Key == Key.X);
+        }
+        else return false;
+        return true;
     }
 
     /// <summary>Ctrl+C / X / V over the GFX sheet. A paste FLOATS: the pixels ride above the sheet

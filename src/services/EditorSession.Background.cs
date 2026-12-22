@@ -26,22 +26,6 @@ public sealed partial class EditorSession
     /// <summary>BG Map16 defs: the fixed 0x200 at $0D9100, which is the whole picker.</summary>
     public const int BgSheetTiles = 0x200;
 
-    /// <summary>The level's background drawn as pixels, one image per animation phase (BG tiles
-    /// animate like any other). Empty when layer 2 is not a background image.</summary>
-    public (uint[]?[] Px, int W, int H) BgPhases()
-    {
-        var px = new uint[4][];
-        int w = 0, h = 0;
-        if (Scene is not { } s) return (px, 0, 0);
-        for (int p = 0; p < 4; p++)
-        {
-            var (img, iw, ih) = s.BgSurface(BgCols, BgRows, p);
-            if (img.Length == 0) continue;
-            px[p] = img; w = iw; h = ih;
-        }
-        return (px, w, h);
-    }
-
     /// <summary>The BG Map16 defs as a picker sheet, one per phase. These are the fixed 0x200
     /// defs at $0D9100 — LM's BG pages 80-81, tiles 0x8000-0x81FF.</summary>
     public (uint[]?[] Px, int W, int H) BgSheetPhases()
@@ -59,10 +43,6 @@ public sealed partial class EditorSession
     }
 
     // ---- Layer 3, reference/CONTRACT.md §12b ----
-
-    /// <summary>The level's Layer 3 Options value, 0-3 — 0 means the level has no layer 3.
-    /// Name it with <see cref="Layer3.OptionNames"/>.</summary>
-    public int Layer3Option => Rom is { } r && HasLevel ? Layer3.Option(r, LevelNum) : 0;
 
     // ---- background tilemap EDITING ----
     // Both layers paint through TilemapEdit; what differs is where a (column, row) lands in the

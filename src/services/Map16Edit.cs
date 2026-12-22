@@ -39,11 +39,7 @@ public sealed class Map16Edit
     private readonly Stack<((int Fo, ushort Before, ushort After)[] Edits, int[] Tiles)> undo = new();
     private readonly Stack<((int Fo, ushort Before, ushort After)[] Edits, int[] Tiles)> redo = new();
 
-    public bool Dirty { get; private set; }
-    public bool InStroke => stroke.Count > 0;
     public int UndoDepth => undo.Count;
-    public bool CanUndo => undo.Count > 0;
-    public bool CanRedo => redo.Count > 0;
 
     /// <summary>Raised when committed bytes changed, so caches and sheets can be rebuilt.</summary>
     public event Action? Committed;
@@ -129,7 +125,6 @@ public sealed class Map16Edit
         undo.Push(([.. stroke], [.. strokeTiles]));
         redo.Clear();
         stroke.Clear();
-        Dirty = true;
         CommittedTiles = [.. strokeTiles];
         strokeTiles.Clear();
         Committed?.Invoke();
@@ -168,7 +163,6 @@ public sealed class Map16Edit
             rom.Data[fo] = (byte)v;
             rom.Data[fo + 1] = (byte)(v >> 8);
         }
-        Dirty = true;
         CommittedTiles = tiles;
         Committed?.Invoke();
     }

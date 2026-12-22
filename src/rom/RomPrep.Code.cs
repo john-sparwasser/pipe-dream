@@ -108,9 +108,6 @@ public static partial class RomPrep
         return a.Bytes();
     }
 
-    /// <summary>V26: the acts-like remap on its own, at the address the four `JSL $00F545` sites
-    /// name from then on — clear of Lunar Magic's own acts-like core, which a Map16 save writes
-    /// over the v1 address (see <c>AppendV26Stamps</c>).</summary>
     /// <summary>
     /// V29: a submap's layer-3 TILEMAP (LT3), which is v15's level pass done for the overworld.
     ///
@@ -198,6 +195,9 @@ public static partial class RomPrep
         return a.Bytes();
     }
 
+    /// <summary>V26: the acts-like remap on its own, at the address the four `JSL $00F545` sites
+    /// name from then on — clear of Lunar Magic's own acts-like core, which a Map16 save writes
+    /// over the v1 address (see <c>AppendV26Stamps</c>).</summary>
     private static byte[] ActsRemap(RomTarget t, int entry, bool chain = false)
     {
         var a = new Asm(entry, t);

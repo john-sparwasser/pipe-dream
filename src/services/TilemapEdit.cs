@@ -26,10 +26,7 @@ public sealed class TilemapEdit
     /// <summary>Pixels per cell — 16 for a BG Map16 tile, 8 for a layer-3 tile.</summary>
     public int CellPx { get; }
 
-    public bool Dirty { get; internal set; }
     public bool InStroke => stroke.Count > 0;
-    public bool CanUndo => undo.Count > 0;
-    public bool CanRedo => redo.Count > 0;
     public int UndoDepth => undo.Count;
 
     /// <summary>Raised when a stroke settles, or undo/redo moves one — the point at which the
@@ -72,7 +69,6 @@ public sealed class TilemapEdit
         undo.Push([.. stroke]);
         redo.Clear();
         stroke.Clear();
-        Dirty = true;
         Committed?.Invoke();
         return true;
     }
@@ -87,7 +83,6 @@ public sealed class TilemapEdit
         var entry = from.Pop();
         foreach (var (at, before, after) in entry) cells[at] = back ? before : after;
         to.Push(entry);
-        Dirty = true;
         Committed?.Invoke();
         return true;
     }

@@ -18,8 +18,6 @@ public sealed class SpriteEdit(SpriteData sprites, SpriteOverlay? overlay, bool 
     public HashSet<int> Selection { get; } = [];
     public bool Dirty { get; internal set; }
     public int UndoDepth => undo.Count;
-    public bool CanUndo => undo.Count > 0;
-    public bool CanRedo => redo.Count > 0;
 
     /// <summary>Build a sprite record at a cell. Vertical levels swap the axes: the "screen"
     /// runs down the level, so the cell's Y is the absolute coordinate.</summary>

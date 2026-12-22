@@ -18,7 +18,6 @@ public sealed class Asm(int orgSnes, RomTarget target)
     private readonly Dictionary<string, int> labels = new();               // name → snes addr
     private readonly List<(int Off, string Label, bool Rel)> fix = new();  // rel8 / abs16 fixups
 
-    public int Org => orgSnes;
     /// <summary>SNES address of the next emitted byte.</summary>
     public int Pc => orgSnes + code.Count;
 
@@ -66,10 +65,6 @@ public sealed class Asm(int orgSnes, RomTarget target)
 
     public Asm Label(string name) { labels[name] = Pc; return this; }
 
-    /// <summary>The SNES address a label landed on — for a caller that has to write a jump to it
-    /// from OUTSIDE this block (a hijack at a fixed site pointing into the code being built).</summary>
-    public int LabelAt(string name) => labels[name];
-
     // ---- loads/stores ----
     public Asm LdaImm8(int v) => E(0xA9, (byte)v);
     public Asm LdaImm16(int v) => Imm16(0xA9, v);
@@ -95,8 +90,6 @@ public sealed class Asm(int orgSnes, RomTarget target)
     public Asm LdxImm8(int v) => E(0xA2, (byte)v);
     public Asm LdxImm16(int v) => Imm16(0xA2, v);
     public Asm StxDp(int d) => E(0x86, (byte)d);
-    public Asm StxAbs(int a) => Imm16(0x8E, A(a));
-    public Asm LdyAbs(int a) => Imm16(0xAC, A(a));
     public Asm LdaDpX(int d) => E(0xB5, (byte)d);
     public Asm StaDpX(int d) => E(0x95, (byte)d);
     public Asm AdcDpX(int d) => E(0x75, (byte)d);
@@ -117,7 +110,6 @@ public sealed class Asm(int orgSnes, RomTarget target)
     public Asm OraDp(int d) => E(0x05, (byte)d);
     public Asm OraImm8(int v) => E(0x09, (byte)v);
     public Asm OraImm16(int v) => Imm16(0x09, v);
-    public Asm AndAbs(int a) => Imm16(0x2D, A(a));
     public Asm OraIndLong(int d) => E(0x07, (byte)d);    // ORA [dp]
     public Asm OraAbsX(int a) => Imm16(0x1D, A(a));
     public Asm CmpImm8(int v) => E(0xC9, (byte)v);
@@ -131,7 +123,6 @@ public sealed class Asm(int orgSnes, RomTarget target)
     /// <summary>BIT #imm — tests bits WITHOUT touching A, which is the whole reason to use it
     /// over AND when the accumulator is still needed afterwards.</summary>
     public Asm BitImm8(int v) => E(0x89, (byte)v);
-    public Asm BitImm16(int v) => Imm16(0x89, v);
     public Asm Clc() => E(0x18);
     public Asm Sec() => E(0x38);
     public Asm IncA() => E(0x1A);
