@@ -96,23 +96,18 @@ public class Dm16SaverTests
         Assert.Equal(0x4A01, grid.Get(6, 6));
     }
 
+    /// <summary>A vertical level's run stops at the middle column, and the axes swap: Y is the
+    /// column, and the screen and X nibble count rows (LevelEdgeTests has the engine's word for it).</summary>
     [Fact]
-    public void vertical_levels_split_runs_at_the_half_screen_seam_and_use_band_screens()
+    public void vertical_levels_split_runs_at_the_middle_and_swap_the_axes()
     {
-        // 4x1 uniform run crossing column 16 in a vertical level must split into two
-        // objects (the right half is encoded via Y bit 4, not X), at row 18 → band 1.
         var brush = new ushort[4];
         Array.Fill(brush, (ushort)0x045);
         var objs = Dm16Saver.FromBrush(brush, 4, 1, cx: 14, cy: 18, vert: true);
 
-        Assert.Equal(2, objs.Count);
-        var left = objs.Single(o => o.XNibble == 14);
-        var right = objs.Single(o => o.XNibble == 0);
-        Assert.Equal((2, 1), left.Dm16Size());
-        Assert.Equal((2, 1), right.Dm16Size());
-        Assert.Equal(1, left.Screen);                       // screen = 16-row band (18 >> 4)
-        Assert.Equal(1, right.Screen);
-        Assert.Equal(18 & 15, left.Y);                      // left half: plain Y
-        Assert.Equal((18 & 15) | 0x10, right.Y);            // right half: Y bit 4 set
+        Assert.Equal([(14, 18), (16, 18)], objs.Select(o => o.Cell(vertical: true)));
+        Assert.All(objs, o => Assert.Equal((2, 1), o.Dm16Size()));
+        Assert.All(objs, o => Assert.Equal((1, 2), (o.Screen, o.XNibble)));      // row 18
+        Assert.Equal([14, 16], objs.Select(o => o.Y));
     }
 }

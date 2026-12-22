@@ -51,6 +51,9 @@ public sealed class LevelScene
     /// replaces the ROM's parse: the scene is composed without sprites and the edited overlay
     /// put in here, so later per-cell recomposes still redraw the right sprites.</summary>
     public SpriteOverlay? Overlay { get; set; }
+
+    /// <summary>The overlay is kept for hit-testing but not drawn: every redraw asks here.</summary>
+    public bool OverlayHidden { get; set; }
     public int VisibleRows { get; init; } = 27;
 
     /// <summary>
@@ -109,6 +112,7 @@ public sealed class LevelScene
         var backdrop = new uint[4];
         var palettes = new Palette?[4];
         var fg = new Gfx.FgTiles?[4];
+        var layer3 = new Map16.Layer3Draw?[4];
         int w = 0, h = 0;
         Parallel.For(0, 4, p =>
         {
@@ -128,7 +132,7 @@ public sealed class LevelScene
 
             // Layer 3 does not animate, so one surface serves every phase — but it is rendered
             // per phase anyway because the palette can differ, and it is cheap next to the level.
-            var l3 = previewLayer3 ? Layer3Preview(rom, level, levelNum, pal) : null;
+            var l3 = layer3[p] = previewLayer3 ? Layer3Preview(rom, level, levelNum, pal) : null;
 
             // Layer-2 level data on tileset 3 is drawn with the game's palette OR (Map16.Layer2WordOr).
             if (layer2 is not null && Map16.Layer2WordOr(level.Header.Tileset) is var bits and not 0)
@@ -150,7 +154,7 @@ public sealed class LevelScene
             Grid = grid, Backdrop = backdrop, Palettes = palettes,
             BgImage = bgImage, BgCaches = bgCaches, BgPeriod = bgPeriod, HalfL2 = halfL2, L2Caches = l2Caches, Layer2 = layer2,
             Pipes = pipes, L2Pipes = l2Pipes, Vertical = vertical,
-            Sprites = spriteData, Overlay = overlay, VisibleRows = visRows, fg = fg,
+            Sprites = spriteData, Overlay = overlay, VisibleRows = visRows, fg = fg, layer3 = layer3,
         };
     }
 
@@ -228,6 +232,9 @@ public sealed class LevelScene
     /// compose and a colour change cannot move it.</summary>
     private Gfx.FgTiles?[] fg = new Gfx.FgTiles?[4];
 
+    /// <summary>Layer 3 as the preview draws it, per phase; null when the preview is off or there is none.</summary>
+    private Map16.Layer3Draw?[] layer3 = new Map16.Layer3Draw?[4];
+
     /// <summary>
     /// Recompose every phase for a changed PALETTE, in place. A colour is an input to
     /// composition — it is baked into each tile's pixels — so there is no way to tint the
@@ -257,6 +264,7 @@ public sealed class LevelScene
             TileCaches[p] = Map16.ComposeAll(rom, Level.Header, tiles, pal);
             BgCaches[p] = Map16.ComposeAllBg(rom, tiles, pal);
             RecomposeLayer2AndPipes(rom, p, tiles, pal);
+            if (layer3[p] is not null) layer3[p] = Layer3Preview(rom, Level, levelNum, pal);
 
             ComposePhase(p);
             DrawOverlay(p);
@@ -267,12 +275,13 @@ public sealed class LevelScene
         else Parallel.For(0, 4, Phase);
     }
 
-    /// <summary>One whole phase again, in place, from the caches and palette it has now.</summary>
-    private void ComposePhase(int p)
+    /// <summary>One whole phase again, in place, from the caches and palette it has now — or only
+    /// <paramref name="cell"/> of it.</summary>
+    private void ComposePhase(int p, (int X, int Y)? cell = null)
         => Phases[p] = Map16.ComposeLevelInto(Phases[p] ?? new uint[Width * Height],
-                                              TileCaches[p], Palettes[p]!.Rgba[0], Grid,
-                                              BgImage, BgCaches[p], Layer2, VisibleRows, bgPeriod: BgPeriod, halfL2: HalfL2,
-                                              l2Cache: L2Caches[p], pipes: Pipes[p], l2Pipes: L2Pipes[p] ?? Pipes[p]);
+                                              TileCaches[p], Backdrop[p], Grid,
+                                              BgImage, BgCaches[p], Layer2, VisibleRows, layer3[p], BgPeriod, HalfL2,
+                                              L2Caches[p], Pipes[p], L2Pipes[p] ?? Pipes[p], cell);
 
     /// <summary>The caches that follow the tile caches: layer 2's recoloured copy, where it has one, and the pipe sets.</summary>
     private void RecomposeLayer2AndPipes(Rom rom, int p, Gfx.FgTiles tiles, Palette pal)
@@ -347,7 +356,7 @@ public sealed class LevelScene
         });
         // A background image is drawn from those caches, so the level shows the edit too. (Every phase's palette was set above.)
         if (bgEdited && BgImage is not null)
-            Parallel.For(0, 4, ComposePhase);
+            Parallel.For(0, 4, p => ComposePhase(p));
 
         // The grid is small (a full-width level is under 14k cells) and scanning it beats
         // tracking a tile→cells index that every object edit would have to maintain.
@@ -370,8 +379,7 @@ public sealed class LevelScene
         Layer2 ??= new Map16Grid(Grid.Width, Grid.Height);
         // The old picture is in every cell, and the layer-2 render only repaints cells whose tile
         // changed, so blank sky would keep showing the image.
-        for (int y = 0; y < Math.Min(VisibleRows, Grid.Height); y++)
-            for (int x = 0; x < Grid.Width; x++) RecomposeCell(x, y);
+        Parallel.For(0, 4, p => ComposePhase(p));
         RedrawOverlay();
     }
 
@@ -380,32 +388,15 @@ public sealed class LevelScene
     /// be ~13MB of work for one 16x16 tile; this is the incremental path the ImGui canvas
     /// also uses.
     ///
-    /// The layering must match a full compose exactly — backdrop, then the background image
-    /// (or the layer-2 stream), then layer 1 — or a repainted cell punches a hole through to
-    /// the backdrop wherever the background used to show.
+    /// The layering must match a full compose exactly, or a repainted cell punches a hole through to
+    /// the backdrop wherever the background or layer 3 used to show — so it IS the full compose, held
+    /// to one cell.
     /// </summary>
     public void RecomposeCell(int cx, int cy)
     {
-        int px = cx * 16, py = cy * 16;
-        if (px < 0 || py < 0 || px + 16 > Width || py + 16 > Height) return;
-
+        if (cx < 0 || cy < 0 || (cx + 1) * 16 > Width || (cy + 1) * 16 > Height) return;
         for (int p = 0; p < 4; p++)
-        {
-            if (Phases[p] is not { } img) continue;
-            for (int y = 0; y < 16; y++) img.AsSpan((py + y) * Width + px, 16).Fill(Backdrop[p]);
-
-            if (BgImage is { } bgi && BgCaches[p] is { } bgc && cy % PipeDream.BgImage.CustomRows is var row && row < BgPeriod)
-            {
-                // 2-screen horizontal repeat, 32-row vertical wrap; only BgPeriod rows hold picture (Map16.DrawBgImage).
-                int within = cx & 0x1F;
-                int idx = bgi[PipeDream.BgImage.Cell(within, row)];
-                Map16.Blit(img, Width, bgc[idx & 0x1FF], px, py, HalfL2);
-            }
-            else if (Layer2 is { } l2)
-                Map16.DrawCell(img, Width, l2.Get(cx, cy), cx, cy, L2Caches[p] ?? TileCaches[p], HalfL2, L2Pipes[p] ?? Pipes[p]);
-
-            Map16.DrawCell(img, Width, Grid.Get(cx, cy), cx, cy, TileCaches[p], half: false, Pipes[p]);
-        }
+            if (Phases[p] is not null) ComposePhase(p, (cx, cy));
         OverlayStale = true;
     }
 
@@ -423,7 +414,7 @@ public sealed class LevelScene
 
     private void DrawOverlay(int p)
     {
-        if (Overlay is { } o && Phases[p] is { } img && Palettes[p] is { } pal)
+        if (!OverlayHidden && Overlay is { } o && Phases[p] is { } img && Palettes[p] is { } pal)
             o.Draw(img, Width, Height, pal);
     }
 

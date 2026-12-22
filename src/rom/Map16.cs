@@ -172,14 +172,14 @@ public static class Map16
     public static void DrawBgImage(uint[] img, int W, int H, int gridW, ushort[] bgImg, uint[][] bgCache, int period = BgImage.VanillaRows,
                                    bool half = false)
     {
-        for (int cy = 0; cy < H / 16; cy++) DrawBgRow(img, W, cy, gridW, bgImg, bgCache, period, half);
+        for (int cy = 0; cy < H / 16; cy++) DrawBgRow(img, W, cy, 0, gridW, bgImg, bgCache, period, half);
     }
 
-    private static void DrawBgRow(uint[] img, int W, int cy, int gridW, ushort[] bgImg, uint[][] bgCache, int period, bool half)
+    private static void DrawBgRow(uint[] img, int W, int cy, int fromX, int toX, ushort[] bgImg, uint[][] bgCache, int period, bool half)
     {
         int row = cy % BgImage.CustomRows;
         if (row >= period) return;
-        for (int cx = 0; cx < gridW; cx++)
+        for (int cx = fromX; cx < toX; cx++)
         {
             int idx = bgImg[BgImage.Cell(cx & 0x1F, row)];       // 2-screen horizontal repeat
             Blit(img, W, bgCache[idx & 0x1FF], cx * 16, cy * 16, half);
@@ -212,7 +212,7 @@ public static class Map16
     }
 
     /// <summary>
-    /// Tile a rendered layer-3 surface across the canvas's rows <paramref name="fromY"/> up to <paramref name="toY"/>. A PREVIEW: the real thing scrolls at
+    /// Tile a rendered layer-3 surface across one row of the canvas's cells, <paramref name="fromX"/> up to <paramref name="toX"/>. A PREVIEW: the real thing scrolls at
     /// its own rate and sits wherever the level's scroll settings put it, none of which is
     /// modelled — this repeats it from the top-left, the way the background image repeats, so
     /// the whole canvas shows something rather than one 512px corner.
@@ -226,16 +226,16 @@ public static class Map16
     /// <paramref name="oy"/> and $24. This is where the level's Initial X/Y Position lands. Rows a negative
     /// <paramref name="oy"/> puts above the tilemap's top stay empty rather than wrapping round, as Lunar Magic draws a
     /// tide: nothing above the level's water.</param>
-    private static void DrawLayer3(uint[] img, int W, int fromY, int toY, uint[] l3, int l3W, int l3H,
+    private static void DrawLayer3(uint[] img, int W, int cy, int fromX, int toX, uint[] l3, int l3W, int l3H,
                                    bool blend, bool half, int ox, int oy)
     {
         if (l3W <= 0 || l3H <= 0) return;
         ox = ((ox % l3W) + l3W) % l3W;                  // negative offsets wrap the other way
-        for (int y = fromY; y < toY; y++)
+        for (int y = cy * 16; y < cy * 16 + 16; y++)
         {
             if (y + oy < 0) continue;
             int row = (y + oy) % l3H;
-            for (int x = 0; x < W; x++)
+            for (int x = fromX * 16; x < toX * 16; x++)
             {
                 uint c = l3[row * l3W + (x + ox) % l3W];
                 if (c == 0) continue;               // colour 0 is transparent on BG3
@@ -302,17 +302,17 @@ public static class Map16
     }
 
     /// <summary>Draw one row of a Map16 grid onto an existing canvas (transparent pixels leave it).</summary>
-    private static void DrawGridRow(uint[] img, int W, int cy, Map16Grid grid, uint[][] cache, bool half, PipeColours? pipes)
+    private static void DrawGridRow(uint[] img, int W, int cy, int fromX, int toX, Map16Grid grid, uint[][] cache, bool half, PipeColours? pipes)
     {
         // Never past the canvas: layer 2 is wider than layer 1 when only layer 2 fell back to the ported
         // engine, and a cell off the right edge would land in the next row, which is another thread's.
-        for (int cx = 0; cx < Math.Min(grid.Width, W / 16); cx++)
+        for (int cx = fromX; cx < Math.Min(grid.Width, toX); cx++)
             DrawCell(img, W, grid.Get(cx, cy), cx, cy, cache, half, pipes);       // past the grid's last row: Empty
     }
 
     /// <summary>Draw one grid cell's tile. An out-of-range or marker tile draws magenta, so a bad
     /// tile number is visible rather than silently transparent.</summary>
-    public static void DrawCell(uint[] img, int W, int tile, int cx, int cy, uint[][] cache, bool half, PipeColours? pipes)
+    private static void DrawCell(uint[] img, int W, int tile, int cx, int cy, uint[][] cache, bool half, PipeColours? pipes)
     {
         if (tile == Map16Grid.Empty) return;
         int px = cx * 16, py = cy * 16;
@@ -366,20 +366,24 @@ public static class Map16
     /// <summary>
     /// The same, into a buffer the caller already has. A full-width level is 13.5MB a phase, so
     /// recomposing one repeatedly — which is what dragging a colour does — allocates and
-    /// discards more than the work itself costs.
+    /// discards more than the work itself costs. <paramref name="only"/> holds it to one cell and
+    /// leaves the rest of the buffer alone.
     /// </summary>
     public static uint[] ComposeLevelInto(uint[] img, uint[][] cache, uint backdrop, Map16Grid grid,
         ushort[]? bgImg, uint[][]? bgCache, Map16Grid? l2, int visibleRows,
         Layer3Draw? layer3 = null, int bgPeriod = BgImage.VanillaRows, bool halfL2 = false, uint[][]? l2Cache = null,
-        PipeColours? pipes = null, PipeColours? l2Pipes = null)
+        PipeColours? pipes = null, PipeColours? l2Pipes = null, (int X, int Y)? only = null)
     {
         int W = grid.Width * 16;
         // One row of cells at a time, every layer of it: the row stays in cache from the backdrop to
         // layer 1, where a pass per layer streams the whole 13.5MB through memory each time. No row
         // draws outside itself, so they also share out over the cores.
-        Parallel.For(0, Math.Min(visibleRows, grid.Height), cy =>
+        if (only is { } cell) Row(cell.Y, cell.X, cell.X + 1);
+        else Parallel.For(0, Math.Min(visibleRows, grid.Height), cy => Row(cy, 0, grid.Width));
+        return img;
+
+        void Row(int cy, int x0, int x1)
         {
-            int fromY = cy * 16, toY = fromY + 16;
             // Layer 3 sits BEHIND layer 2 and layer 1, which is the whole reason a preview has to go
             // through the compose rather than being painted over the finished canvas. Its priority
             // cells are the exception, and only when the header sets mode 1's BG3-priority bit: then
@@ -389,18 +393,17 @@ public static class Map16
             // console's colour math does, washed the level out. Two cases blend: LM's CGADSUB box ticked (Translucent),
             // which is what its help says the box is for; and a mode that puts layer 3 alone over everything (0E's mist).
             void L3(uint[] px, Layer3Draw d, bool blend)
-                => DrawLayer3(img, W, fromY, toY, px, d.W, d.H, blend, d.Screens.Half, d.OffX, d.OffY);
+                => DrawLayer3(img, W, cy, x0, x1, px, d.W, d.H, blend, d.Screens.Half, d.OffX, d.OffY);
 
-            img.AsSpan(fromY * W, 16 * W).Fill(backdrop);
+            for (int y = cy * 16; y < cy * 16 + 16; y++) img.AsSpan(y * W + x0 * 16, (x1 - x0) * 16).Fill(backdrop);
             if (layer3 is { Screens.AboveBg2: false } under) L3(under.Back, under, under.Translucent && under.Screens.Blend);
-            if (bgImg is not null && bgCache is not null) DrawBgRow(img, W, cy, grid.Width, bgImg, bgCache, bgPeriod, halfL2);
-            else if (l2 is not null) DrawGridRow(img, W, cy, l2, l2Cache ?? cache, halfL2, l2Pipes);
+            if (bgImg is not null && bgCache is not null) DrawBgRow(img, W, cy, x0, x1, bgImg, bgCache, bgPeriod, halfL2);
+            else if (l2 is not null) DrawGridRow(img, W, cy, x0, x1, l2, l2Cache ?? cache, halfL2, l2Pipes);
             if (layer3 is { Screens.AboveBg2: true, Screens.AboveBg1: false } over) L3(over.Back, over, over.Translucent && over.Screens.Blend);
-            DrawGridRow(img, W, cy, grid, cache, half: false, pipes);
+            DrawGridRow(img, W, cy, x0, x1, grid, cache, half: false, pipes);
             if (layer3 is { Screens.AboveBg1: true } top) L3(top.Back, top, top.Screens.Blend);
             if (layer3 is { Front: { } fp } front) L3(fp, front, front.Translucent && front.Screens.Blend);
-        });
-        return img;
+        }
     }
 
     /// <summary>Compose the 512-tile picker sheet from a precomputed cache.</summary>

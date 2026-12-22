@@ -406,16 +406,22 @@ public partial class MainWindow
             (session.Layer2Editable, session.Layer2Editable && !session.Layer2FromProject));
         await dlg.ShowDialog(this);
 
-        if (dlg.RevertRequested) { session.RevertHeader(); AdoptSession(); return; }
+        if (dlg.RevertRequested)
+        {
+            session.RevertHeader();
+            AdoptSession();
+            if (session.HasHeaderOverride) await ConfirmWindow.Notice("Properties", session.Status).ShowDialog(this);
+            return;
+        }
         if (dlg.AppliedUber is { } line && line != uberLine) session.SetUberLine("level", session.LevelNum, line);
         // An entrance change repaints too. Most of its fields are spawn bookkeeping the canvas
         // never draws, but the Layer 3 option is in there — without this, giving a level a
         // layer 3 wrote the byte and left the Background tab still saying it has none.
-        if (dlg.AppliedEntry is { } en && en != entrance) { session.ApplyEntry(en); AdoptSession(); }
-        if (dlg.AppliedHeader is { } h && h != header)
+        var (h, en) = (dlg.AppliedHeader ?? header, dlg.AppliedEntry ?? entrance);
+        if (h != header || en != entrance)
         {
-            session.ApplyHeader(h);
-            AdoptSession();
+            if (session.ApplyProperties(h, en)) AdoptSession();
+            else await ConfirmWindow.Notice("Properties", session.Status).ShowDialog(this);
         }
         // Last: the conversion stashes and reloads the level, so it picks up the header above.
         if (dlg.AppliedLayer2Objects is { } l2 && l2 != session.Layer2Editable)

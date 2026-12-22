@@ -384,8 +384,7 @@ internal static class RomBuilder
             warnings.Add($"level {key}: DM16 tile objects skipped (base lacks LM's Direct Map16 ASM)");
             objs = objs.Where(o => !o.IsDm16).ToList();
         }
-        byte[] encoded = LevelEncoder.Encode(lv, LevelEncoder.NormalizeStream(objs));
-        rom.SetLayer1Pointer(level, AllocateAutoExpand(rom, encoded));
+        rom.SetLayer1Pointer(level, AllocateAutoExpand(rom, Encoded(objs, layer: 0)));
 
         // Layer 2 as a background image: bank $FF IS the mode, and the low 16 bits
         // pick the stream. Checked first — a level's layer 2 is a background or an
@@ -398,11 +397,18 @@ internal static class RomBuilder
         else if (state.Layer2Objects is { } l2dto)
         {
             var l2 = l2dto.Select(o => o.ToLevelObject()).ToList();
-            byte[] enc2 = LevelEncoder.Encode(lv, LevelEncoder.NormalizeStream(l2));
-            rom.SetLayer2Pointer(level, AllocateAutoExpand(rom, enc2));
+            rom.SetLayer2Pointer(level, AllocateAutoExpand(rom, Encoded(l2, layer: 1)));
             if (!Rom.LoadsLayer2Objects(lv.Header.LevelMode))
                 warnings.Add($"level {key}: layer-2 objects written but level mode " +
                              $"{lv.Header.LevelMode:X2} never loads them");
+        }
+
+        byte[] Encoded(List<LevelObject> list, int layer)
+        {
+            int screens = ObjectEngine.Screens(rom.IsVerticalMode(lv.Header.LevelMode), rom.LevelHeightRows(level), layer);
+            if (list.Count(o => LevelEncoder.IsPast(o, screens)) is > 0 and var past)
+                warnings.Add($"level {key}: {past} layer-{layer + 1} object(s) left out — they are past the last of the {screens} screens the level's height leaves");
+            return LevelEncoder.Encode(lv, LevelEncoder.NormalizeStream(list, null, screens));
         }
     }
 

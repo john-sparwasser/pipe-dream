@@ -46,9 +46,18 @@ public readonly struct LevelObject
     public LevelObject WithNewScreen(bool ns) =>
         new(ns, Number, Screen, XNibble, Y, Byte3, ExtraByte, Dm16Tile, Dm16Page, Dm16ExtX, Dm16ExtH, Band);
 
-    /// <summary>This object at another cell (absolute column and row), everything else kept.</summary>
-    public LevelObject AtCell(int x, int row) =>
-        new(NewScreen, Number, (x >> 4) & 0x1F, x & 15, row & 0x1F, Byte3, ExtraByte, Dm16Tile, Dm16Page, Dm16ExtX, Dm16ExtH, row >> 5);
+    /// <summary>This object with another settings byte, starting no new screen.</summary>
+    public LevelObject WithByte3(int b3) =>
+        new(false, Number, Screen, XNibble, Y, b3, ExtraByte, Dm16Tile, Dm16Page, Dm16ExtX, Dm16ExtH, Band);
+
+    /// <summary>The grid cell the record names. In a vertical level the loader swaps the axes ($0585BD),
+    /// as it does for sprites (<see cref="Sprite.Cell"/>): Y is the column and the screen walk runs down.</summary>
+    public (int X, int Y) Cell(bool vertical) => vertical ? (Y, AbsoluteX) : (AbsoluteX, AbsoluteY);
+
+    /// <summary>This object at another grid cell, everything else kept: the inverse of <see cref="Cell"/>.</summary>
+    public LevelObject AtCell(int x, int row, bool vertical) =>
+        vertical ? new(NewScreen, Number, (row >> 4) & 0x1F, row & 15, x & 0x1F, Byte3, ExtraByte, Dm16Tile, Dm16Page, Dm16ExtX, Dm16ExtH)
+                 : new(NewScreen, Number, (x >> 4) & 0x1F, x & 15, row & 0x1F, Byte3, ExtraByte, Dm16Tile, Dm16Page, Dm16ExtX, Dm16ExtH, row >> 5);
 
     /// <summary>A screen-jump command targeting a screen and (LM) a 32-row band: ext 01 carries a
     /// band up to 15 in its X nibble, which vanilla's handler ignores; bands 16-31 need ext 03,

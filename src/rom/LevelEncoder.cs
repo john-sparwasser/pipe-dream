@@ -25,16 +25,17 @@ public static class LevelEncoder
 
     /// <summary>
     /// Same, optionally recording each output entry's source index in the input enumeration
-    /// (-1 for inserted screen jumps) — lets callers map stream records back to their list.
+    /// (-1 for inserted screen jumps) — lets callers map stream records back to their list — and
+    /// optionally leaving out what lies past the last of <paramref name="screens"/>.
     /// </summary>
-    public static List<LevelObject> NormalizeStream(IEnumerable<LevelObject> objs, List<int>? provenance)
+    public static List<LevelObject> NormalizeStream(IEnumerable<LevelObject> objs, List<int>? provenance, int screens = 0x20)
     {
         var outl = new List<LevelObject>();
         int running = 0, runningBand = 0;
         // Input screen jumps are dropped and re-derived below — they're stream plumbing,
         // not content. Keeping them would stack a fresh jump in front of each old one on
         // every normalize→save cycle, growing the stream forever.
-        foreach (var (o, i) in objs.Select((o, i) => (o, i)).Where(t => !t.o.IsScreenJump).OrderBy(t => t.o.Screen))
+        foreach (var (o, i) in objs.Select((o, i) => (o, i)).Where(t => !t.o.IsScreenJump && !IsPast(t.o, screens)).OrderBy(t => t.o.Screen))
         {
             // A jump whenever the screen OR the band changes. Bands are not sorted: stream order
             // is z-order, and LM itself emits band jumps mid-screen.
@@ -47,6 +48,12 @@ public static class LevelEncoder
         }
         return outl;
     }
+
+    /// <summary>Whether an object draws on a screen the level's tilemap does not have
+    /// (<see cref="ObjectEngine.Screens"/>). Making a level taller takes screens away; what stood on them
+    /// would be drawn over other RAM, which crashes the loader. Exits and jumps draw nothing.</summary>
+    public static bool IsPast(LevelObject o, int screens)
+        => o.Screen >= screens && !o.IsScreenExit && !o.IsLmSecondaryExit && !o.IsScreenJump;
 
     /// <summary>Encode a level's header (re-packed from its fields) + a given object list + 0xFF.
     /// <paramref name="offsets"/>, when given, records each object's byte offset in the output.</summary>

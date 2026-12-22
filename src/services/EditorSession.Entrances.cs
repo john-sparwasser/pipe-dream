@@ -16,21 +16,14 @@ public sealed partial class EditorSession
     /// </summary>
     public void ApplyEntry(MainEntrance entry)
     {
+        if (Header is not { } hdr || FitsTilemap(hdr, entry.HeightIndex)) SetEntry(entry);
+    }
+
+    private void SetEntry(MainEntrance entry)
+    {
         if (Rom is null) return;
         var had = Rom.ReadMainEntrance(LevelNum);
         if (had == entry) return;
-        // LM's level height trades width for height: W columns of LUT[H] bytes must fit the
-        // 0x3800-byte tilemap, or the engine writes past RAM. Refuse rather than build a crash.
-        if (entry.HeightIndex != had.HeightIndex && Header is { } hdr)
-        {
-            int px = Rom.HasLmLevelHeight
-                ? Rom.ReadValue(Rom.LmLevelHeightTable + 0x200 + entry.HeightIndex * 2, 2) : 0x1B0;
-            if (hdr.Screens * px > 0x3800)
-            {
-                Report($"{hdr.Screens} screens x {px:X} px does not fit the tilemap (max 0x3800) — height not changed");
-                return;
-            }
-        }
         Rom.WriteMainEntrance(LevelNum, entry);
         if (Project is not null)
         {

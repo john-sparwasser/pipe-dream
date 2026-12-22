@@ -99,7 +99,7 @@ public class LevelHeightTests(ITestOutputHelper log)
             Assert.Equal(149, built.LevelHeightRows(0x105));
             Assert.Equal(0x130, ObjectEngine.Render(built, LevelParser.Parse(built, 0x105)).Get(3, 60));
 
-            // Six columns is all there is: a copy past them is dropped, and a click past them finds nothing.
+            // Six columns is all there is: a copy steps back to fit in them, and a click past them finds nothing.
             s.Edit.CycleSelectionAt(96 + 3, 59);
             Assert.Empty(s.Edit.Selection);
             s.Edit.Paint(13, 60, 0x130);
@@ -109,8 +109,8 @@ public class LevelHeightTests(ITestOutputHelper log)
             s.Edit.Selection.Add(s.Edit.ObjectAt(13, 60)!.Value);
             int had = s.Edit.Objects.Count;
             Assert.True(s.Edit.DuplicateSelected(90, 70));
-            Assert.Equal(had + 1, s.Edit.Objects.Count);
-            Assert.Equal(0x130, s.Scene.Grid.Get(90, 70));
+            Assert.Equal(had + 2, s.Edit.Objects.Count);
+            Assert.Equal((0x130, 0x130), (s.Scene.Grid.Get(85, 70), s.Scene.Grid.Get(95, 70)));
         }
         finally { try { Directory.Delete(dir, recursive: true); } catch { } }
     }

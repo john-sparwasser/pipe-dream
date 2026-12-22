@@ -233,7 +233,7 @@ static class Shots
             $"Discard every edit in '{s.ProjectName}'? Levels, Map16, GFX, palettes and entrances all "
             + "reset to the base ROM. This cannot be undone.", "Clear"));
         yield return Dialog(w, "CourseBot", () => New<CourseBotWindow>(s));
-        yield return Dialog(w, "CustomSprites", () => New<CustomSpritesWindow>(s));
+        yield return Dialog(w, "CustomSprites", () => New<CustomSpritesWindow>(s, null));
         yield return Dialog(w, "Entrance", () => new EntranceWindow(entry, EntranceKind.Main, rom.HasFreeMidwayPosition));
         yield return Dialog(w, "EventPiece", () => new EventPieceWindow(s, "Add event step",
             "Pick the piece event 01 lays next, then click where on the map it lands.", null));

@@ -386,7 +386,7 @@ public sealed partial class EditorSession
 
             // Built without sprites when the project has its own list, so the ROM's parse is
             // not composed in and then painted over.
-            Scene = LevelScene.Build(Rom, num, SpriteMode(live is not null), paletteEdits, PreviewLayer3);
+            Scene = BuildScene(num, live is not null);
             if (live is not null) DrawSprites(live);
 
             Sprites = (live ?? Scene.Sprites) is { } sd
@@ -403,6 +403,13 @@ public sealed partial class EditorSession
             OpenBackgroundEdits();
         }
         catch (Exception ex) { Report($"level ${num:X3}: {ex.Message}"); }
+    }
+
+    private LevelScene BuildScene(int num, bool haveEditedList)
+    {
+        var scene = LevelScene.Build(Rom!, num, SpriteMode(haveEditedList), paletteEdits, PreviewLayer3);
+        scene.OverlayHidden = !showSprites;
+        return scene;
     }
 
     /// <summary>Commit the current level's edits before switching away from it.</summary>
@@ -612,16 +619,53 @@ public sealed partial class EditorSession
     public void ApplyHeader(LevelHeader header)
     {
         if (Rom is null || Scene is null) return;
+        if (FitsTilemap(header, Rom.ReadMainEntrance(LevelNum).HeightIndex)) SetHeader(header);
+    }
+
+    private void SetHeader(LevelHeader header)
+    {
         StashCurrent();
-        Rom.LevelHeaderOverrides[LevelNum] = header.ToBytes();
+        Rom!.LevelHeaderOverrides[LevelNum] = header.ToBytes();
         ShowLevel(LevelNum);
         Project?.MarkDirty();
+    }
+
+    /// <summary>
+    /// Apply a header and an entrance edit made together, judged as the pair they will be: fewer
+    /// screens and a taller level can fit each other when the new height does not fit the old screens.
+    /// False, with neither applied, when the pair does not fit.
+    /// </summary>
+    public bool ApplyProperties(LevelHeader header, MainEntrance entry)
+    {
+        if (Header is not { } had || !FitsTilemap(header, entry.HeightIndex)) return false;
+        if (header != had) SetHeader(header);
+        SetEntry(entry);
+        return true;
+    }
+
+    /// <summary>
+    /// LM's level height trades width for height: the level's screens, each a column of LUT[height]
+    /// bytes — 0x200 in a vertical level, which has no height — must fit the 0x3800-byte tilemap, or the
+    /// engine writes past RAM. Refuse rather than build a crash. A level that is already too big (a hack's own) can still be edited, but not made bigger.
+    /// </summary>
+    private bool FitsTilemap(LevelHeader header, int heightIndex)
+    {
+        if (Rom is not { } r || Header is not { } now) return true;
+        int PerScreen(LevelHeader h, int index) => r.IsVerticalMode(h.LevelMode) ? 0x200
+            : r.HasLmLevelHeight ? r.ReadValue(r.LmLevelHeightTable + 0x200 + index * 2, 2) : 0x1B0;
+        int each = PerScreen(header, heightIndex), size = header.Screens * each;
+        if (size <= 0x3800 || size <= now.Screens * PerScreen(now, r.ReadMainEntrance(LevelNum).HeightIndex)) return true;
+        Report($"{header.Screens} screens do not fit at this height: the level has room for {0x3800 / each}. Nothing was changed.");
+        return false;
     }
 
     /// <summary>Drop the header edit and go back to the base ROM's header.</summary>
     public void RevertHeader()
     {
-        if (Rom is null) return;
+        if (Rom is null || !Rom.LevelHeaderOverrides.Remove(LevelNum, out var edited)) return;
+        bool fits = FitsTilemap(LevelParser.Parse(Rom, LevelNum).Header, Rom.ReadMainEntrance(LevelNum).HeightIndex);
+        Rom.LevelHeaderOverrides[LevelNum] = edited;
+        if (!fits) return;
         StashCurrent();
         Rom.LevelHeaderOverrides.Remove(LevelNum);
         ShowLevel(LevelNum);
@@ -670,7 +714,7 @@ public sealed partial class EditorSession
         var l2 = layer2?.Objects.ToList();
         try
         {
-            Scene = LevelScene.Build(Rom, LevelNum, SpriteMode(Sprites is not null), paletteEdits, PreviewLayer3);
+            Scene = BuildScene(LevelNum, Sprites is not null);
             if (Sprites is { } sp) DrawSprites(sp.Sprites);
             layer1 = new LevelEdit(Rom, Scene, objects);
             layer1.Rerender();

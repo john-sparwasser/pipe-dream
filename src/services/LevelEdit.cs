@@ -119,9 +119,7 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
         Array.Fill(brush, Map16Grid.Empty);
         foreach (var (cell, tile) in painted) brush[(cell.Y - y0) * bw + (cell.X - x0)] = (ushort)tile;
 
-        bool vert = rom.IsVerticalMode(Scene.Level.Header.LevelMode);
-        var added = Dm16Saver.FromBrush(brush, bw, bh, x0, y0, vert);
-        added.RemoveAll(o => o.AbsoluteX >= (Target?.Width ?? 0));
+        var added = Dm16Saver.FromBrush(brush, bw, bh, x0, y0, Scene.Vertical);
         if (added.Count == 0) { Reconcile(); return; }
 
         undo.Push([.. objects]);
@@ -231,6 +229,40 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
         return (t, rw, rh);
     }
 
+    // ---- where an object may sit ----
+
+    private readonly Dictionary<(int Tileset, int Num, int Byte3), (int W, int H)> reachCache = [];
+
+    /// <summary>Cells an object covers right of and below its own, itself included. A Direct Map16
+    /// object declares it; the rest are drawn once by the engine, since many are wider than their byte says.</summary>
+    private (int W, int H) Reach(LevelObject o)
+    {
+        if (o.IsDm16) return o.Dm16Size();
+        var key = (Scene.Level.Header.Tileset, o.Number, o.Byte3);
+        if (reachCache.TryGetValue(key, out var r)) return r;
+        return reachCache[key] = ObjectEngine.SoloReach(rom, Scene.Level, o.Number, o.Byte3) ?? (1, 1);
+    }
+
+    /// <summary>
+    /// The last cell an object can be put at with all of it inside the layer; negative when it is bigger
+    /// than the layer. The engine does not stop at the last column: in a tall level, whose columns fill
+    /// the tilemap, a tile past it lands in other RAM. Downwards that is only so in a vertical level; a
+    /// horizontal one lets the ground run off the bottom.
+    /// </summary>
+    private (int X, int Y) LastCell(LevelObject o)
+    {
+        var (w, h) = Reach(o);
+        int cols = Target?.Width ?? Scene.Grid.Width, rows = Target?.Height ?? Scene.VisibleRows;
+        return (cols - w, Scene.Vertical ? rows - h : rows - 1);
+    }
+
+    private bool InLayer(int cx, int cy) => Target is { } g && cx >= 0 && cy >= 0 && cx < g.Width && cy < g.Height;
+
+    /// <summary>The object at a cell, held inside the layer: a cell past an edge would wrap to the
+    /// other end of the level through the record's 5-bit screen field.</summary>
+    private LevelObject Put(LevelObject o, int cx, int cy, (int X, int Y) last)
+        => o.AtCell(Math.Clamp(cx, 0, Math.Max(0, last.X)), Math.Clamp(cy, 0, Math.Max(0, last.Y)), Scene.Vertical);
+
     /// <summary>Where the selection sat when the current drag began: a coalesced move is measured
     /// from HERE, not from where the last step left things. Measured from the last step, a step
     /// the edge clamped away is never made up — the object falls behind the cursor by that much
@@ -246,8 +278,7 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
     /// offset is from where the objects are now. With <paramref name="coalesce"/> the call is a
     /// later step of the same drag: no new undo entry, and the offset is from where the drag
     /// STARTED — the caller hands over the cursor's total travel, and the objects land there no
-    /// matter what earlier steps were clamped or skipped. Both axes are clamped to the level: an
-    /// X past the left edge would wrap into screen 31 through the record's 5-bit screen field.
+    /// matter what earlier steps were clamped or skipped.
     /// </summary>
     public bool MoveSelected(int dx, int dy, bool coalesce = false)
     {
@@ -259,14 +290,15 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
             moveAnchor = Selection.ToDictionary(i => i, i => objects[i]);
         }
         redo.Clear();
-        int width = Target?.Width ?? Scene.Grid.Width;
         bool any = false;
         foreach (int i in Selection)
         {
             var from = moveAnchor.TryGetValue(i, out var a) ? a : objects[i];
-            var to = from.AtCell(Math.Clamp(from.AbsoluteX + dx, 0, width - 1),
-                                 Math.Clamp(from.AbsoluteY + dy, 0, Scene.VisibleRows - 1));
-            if (to.AbsoluteX == objects[i].AbsoluteX && to.AbsoluteY == objects[i].AbsoluteY) continue;
+            var (x, y) = from.Cell(Scene.Vertical);
+            // One that already hangs over the edge (the ROM's own do) may stay as far out as it is.
+            var last = LastCell(from);
+            var to = Put(from, x + dx, y + dy, (Math.Max(x, last.X), Math.Max(y, last.Y)));
+            if (to.Cell(Scene.Vertical) == objects[i].Cell(Scene.Vertical)) continue;
             objects[i] = to;
             any = true;
         }
@@ -308,27 +340,21 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
     }
 
     /// <summary>Copy the selection so its top-left lands on (cx,cy) — the ImGui editor's
-    /// right-click-with-a-selection.</summary>
+    /// right-click-with-a-selection. Near an edge the whole copy steps back until it fits, so it
+    /// keeps its shape.</summary>
     public bool DuplicateSelected(int cx, int cy)
     {
         if (Selection.Count == 0) return false;
         var picked = Selection.OrderBy(i => i).Where(i => i >= 0 && i < objects.Count).ToList();
-        if (picked.Count == 0) return false;
-        int ox = picked.Min(i => BBox(i)?.X ?? objects[i].AbsoluteX);
-        int oy = picked.Min(i => BBox(i)?.Y ?? objects[i].AbsoluteY);
-
-        // A taller level has fewer columns, and a copy past the last one would write past the tilemap.
-        // Asked before AtCell, which wraps at 32 screens. Horizontal levels only: a vertical level's
-        // Screen field counts down, not across.
-        if (!rom.IsVerticalMode(Scene.Level.Header.LevelMode))
-            picked.RemoveAll(i => objects[i].AbsoluteX + (cx - ox) >= (Target?.Width ?? 0));
-        if (picked.Count == 0) return false;
-
-        var added = picked.Select(i =>
-        {
-            var o = objects[i];
-            return o.AtCell(o.AbsoluteX + (cx - ox), Math.Clamp(o.AbsoluteY + (cy - oy), 0, Scene.VisibleRows - 1));
-        }).ToList();
+        if (picked.Count == 0 || !InLayer(cx, cy)) return false;
+        var cells = picked.ToDictionary(i => i, i => objects[i].Cell(Scene.Vertical));
+        int ox = picked.Min(i => BBox(i)?.X ?? cells[i].X);
+        int oy = picked.Min(i => BBox(i)?.Y ?? cells[i].Y);
+        var last = picked.ToDictionary(i => i, i => LastCell(objects[i]));
+        if (last.Values.Any(l => l.X < 0 || l.Y < 0)) return false;
+        int dx = Math.Min(cx - ox, picked.Min(i => last[i].X - cells[i].X));
+        int dy = Math.Min(cy - oy, picked.Min(i => last[i].Y - cells[i].Y));
+        var added = picked.Select(i => Put(objects[i], cells[i].X + dx, cells[i].Y + dy, last[i])).ToList();
 
         undo.Push([.. objects]);
         redo.Clear();
@@ -345,12 +371,15 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
     private const int CatalogSize = 0x22;
 
     /// <summary>Place a standard object from the Objects catalog. Unlike a painted tile this is
-    /// a real numbered object, so it resizes through byte 3 rather than the DM16 size model.</summary>
+    /// a real numbered object, so it resizes through byte 3 rather than the DM16 size model. False
+    /// outside the layer — layer 2 is half as wide as the canvas — or when the layer is too narrow for it.</summary>
     public bool PlaceObject(int number, int cx, int cy)
     {
+        var o = new LevelObject(false, number, 0, 0, 0, CatalogSize, -1);
+        if (!InLayer(cx, cy) || LastCell(o) is not { X: >= 0, Y: >= 0 } last) return false;
         undo.Push([.. objects]);
         redo.Clear();
-        objects.Add(new LevelObject(false, number, (cx >> 4) & 0x1F, cx & 15, cy & 0x1F, CatalogSize, -1, band: cy >> 5));
+        objects.Add(Put(o, cx, cy, last));
         Dirty = true;
         Reconcile();
         return true;
@@ -467,15 +496,16 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
         bool dm = o.IsDm16;
         var (w0, h0) = DeclaredSize(o, rz);
         int maxW = dm ? 128 : ObjectEngine.MaxSize(rz.W), maxH = dm ? 256 : ObjectEngine.MaxSize(rz.H);
-        int nx = o.AbsoluteX, ny = o.AbsoluteY, nw = w0, nh = h0;
+        var (nx, ny) = o.Cell(Scene.Vertical);
+        int nw = w0, nh = h0, cols = Target?.Width ?? Scene.Grid.Width, maxRows = Target?.Height ?? Scene.VisibleRows;
         if ((edges & 2) != 0) nw = Math.Clamp(w0 + dx, 1, maxW);
-        if ((edges & 1) != 0) { nw = Math.Clamp(w0 - dx, 1, maxW); nx = Math.Max(0, nx + (w0 - nw)); }
+        if ((edges & 1) != 0) { nw = Math.Clamp(w0 - dx, 1, Math.Min(maxW, nx + w0)); nx = Math.Clamp(nx + (w0 - nw), 0, cols - 1); }
         if ((edges & 8) != 0) nh = Math.Clamp(h0 + dy, 1, maxH);
-        if ((edges & 4) != 0) { nh = Math.Clamp(h0 - dy, 1, maxH); ny = Math.Clamp(ny + (h0 - nh), 0, Scene.VisibleRows - 1); }
-        // Clamp at the level bottom (LM parity): the engine will happily write past the last
+        if ((edges & 4) != 0) { nh = Math.Clamp(h0 - dy, 1, Math.Min(maxH, ny + h0)); ny = Math.Clamp(ny + (h0 - nh), 0, maxRows - 1); }
+        // Clamp at the level's edges (LM parity): the engine will happily write past the last
         // row, bleeding into the next screen's RAM — a drag must not be able to do that.
-        int maxRows = Target?.Height ?? Scene.VisibleRows;
-        nh = Math.Max(1, Math.Min(nh, maxRows - ny));
+        nw = Math.Max(1, Math.Min(nw, Math.Max(w0, cols - nx)));
+        nh = Math.Max(1, Math.Min(nh, Math.Max(h0, maxRows - ny)));
         return (nx, ny, nw, nh);
     }
 
@@ -610,9 +640,7 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
         var grid = new ushort[nw * nh];
         for (int y = 0; y < nh; y++)
             for (int x = 0; x < nw; x++) grid[y * nw + x] = a.Tiles[rows[y] * w0 + cols[x]];
-        bool vert = rom.IsVerticalMode(Scene.Level.Header.LevelMode);
-        var added = Dm16Saver.FromBrush(grid, nw, nh, nx, ny, vert);
-        added.RemoveAll(o => o.AbsoluteX >= g.Width);
+        var added = Dm16Saver.FromBrush(grid, nw, nh, nx, ny, Scene.Vertical);
 
         objects.Clear();
         objects.AddRange(a.Rest);
@@ -660,15 +688,30 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
         var o = objects[index];
         var rz = ResizeInfo(o);
         var (w0, h0) = DeclaredSize(o, rz);
-        var moved = o.AtCell(p.X, p.Y);
-        if (o.IsDm16) return moved.Dm16Resized(p.W, p.H);
+        if (o.IsDm16) return o.AtCell(p.X, p.Y, Scene.Vertical).Dm16Resized(p.W, p.H);
         // Same source on both axes (diagonal slopes): one nibble drives both, so apply
         // whichever the drag actually changed.
-        int b3 = rz.W == rz.H
-            ? ObjectEngine.WithSize(o.Byte3, rz.W, p.W != w0 ? p.W : p.H)
-            : ObjectEngine.WithSize(ObjectEngine.WithSize(o.Byte3, rz.W, p.W), rz.H, p.H);
-        return new LevelObject(false, o.Number, (p.X >> 4) & 0x1F, p.X & 15, p.Y & 0x1F,
-                               b3, o.ExtraByte, o.Dm16Tile, o.Dm16Page, o.Dm16ExtX, o.Dm16ExtH, p.Y >> 5);
+        bool one = rz.W == rz.H;
+        int w = one && p.W == w0 ? p.H : p.W, h = p.H;
+        // Some draw more than the size they declare: give back what the drag grew until it fits. What
+        // cannot fit even so (a bush is never one wide) is refused.
+        var (x0, y0) = o.Cell(Scene.Vertical);
+        var had = LastCell(o);
+        while (true)
+        {
+            // A dragged left or top edge follows the size it ends up with, so the far edge stays put.
+            int x = (edges & 1) != 0 ? Math.Clamp(x0 - (w - w0), 0, (Target?.Width ?? Scene.Grid.Width) - 1) : x0;
+            int y = (edges & 4) != 0 ? Math.Clamp(y0 - (one ? w - w0 : h - h0), 0, (Target?.Height ?? Scene.VisibleRows) - 1) : y0;
+            var to = o.AtCell(x, y, Scene.Vertical)
+                      .WithByte3(one ? ObjectEngine.WithSize(o.Byte3, rz.W, w)
+                                     : ObjectEngine.WithSize(ObjectEngine.WithSize(o.Byte3, rz.W, w), rz.H, h));
+            var last = LastCell(to);
+            bool wide = x > last.X, deep = y > last.Y;
+            bool narrower = w > w0 && (wide || one && deep), shorter = !one && h > h0 && deep;
+            if (!narrower && !shorter)
+                return x - last.X > Math.Max(0, x0 - had.X) || y - last.Y > Math.Max(0, y0 - had.Y) ? null : to;
+            if (narrower) w--; else h--;
+        }
     }
 
     /// <summary>Re-render the object stream and reconcile the image against it. This is what
@@ -686,7 +729,8 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
         // The render is TRACKED — every cell remembers which stream record wrote it — because
         // selection has to hug an object's real footprint, not its declared rectangle.
         var prov = new List<int>();
-        var norm = LevelEncoder.NormalizeStream(objects, prov);
+        int rows = rom.LevelHeightRows(Scene.Level.Number);
+        var norm = LevelEncoder.NormalizeStream(objects, prov, ObjectEngine.Screens(Scene.Vertical, rows, Layer));
         var offsets = new List<int>();
         byte[] encoded = LevelEncoder.Encode(Scene.Level, norm, offsets);
         var streamOwner = new ushort[encoded.Length];
@@ -703,7 +747,7 @@ public sealed class LevelEdit(Rom rom, LevelScene scene, IReadOnlyList<LevelObje
             // The level's own height, as the first render used: LM levels can be taller than 27 rows.
             next = ObjectEngine.RenderEmulatedStream(rom, Scene.Level.Header, encoded, Layer,
                                                      streamOwner, out owners, out stacks,
-                                                     heightRows: rom.LevelHeightRows(Scene.Level.Number));
+                                                     heightRows: rows);
         }
         catch { return; }                      // emulation failed: keep the optimistic pixels
 

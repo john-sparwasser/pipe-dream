@@ -36,7 +36,7 @@ public sealed partial class EditorSession
         var overlay = SpriteOverlay.Build(Rom, sprites, Scene.Level.Header, LevelNum, LevelCustomConfigs());
         Scene.Overlay = overlay;
         if (Sprites is not null) Sprites.Overlay = overlay;
-        if (showSprites) Scene.RedrawOverlay();
+        Scene.RedrawOverlay();
     }
 
     /// <summary>
@@ -87,7 +87,7 @@ public sealed partial class EditorSession
         var moved = old.Moved(sp.Selection, dxCells * 16, dyCells * 16, sp.Sprites);
         scene.Overlay = moved;
         sp.Overlay = moved;
-        if (showSprites) scene.RedrawOverlay();
+        scene.RedrawOverlay();
 
         (int, int, int, int) OldBadgeRect(Sprite s)
         {

@@ -125,14 +125,22 @@ public static class ObjectEngine
                        0x0000,0xBC70,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0x0000,0xBC70,0xBC70 },
     };
 
+    /// <summary>
+    /// How many screens a layer's tilemap has. A horizontal level is that many columns of heightRows * 16
+    /// bytes, carved out of the 0x3800-byte tilemap: 32 x 0x1B0 in vanilla, fewer but taller with
+    /// LM's level height. Vertical caps at $1C bands ($C800+$1C*$200 = RAM end).
+    /// Layer 2 data lives in the second half of that RAM ($00BB08: layer 1's screens 10-1F), so
+    /// it has half the screens; past them its table runs into the next one and screens 1E/1F
+    /// alias 00/01 — every layer-2 tile drew a second time 30 screens to the right.
+    /// </summary>
+    public static int Screens(bool vertical, int heightRows, int layer)
+        => (vertical ? 0x1C : Math.Min(0x20, 0x3800 / (heightRows * 16))) >> layer;
+
     private static Map16Grid RenderEmulatedCore(Rom rom, Cpu65816 cpu, LevelHeader header, int dataPtrSnes, int layer,
                                                 out Map16Grid? owners, out Dictionary<int, ushort[]>? stacks,
                                                 int maxInstructions, int heightRows)
     {
-        // A horizontal level is `columns` screens of `stride` bytes each, carved out of the
-        // 0x3800-byte tilemap: 32 x 0x1B0 in vanilla, fewer-but-taller with LM's level height.
         int stride = heightRows * 16;
-        int columns = Math.Min(0x20, 0x3800 / stride);
         int data = dataPtrSnes + 5;                       // past the 5-byte header copy
         SeedLoader(rom, cpu, header, data, layer, stride);
 
@@ -143,13 +151,8 @@ public static class ObjectEngine
 
         bool vertical = rom.IsVerticalMode(header.LevelMode);
         // Full canvas (LM parity): content can sit past header.Screens. The loader filled
-        // untouched RAM with blank sky ($25). Vertical caps at $1C bands ($C800+$1C*$200 = RAM end).
-        int screens = vertical ? 0x1C : columns;
-        // Layer 2 data lives in the second half of that RAM ($00BB08: layer 1's screens 10-1F), so
-        // it has half the screens; past them its table runs into the next one and screens 1E/1F
-        // alias 00/01 — every layer-2 tile drew a second time 30 screens to the right.
-        if (layer == 1) screens /= 2;
-
+        // untouched RAM with blank sky ($25).
+        int screens = Screens(vertical, heightRows, layer);
         var (lowScr, highScr) = PlaneTables(rom, cpu, header, layer, screens);
         return ReadTilemap(cpu, lowScr, highScr, vertical, screens, stride, heightRows, out owners, out stacks);
     }
@@ -353,15 +356,29 @@ public static class ObjectEngine
 
     /// <summary>Footprint bbox of one object rendered alone (owner-tracked, no baseline diff needed).</summary>
     public static (int w, int h)? SoloBBox(Rom rom, Level level, int num, int b3)
+        => SoloBounds(rom, level, level.Header, num, b3, 4, 10) is not { } b ? null
+         : b.x1 < 0 ? (0, 0) : (b.x1 - b.x0 + 1, b.y1 - b.y0 + 1);
+
+    /// <summary>How many cells an object covers rightwards and downwards, counting the one it is placed at.
+    /// Drawn from the top row, so a tall one does not run off a column's end and into the next, and as a
+    /// horizontal level: a vertical one breaks an object at every 16th cell, which is not its size.</summary>
+    public static (int W, int H)? SoloReach(Rom rom, Level level, int num, int b3)
+        => SoloBounds(rom, level, level.Header with { LevelMode = 0 }, num, b3, 4, 0) is not { } b
+         ? null : (Math.Max(1, b.x1 - 3), Math.Max(1, b.y1 + 1));
+
+    /// <summary>The cells an object at (<paramref name="cx"/>, <paramref name="cy"/>) of the first screen
+    /// writes, x1 = -1 when none; null when the engine cannot run it.</summary>
+    private static (int x0, int y0, int x1, int y1)? SoloBounds(Rom rom, Level level, LevelHeader header, int num, int b3,
+                                                                       int cx, int cy)
     {
-        var one = new List<LevelObject> { new(false, num, 0, 4, 10, b3, -1) };
+        var one = new List<LevelObject> { new LevelObject(false, num, 0, 0, 0, b3, -1).AtCell(cx, cy, rom.IsVerticalMode(header.LevelMode)) };
         var offsets = new List<int>();
         byte[] enc = LevelEncoder.Encode(level, one, offsets);
         var so = new ushort[enc.Length];
         for (int b = offsets[0]; b < enc.Length - 1; b++) so[b] = 1;
         try
         {
-            RenderEmulatedStream(rom, level.Header, enc, 0, so, out var owners, out _, SoloBudget);
+            RenderEmulatedStream(rom, header, enc, 0, so, out var owners, out _, SoloBudget);
             if (owners is null) return null;
             int x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1;
             for (int y = 0; y < owners.Height; y++)
@@ -371,7 +388,7 @@ public static class ObjectEngine
                         x0 = Math.Min(x0, x); y0 = Math.Min(y0, y);
                         x1 = Math.Max(x1, x); y1 = Math.Max(y1, y);
                     }
-            return x1 < 0 ? (0, 0) : (x1 - x0 + 1, y1 - y0 + 1);
+            return (x0, y0, x1, y1);
         }
         catch { return null; }
     }
@@ -379,7 +396,7 @@ public static class ObjectEngine
     public static int SizeOf(int b3, SizeSrc s) => s switch
     { SizeSrc.Lo => (b3 & 0x0F) + 1, SizeSrc.Hi => (b3 >> 4) + 1, SizeSrc.Byte => b3 + 1, _ => 1 };
 
-    public static int MaxSize(SizeSrc s) => s == SizeSrc.Byte ? 256 : 16;
+    public static int MaxSize(SizeSrc s) => s switch { SizeSrc.Byte => 256, SizeSrc.None => 1, _ => 16 };
 
     public static int WithSize(int b3, SizeSrc s, int size) => s switch
     {
