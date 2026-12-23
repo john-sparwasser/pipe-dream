@@ -11,7 +11,7 @@ namespace PipeDream.Ui;
 /// laid out as the Tiles canvas lays it out (the 6x6s above the 2x2s), with a pick snapping to
 /// the piece under the pointer, so the choice is always exactly one piece, never a corner of two.
 /// The cells the short last band leaves belong to no piece and pick nothing. The piece the step
-/// lays now, if there is one, wears the armed halo, and the piece under the pointer the reticle — the
+/// lays now, if there is one, wears the selection, and the piece under the pointer the reticle — the
 /// exact cells a click takes. A pick on a piece IS the choice: the window
 /// closes with it. <see cref="Result"/> is null when cancelled.
 /// </summary>
@@ -44,7 +44,7 @@ public partial class EventPieceWindow : Window
             {
                 var (x, y) = Overworld.EventCellOf(src);
                 int side = src < Overworld.Event6Bytes ? Overworld.Event6Size : Overworld.Event2Size;
-                Overlay.Armed(ctx, new Rect(x * step, y * step, side * step, side * step));
+                Overlay.Selection(ctx, new Rect(x * step, y * step, side * step, side * step));
             }
             // The whole piece a click would take, under the pointer; nothing over the desk, where
             // a click takes nothing.

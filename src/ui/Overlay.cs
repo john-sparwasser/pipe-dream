@@ -1,24 +1,22 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media;
 
 namespace PipeDream.Ui;
 
 /// <summary>
 /// The chrome every canvas draws over its artwork — a settled selection, a live rubber band,
-/// the armed pick in a drawer, a marching-ants marquee — drawn one way, from pens made once.
+/// the tile under the pointer — drawn one way, from pens made once.
 /// "These tiles are selected" has to read the same on the level, the Map16 sheet and the
 /// background; when each canvas built its own Pen per frame they did not quite.
 /// </summary>
 internal static class Overlay
 {
-    private static readonly Pen SelectionPen = new(UiColors.Selection, 2.5);
+    private static readonly Pen SelectionPen = new(UiColors.Selection, 1);
     private static readonly Pen BandPen = new(UiColors.Band, 1);
     private static readonly Pen GrabPen = new(UiColors.Grab, 1);
-    private static readonly Pen BrushPen = new(UiColors.Brush, 1.5);
-    private static readonly Pen ArmedPen = new(UiColors.Accent, 3);
-    private static readonly Pen ArmedHalo = new(UiColors.ArmedHalo, 7);
+    private static readonly Pen BrushPen = new(UiColors.Brush, 1);
     private static readonly Pen AntsUnder = new(Brushes.Black, 1);
-    private static readonly Pen AntsOver = new(Brushes.White, 1) { DashStyle = DashStyle.Dash };
     private static readonly Pen RingUnder = new(Brushes.Black, 3);
     private static readonly Pen RingOver = new(Brushes.White, 1.5);
     private static readonly Pen RingSelected = new(UiColors.Selection, 1.5);
@@ -45,12 +43,32 @@ internal static class Overlay
     }
 
     /// <summary>Which of the four steps of its march a selection's border is on. It is the tile
-    /// animation's phase, set as that steps: the canvas on screen repaints then, so the march needs
-    /// no clock of its own.</summary>
+    /// animation's phase, set as that steps, so the march needs no clock of its own.</summary>
     // ponytail: View ▸ Animate tiles off stands the border still; give it a timer if that matters.
-    public static int March { get; set; }
+    public static int March
+    {
+        get => march;
+        set { if (march != value) { march = value; Marched?.Invoke(); } }
+    }
+    private static int march;
+    private static event Action? Marched;
 
-    private static readonly Pen[] SelectionAnts = Ants(UiColors.Selection), SpriteAnts = Ants(UiColors.Sprite);
+    /// <summary>Repaint a control each time the march steps, for one that draws a selection and does
+    /// not repaint with the tile animation anyway — or only <paramref name="when"/> it has one to
+    /// draw. Only while it is in a window: this event is static, and would keep a closed window's
+    /// controls alive.</summary>
+    public static void Follow(Control c, Func<bool>? when = null)
+    {
+        Action step = () => { if (c.IsEffectivelyVisible && when?.Invoke() != false) c.InvalidateVisual(); };
+        c.AttachedToVisualTree += (_, _) => Marched += step;
+        c.DetachedFromVisualTree += (_, _) => Marched -= step;
+    }
+
+    /// <summary>How many controls <see cref="Follow"/> is repainting: what a test can pin.</summary>
+    internal static int Followers => Marched?.GetInvocationList().Length ?? 0;
+
+    private static readonly Pen[] SelectionAnts = Ants(UiColors.Selection), SpriteAnts = Ants(UiColors.Sprite),
+                                  ArmedAnts = Ants(UiColors.Accent);
 
     /// <summary>One pen per step: 4px dashes 4px apart, 2px further round each time, so the fourth
     /// step runs into the first. The extra half pixel puts the dash ends on whole pixels — the
@@ -60,18 +78,19 @@ internal static class Overlay
 
     /// <summary>A settled selection's border: dashes in its hue marching over black, so it moves
     /// against any art and shows on any colour.</summary>
-    private static void Marching(DrawingContext ctx, IBrush fill, Pen[] ants, Rect r)
+    private static void Marching(DrawingContext ctx, IBrush? fill, Pen[] ants, Rect r)
     {
         Hairline(ctx, fill, AntsUnder, r);
         Hairline(ctx, null, ants[March & 3], r);
     }
 
-    /// <summary>A settled selection: translucent fill under a marching border.</summary>
+    /// <summary>A settled selection: translucent fill under a marching border. While it is still being
+    /// dragged out it is a <see cref="Band"/>.</summary>
     public static void Selection(DrawingContext ctx, Rect r) => Marching(ctx, UiColors.SelectionFill, SelectionAnts, r);
 
-    /// <summary>The selection ring alone — a preview of where a selection would be, or the one
-    /// armed tile on a canvas.</summary>
-    public static void Outline(DrawingContext ctx, Rect r) => ctx.DrawRectangle(null, SelectionPen, r);
+    /// <summary>What a click would take: a solid hairline. Solid is for what follows the pointer —
+    /// this and the live bands; only what is picked marches.</summary>
+    public static void Outline(DrawingContext ctx, Rect r) => Hairline(ctx, null, SelectionPen, r);
 
     /// <summary>A live rubber band, before it settles into a selection.</summary>
     public static void Band(DrawingContext ctx, Rect r) => Hairline(ctx, null, BandPen, r);
@@ -113,7 +132,7 @@ internal static class Overlay
     /// as a grid, not as a set of choices.</summary>
     public static void LinkTarget(DrawingContext ctx, Rect r) => ctx.DrawRectangle(UiColors.LinkTarget, null, r);
 
-    public static void LinkSource(DrawingContext ctx, Rect r) => ctx.DrawRectangle(UiColors.LinkSource, SelectionPen, r);
+    public static void LinkSource(DrawingContext ctx, Rect r) => Marching(ctx, UiColors.LinkSource, SelectionAnts, r);
 
     /// <summary>A band that takes tiles as a brush rather than selecting — its own hue, because
     /// the two gestures look identical otherwise and do very different things.</summary>
@@ -131,23 +150,16 @@ internal static class Overlay
     private static readonly Pen LinkLinePen = new(UiColors.Accent, 2) { DashStyle = DashStyle.Dash };
 
     /// <summary>Where a stamp would land.</summary>
-    public static void Brush(DrawingContext ctx, Rect r) => ctx.DrawRectangle(null, BrushPen, r);
+    public static void Brush(DrawingContext ctx, Rect r) => Hairline(ctx, null, BrushPen, r);
 
-    /// <summary>The armed pick in a drawer — the tile the canvas will place. A soft halo under a
-    /// solid ring: one tile in a sheet of 256 busy tiles needs more than a hairline to be found
-    /// at a glance, and the halo reads against any art the ring alone would sink into.</summary>
-    public static void Armed(DrawingContext ctx, Rect r)
-    {
-        ctx.DrawRectangle(null, ArmedHalo, r);
-        ctx.DrawRectangle(null, ArmedPen, r);
-    }
+    /// <summary>One thing singled out beside a selection — the picked step among its event's
+    /// pieces, the tile a picked transition leads to. The selection's border in the accent, over a
+    /// deeper fill, so the two are told apart.</summary>
+    public static void Armed(DrawingContext ctx, Rect r) => Marching(ctx, UiColors.ArmedHalo, ArmedAnts, r);
 
-    /// <summary>Marching ants: solid dark under dashed white stays visible on any pixels.</summary>
-    public static void Marquee(DrawingContext ctx, Rect r)
-    {
-        ctx.DrawRectangle(null, AntsUnder, r);
-        ctx.DrawRectangle(null, AntsOver, r);
-    }
+    /// <summary>A selection's border alone, where a fill would tint colours being judged: pixels
+    /// being painted, a sheet's preview.</summary>
+    public static void Marquee(DrawingContext ctx, Rect r) => Marching(ctx, null, SelectionAnts, r);
 
     /// <summary>Black under white: a ring in one colour disappears against a swatch of that
     /// colour, which for a colour control is every colour.</summary>

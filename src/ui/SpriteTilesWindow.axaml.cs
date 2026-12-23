@@ -164,7 +164,7 @@ public partial class SpriteTilesWindow : Window
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             Text = $"{t.Tile:X3}  {(t.Big ? 16 : 8),2}  x{t.X,4} y{t.Y,4}  pal {t.Pal}{(t.XFlip ? "  xf" : "")}{(t.YFlip ? "  yf" : "")}",
         };
-        return new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { icon, text } };
+        return new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { SelectionBox.Over(icon), text } };
     }
 
     private void OnAdd(object? sender, RoutedEventArgs e)
@@ -275,7 +275,8 @@ public partial class SpriteTilesWindow : Window
     private static readonly IBrush Caution = new SolidColorBrush(Color.Parse("#E8B04A"));
 
     /// <summary>Say, per slot, whether the sprite is pinned to it, to what, and how many of its tiles
-    /// come from there; outline the pinned bands and the sprite's own tiles on the sheet.</summary>
+    /// come from there; outline the pinned bands and the sprite's own tiles on the sheet, the
+    /// selected one as the pick.</summary>
     private void ShowSlots()
     {
         var uses = new int[4];
@@ -307,8 +308,10 @@ public partial class SpriteTilesWindow : Window
                 Canvas.SetTop(r, slot * bandPx);
                 bands.Children.Add(r);
             }
+        var (picked, big) = Selected >= 0 ? (tiles[Selected].Tile & 0x1FF, tiles[Selected].Big) : (-1, false);
         foreach (var t in tiles)
-            bands.Children.Add(Box(t.Tile % 16 * 8, (t.Tile & 0x1FF) / 16 * 8, t.Big ? 16 : 8, SheetScale, UiColors.Sprite));
+            if ((t.Tile & 0x1FF, t.Big) != (picked, big)) bands.Children.Add(Box(t.Tile % 16 * 8, (t.Tile & 0x1FF) / 16 * 8, t.Big ? 16 : 8, SheetScale, UiColors.Sprite));
+        if (picked >= 0) bands.Children.Add(SelectionBox.At(picked % 16 * 8, picked / 16 * 8, big ? 16 : 8, SheetScale));
     }
 
     private void WireSheet()

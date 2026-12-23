@@ -139,18 +139,18 @@ internal static class Grips
         _ => UiCursors.SizeNESW,                        // top-right / bottom-left
     };
 
-    private static readonly Pen KnobEdge = new(Brushes.Black, 1);
-
-    /// <summary>Knobs on all four corners and on the midpoints of the edges that resize, drawn ON
-    /// the border so the thing you grab is the thing you see.</summary>
-    public static void Draw(DrawingContext ctx, Rect r, double size, bool wOk = true, bool hOk = true)
+    /// <summary>A dot on all four corners and on the midpoints of the edges that resize: 3px,
+    /// centred on the selection's one-pixel border. Only a hint — the zone that grabs
+    /// (<see cref="EdgeAt"/>) is wider, and the cursor says when the pointer is in it.</summary>
+    public static void Draw(DrawingContext ctx, Rect r, bool wOk = true, bool hOk = true)
     {
-        double mx = (r.Left + r.Right) / 2, my = (r.Top + r.Bottom) / 2, h = size / 2;
-        void Knob(double x, double y)
-            => ctx.DrawRectangle(UiColors.Selection, KnobEdge, new Rect(x - h, y - h, size, size));
-        if (wOk) { Knob(r.Left, my); Knob(r.Right, my); }
-        if (hOk) { Knob(mx, r.Top); Knob(mx, r.Bottom); }
-        Knob(r.Left, r.Top); Knob(r.Right, r.Top); Knob(r.Left, r.Bottom); Knob(r.Right, r.Bottom);
+        // The border's own pixels: it is drawn just inside the rectangle (Overlay.Hairline).
+        double x0 = Math.Round(r.Left), y0 = Math.Round(r.Top), x1 = Math.Round(r.Right) - 1, y1 = Math.Round(r.Bottom) - 1;
+        double mx = Math.Floor((x0 + x1) / 2), my = Math.Floor((y0 + y1) / 2);
+        void Dot(double x, double y) => ctx.FillRectangle(UiColors.Selection, new Rect(x - 1, y - 1, 3, 3));
+        if (wOk) { Dot(x0, my); Dot(x1, my); }
+        if (hOk) { Dot(mx, y0); Dot(mx, y1); }
+        Dot(x0, y0); Dot(x1, y0); Dot(x0, y1); Dot(x1, y1);
     }
 }
 

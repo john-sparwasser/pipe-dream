@@ -165,7 +165,7 @@
         </DataTemplate>
         <DataTemplate x:Key="ListRow">
           <StackPanel Orientation="Horizontal" Spacing="12" ToolTip.Tip="{Binding Description}">
-            <Image Source="{Binding Thumb}" Width="{Binding ThumbW}" Height="{Binding ThumbH}"/>
+            <Panel VerticalAlignment="Center"><Image Source="{Binding Thumb}" Width="{Binding ThumbW}" Height="{Binding ThumbH}"/><ui:SelectionBox/></Panel>
             <StackPanel VerticalAlignment="Center">
               <TextBlock Classes="mono" Text="{Binding Label}"/>
               <!-- Description ("4 bits per pixel") is the same on every row; it lives in the tooltip. -->
@@ -182,7 +182,7 @@
                       CornerRadius="5,5,0,0">
                 <TextBlock Classes="mono" Text="{Binding Label}" TextWrapping="Wrap"/>
               </Border>
-              <ui:PixelImage Source="{Binding Thumb}" Stretch="True" BottomCornerRadius="5"/>
+              <Panel><ui:PixelImage Source="{Binding Thumb}" Stretch="True" BottomCornerRadius="5"/><ui:SelectionBox/></Panel>
             </StackPanel>
           </Border>
         </DataTemplate>

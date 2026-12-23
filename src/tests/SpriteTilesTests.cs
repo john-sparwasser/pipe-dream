@@ -40,7 +40,7 @@ public class SpriteTilesTests(ITestOutputHelper log)
         Dispatcher.UIThread.RunJobs();
 
         Assert.StartsWith("023", Row(tiles.SelectedItem!));           // row 2, column 3
-        Assert.NotNull(((PixelImage)((StackPanel)tiles.SelectedItem!).Children[0]).Source);   // the row's icon
+        Assert.NotNull(((PixelImage)((Panel)((StackPanel)tiles.SelectedItem!).Children[0]).Children[0]).Source);   // the row's icon
         Assert.Contains("1 sprite(s) edited", w.GetControl<TextBlock>("Status").Text);
         Assert.True(w.GetControl<Button>("SaveButton").IsEnabled);
         Assert.True(w.GetControl<CheckBox>("Need0").IsChecked);                 // the tile came from SP1

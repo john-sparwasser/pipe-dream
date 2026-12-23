@@ -879,7 +879,6 @@ public partial class MainWindow : Window
         // Only the cells whose picture moved: eleven tiles' worth of the map, not the map. The
         // sheet is 512 cells and cheap either way.
         owView.InvalidateWhere(session.OwCellAnimated);
-        owView.InvalidateVisual();      // a map with nothing animated on it still has a selection to march
         owSheet.Invalidate();
     }
 
@@ -901,8 +900,6 @@ public partial class MainWindow : Window
         // The background draws composed tiles too, so it steps with them — but only while it is
         // the mode on screen; behind another mode it has nothing to repaint. Layer 3 is exempt:
         // its 2bpp GFX and its colours both sit outside anything that animates.
-        if (modeBg?.IsChecked != true) return;
-        if (bgLayer3.IsChecked != true) RefreshBg();
-        else bgView.InvalidateVisual();     // only the selection's border moves
+        if (modeBg?.IsChecked == true && bgLayer3.IsChecked != true) RefreshBg();
     }
 }

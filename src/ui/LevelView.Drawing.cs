@@ -90,7 +90,7 @@ public partial class LevelView
     {
         if (ed.SelectionBounds() is not { } b) return;
         var (wOk, hOk) = ed.CanResizeSelection();
-        if (wOk || hOk) Grips.Draw(ctx, CellRect(b.X, b.Y, b.W, b.H, z), GripPx, wOk, hOk);
+        if (wOk || hOk) Grips.Draw(ctx, CellRect(b.X, b.Y, b.W, b.H, z), wOk, hOk);
     }
 
     /// <summary>Hitboxes and spawns over the cells in view — only those, a level is thousands

@@ -1,5 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="using:PipeDream.Ui"
              x:Class="PipeDream.Ui.App"
              RequestedThemeVariant="Dark">
   <Application.Resources>
@@ -54,6 +55,13 @@
          whatever is underneath, usually the canvas. -->
     <Style Selector="FlyoutPresenter.picker :is(ToggleButton)">
       <Setter Property="ClickMode" Value="Release"/>
+    </Style>
+    <!-- A picture in a list row wears the canvases' selection border while its row is selected. -->
+    <Style Selector="ListBoxItem ui|SelectionBox">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected ui|SelectionBox">
+      <Setter Property="IsVisible" Value="True"/>
     </Style>
     <!-- Mode toggles: a row of ToggleButtons acting as radio buttons (the main toolbar's
          level/map16/gfx switch, the GFX browser's view switch). App-wide because more than

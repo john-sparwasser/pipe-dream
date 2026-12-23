@@ -645,7 +645,7 @@
                 <ListBox.ItemTemplate>
                   <DataTemplate>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Image Source="{Binding Thumb}" Width="32" Height="32" Stretch="None"/>
+                      <Panel><Image Source="{Binding Thumb}" Width="32" Height="32" Stretch="None"/><ui:SelectionBox/></Panel>
                       <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="{Binding Label}"/>
                         <TextBlock Text="GFX not loaded" FontSize="10" IsVisible="{Binding !Loaded}"
@@ -664,7 +664,7 @@
                 <ListBox.ItemTemplate>
                   <DataTemplate>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Image Source="{Binding Thumb}" Width="48" Height="48" Stretch="None"/>
+                      <Panel><Image Source="{Binding Thumb}" Width="48" Height="48" Stretch="None"/><ui:SelectionBox/></Panel>
                       <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
                     </StackPanel>
                   </DataTemplate>

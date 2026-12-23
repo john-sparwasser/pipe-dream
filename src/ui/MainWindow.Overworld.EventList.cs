@@ -71,8 +71,8 @@ public partial class MainWindow
         row.Children.Add(label);
         // Half size: a 6x6 piece is 24 pixels, and six of them fit a drawer beside the number.
         if (session.OwEventPreview(ev, OwPreviewSteps) is { } strip)
-            row.Children.Add(new PixelImage { Source = LevelBitmap.FromPixels(strip.Px, strip.W, strip.H), Zoom = 0.5,
-                                              VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(SelectionBox.Over(new PixelImage { Source = LevelBitmap.FromPixels(strip.Px, strip.W, strip.H), Zoom = 0.5,
+                                                                VerticalAlignment = VerticalAlignment.Center }, false));
         var card = new Border { Child = row, Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(4),
                                 Background = (IBrush)this.FindResource("SurfaceBrush")!, BorderThickness = new Thickness(1),
                                 IsVisible = steps.Count > 0, Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand) };
@@ -85,7 +85,7 @@ public partial class MainWindow
     private void OwEventListFrames()
     {
         for (int ev = 0; ev < Overworld.EventCount; ev++)
-            if (owEventRows[ev] is { } row) row.BorderBrush = OwStepFrame(owEvent == ev);
+            if (owEventRows[ev] is { } row) OwFrame(row, owEvent == ev);
         if (owEvent is { } picked && owEventListScroll.IsVisible) owEventRows[picked]?.BringIntoView();
     }
 }

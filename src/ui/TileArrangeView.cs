@@ -152,13 +152,12 @@ public sealed class TileArrangeView : Panel
         foreach (int i in Picked())
         {
             var b = BoxOf(i);
-            overlay.Children.Add(Box(OriginX + b.X, OriginY + b.Y, b.Size, Scale, UiColors.Selection));
+            overlay.Children.Add(SelectionBox.At(OriginX + b.X, OriginY + b.Y, b.Size, Scale));
         }
         if (lasso is { } l)
         {
             var (x0, y0, x1, y1) = LassoRect(l.From, l.To);
-            var r = new Rectangle { Width = (x1 - x0) * Scale, Height = (y1 - y0) * Scale,
-                                    Stroke = UiColors.Selection, StrokeThickness = 1, StrokeDashArray = [4, 3], Fill = UiColors.SelectionFill };
+            var r = new Rectangle { Width = (x1 - x0) * Scale, Height = (y1 - y0) * Scale, Stroke = UiColors.Band, StrokeThickness = 1 };
             Canvas.SetLeft(r, (OriginX + x0) * Scale); Canvas.SetTop(r, (OriginY + y0) * Scale);
             overlay.Children.Add(r);
         }
@@ -167,7 +166,7 @@ public sealed class TileArrangeView : Panel
     /// <summary>A size-pixel square outline at (x, y), drawn at scale.</summary>
     public static Rectangle Box(int x, int y, int size, int scale, IBrush stroke, bool dashed = false)
     {
-        var r = new Rectangle { Width = size * scale, Height = size * scale, Stroke = stroke, StrokeThickness = dashed ? 1 : 2 };
+        var r = new Rectangle { Width = size * scale, Height = size * scale, Stroke = stroke, StrokeThickness = 1 };
         if (dashed) r.StrokeDashArray = [4, 3];
         Canvas.SetLeft(r, x * scale); Canvas.SetTop(r, y * scale);
         return r;

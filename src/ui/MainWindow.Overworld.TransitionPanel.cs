@@ -24,8 +24,8 @@ public partial class MainWindow
     private DockPanel owTransitionDirRow = null!;
 
     /// <summary>The star, pipe or exit tile picked on the map, in layer 1's grid (the submap map's
-    /// rows below the main map's), or null. It wears the selection ring, where it leads the armed
-    /// halo, and the drawer is about it.</summary>
+    /// rows below the main map's), or null. It wears the selection, where it leads is
+    /// singled out (Overlay.Armed), and the drawer is about it.</summary>
     private (int X, int Y)? owTransition;
 
     /// <summary>Set while the drawer fills its own lists, so the fill is not taken for a choice.</summary>
@@ -204,7 +204,7 @@ public partial class MainWindow
         if (owTransition is { } p) OwUnlinkTransition(p.X, p.Y);
     }
 
-    /// <summary>On the map: the picked tile ringed, where it leads haloed, and a line between the
+    /// <summary>On the map: the picked tile selected, where it leads singled out, and a line between the
     /// two — the destination is often on another map, a screen away.</summary>
     private void DrawOwTransitionPick(DrawingContext ctx, double step)
     {

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 
 namespace PipeDream.Ui;
@@ -27,7 +28,7 @@ public partial class MainWindow
     private int? owEvent;
 
     /// <summary>The step picked in the right drawer, by its place in the event's order, or null.
-    /// Its piece wears the armed halo on the map, so a row can be found on the land.</summary>
+    /// Its piece is singled out on the map (Overlay.Armed), so a row can be found on the land.</summary>
     private int? owEventStep;
 
     /// <summary>Add is armed: the next click on the map lays the armed piece as a step.</summary>
@@ -167,17 +168,22 @@ public partial class MainWindow
         text.Children.Add(place);
         text.Children.Add(OwEventStepButtons(i, steps));
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-        row.Children.Add(picture);
+        row.Children.Add(SelectionBox.Over(picture, false));
         row.Children.Add(text);
         var card = new Border { Child = row, Padding = new Thickness(8, 6), CornerRadius = new CornerRadius(4),
-                                Background = (IBrush)this.FindResource("SurfaceBrush")!, BorderThickness = new Thickness(1),
-                                BorderBrush = OwStepFrame(owEventStep == i) };
+                                Background = (IBrush)this.FindResource("SurfaceBrush")!, BorderThickness = new Thickness(1) };
+        OwFrame(card, owEventStep == i);
         // A press on the row picks the step; its buttons take their own presses, so they do not.
         card.PointerPressed += (_, _) => OwSelectEventStep(owEventStep == i ? null : i);
         return card;
     }
 
-    private IBrush OwStepFrame(bool picked) => picked ? (IBrush)this.FindResource("AccentBrush")! : Brushes.Transparent;
+    /// <summary>Frame a row, and its picture with it, or take the frames off.</summary>
+    private void OwFrame(Border card, bool picked)
+    {
+        card.BorderBrush = picked ? (IBrush)this.FindResource("AccentBrush")! : Brushes.Transparent;
+        foreach (var box in card.GetLogicalDescendants().OfType<SelectionBox>()) box.IsVisible = picked;
+    }
 
     /// <summary>Pick a step in the drawer, or let go of it: the row is framed and its piece lit on the map.</summary>
     private void OwSelectEventStep(int? i)
@@ -186,7 +192,7 @@ public partial class MainWindow
         // Only the frames change: rebuilding the rows, pictures and buttons and all, cost a
         // noticeable pause per click on a long event.
         for (int k = 0; k < owEventStepsList.Children.Count; k++)
-            if (owEventStepsList.Children[k] is Border card) card.BorderBrush = OwStepFrame(owEventStep == k);
+            if (owEventStepsList.Children[k] is Border card) OwFrame(card, owEventStep == k);
         owView.InvalidateVisual();
     }
 

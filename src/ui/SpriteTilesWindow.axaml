@@ -131,8 +131,9 @@
             </StackPanel>
             <Panel x:Name="SheetHost" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent">
               <ui:PixelImage x:Name="Sheet" Stretch="True"/>
-              <Canvas x:Name="BandOverlay" IsHitTestVisible="False"/>
               <Canvas x:Name="SheetOverlay" IsHitTestVisible="False"/>
+              <!-- Over the hover: a tile just clicked is under both. -->
+              <Canvas x:Name="BandOverlay" IsHitTestVisible="False"/>
             </Panel>
           </StackPanel>
         </ScrollViewer>

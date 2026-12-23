@@ -32,8 +32,8 @@ public sealed class TileSheetView : Panel
         VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top;
         Background = Avalonia.Media.Brushes.Transparent;
         Children.Add(image);
-        Children.Add(Marks);
         Children.Add(hover);
+        Children.Add(Marks);                 // over the hover: a tile just clicked is under both
         PointerMoved += (_, e) => Hover(TileAt(e.GetPosition(this)));
         PointerExited += (_, _) => Hover(null);
         PointerPressed += (_, e) => { if (TileAt(e.GetPosition(this)) is { } t) Picked?.Invoke(t); };
@@ -51,6 +51,9 @@ public sealed class TileSheetView : Panel
     /// <summary>Outline tile t, cells wide, on the host's marks.</summary>
     public void Mark(int t, int cells, Avalonia.Media.IBrush stroke)
         => Marks.Children.Add(TileArrangeView.Box(t % Columns * CellPx, t / Columns * CellPx, cells * CellPx, Scale, stroke));
+
+    /// <summary>Tile t is the picked one: the selection's border, on the host's marks.</summary>
+    public void Pick(int t) => Marks.Children.Add(SelectionBox.At(t % Columns * CellPx, t / Columns * CellPx, CellPx, Scale));
 
     private int? TileAt(Point p)
     {

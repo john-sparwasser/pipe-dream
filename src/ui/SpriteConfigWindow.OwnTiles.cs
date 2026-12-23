@@ -59,7 +59,7 @@ public partial class SpriteConfigWindow
             Source = LevelBitmap.FromPixels(session.DrawSpriteDisplay([new PixiConfig.Tile(0, 0, OwnFrom + i)], Own, 16, 16, 0, 0), 16, 16),
         };
         var text = new TextBlock { VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Text = $"{OwnFrom + i:X3}" };
-        return new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { icon, text } };
+        return new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { SelectionBox.Over(icon), text } };
     }
 
     /// <summary>Quarter q of own tile i: its 8x8 tile, palette, flips, and the bit it keeps as is
@@ -156,7 +156,7 @@ public partial class SpriteConfigWindow
     private void MarkGfxSheet()
     {
         GfxView.Marks.Children.Clear();
-        if (OwnIndex >= 0 && Quarter >= 0) GfxView.Mark(Word(OwnIndex, Quarter).Tile, 1, UiColors.Accent);
+        if (OwnIndex >= 0 && Quarter >= 0) GfxView.Pick(Word(OwnIndex, Quarter).Tile);
     }
 
     private void OnAddOwn(object? sender, RoutedEventArgs e)

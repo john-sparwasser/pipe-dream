@@ -266,6 +266,20 @@ public class OverworldTests(ITestOutputHelper log)
         // keep the same canvas and show layer 1's Map16 tiles in the drawer.
         var tabs = w.GetControl<TabStrip>("OwTabs");
         Assert.Equal(5, tabs.ItemCount);
+        // One sheet stands in for both tabs' drawers: it marks the block armed on the tab it shows.
+        Point Cell(int c, int r) => sheet.TranslatePoint(new Point((c + 0.5) * 8 * sheet.Zoom, (r + 0.5) * 8 * sheet.Zoom), w)!.Value;
+        w.MouseDown(Cell(3, 2), MouseButton.Left); w.MouseMove(Cell(4, 3), RawInputModifiers.LeftMouseButton); w.MouseUp(Cell(4, 3), MouseButton.Left);
+        Assert.Equal((3, 2, 2, 2), sheet.Selection);
+        tabs.SelectedIndex = 1;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Null(sheet.Selection);
+        Assert.NotNull(sheet.Selected);
+        tabs.SelectedIndex = 3;
+        Dispatcher.UIThread.RunJobs();
+        tabs.SelectedIndex = 0;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal((3, 2, 2, 2), sheet.Selection);
+        Assert.Null(sheet.Selected);
         tabs.SelectedIndex = 1;
         Dispatcher.UIThread.RunJobs();
         Assert.Contains("layer 1", w.GetControl<TextBlock>("OwNote").Text);

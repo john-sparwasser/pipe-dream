@@ -875,14 +875,14 @@ public partial class MainWindow
         });
 
         if (px.Length > 0)
-            block.Children.Add(new PixelImage
+            block.Children.Add(SelectionBox.Over(new PixelImage
             {
                 // Not an Image: it scales the bitmap itself, outside the one shared pixel
                 // rule, and any fractional zoom the stretch lands on is PixelBlit's job.
                 Source = LevelBitmap.FromPixels(px, w, h),
                 Stretch = true,
                 BottomCornerRadius = 4,
-            });
+            }, open));
 
         // The whole block IS the "select this bin" target — selecting a bin and editing its
         // file are the same gesture, so a separate Edit button would be a second way to do one

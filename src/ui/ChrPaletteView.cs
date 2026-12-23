@@ -113,6 +113,7 @@ public class ChrPaletteView : Control
     {
         base.OnPointerReleased(e);
         dragStart = null;
+        InvalidateVisual();
         e.Pointer.Capture(null);
     }
 
@@ -133,6 +134,8 @@ public class ChrPaletteView : Control
             blit.Draw(this, ctx, bmp, new Rect(0, 0, sheetW, Math.Min(sheetH, Count / Cols * 8)),
                       full, VisualRoot?.RenderScaling ?? 1);
 
-        if (HasSelection) Overlay.Armed(ctx, new Rect(Brush.X * c, Brush.Y * c, Brush.W * c, Brush.H * c));
+        // Solid while it is dragged out, marching once it is let go.
+        var pick = new Rect(Brush.X * c, Brush.Y * c, Brush.W * c, Brush.H * c);
+        if (HasSelection) if (dragStart is null) Overlay.Selection(ctx, pick); else Overlay.Band(ctx, pick);
     }
 }

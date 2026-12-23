@@ -117,6 +117,7 @@ public class GfxCanvasView : Control
 
     public GfxCanvasView()
     {
+        Overlay.Follow(this, () => Selection is not null || Float is not null);
         Focusable = true;
         stroke = new(px => PixelPainted?.Invoke(this, px));
     }
@@ -264,6 +265,7 @@ public class GfxCanvasView : Control
         if (bandAnchor is not null)
         {
             bandAnchor = null;
+            InvalidateVisual();              // the band settles into a selection
             e.Pointer.Capture(null);
             return;
         }
@@ -335,8 +337,7 @@ public class GfxCanvasView : Control
         return (a.X + (dx >= 0 ? n : -n), a.Y + (dy >= 0 ? n : -n));
     }
 
-    private static void Marquee(DrawingContext ctx, (int X, int Y, int W, int H) s, double z)
-        => Overlay.Marquee(ctx, new Rect(s.X * z, s.Y * z, s.W * z, s.H * z));
+    private static Rect Scaled((int X, int Y, int W, int H) s, double z) => new(s.X * z, s.Y * z, s.W * z, s.H * z);
 
     public override void Render(DrawingContext ctx)
     {
@@ -356,8 +357,9 @@ public class GfxCanvasView : Control
         for (int y = 0; y <= sheetH; y += step)
             ctx.DrawLine((y & 7) == 0 ? tileLine : pixLine, new Point(0, y * z), new Point(full.Width, y * z));
 
-        // Marching-ants marquee: solid dark under dashed white stays visible on any pixels.
-        if (Selection is { } sel) Marquee(ctx, sel, z);
+        // Solid while it is dragged out, marching once it is let go.
+        if (Selection is { } sel)
+            if (bandAnchor is null) Overlay.Marquee(ctx, Scaled(sel, z)); else Overlay.Band(ctx, Scaled(sel, z));
 
         // The shape being dragged, drawn as the pixels it would land, in the colour it would
         // land them: sizing a circle by its bounding box means guessing at the rasterization.
@@ -370,8 +372,7 @@ public class GfxCanvasView : Control
                 foreach (var (x, y) in ink.Px)
                     ctx.FillRectangle(brush, new Rect(x * z, y * z, z, z));
             }
-            else Marquee(ctx, (Math.Min(rp2.X0, rp2.X1), Math.Min(rp2.Y0, rp2.Y1),
-                               Math.Abs(rp2.X1 - rp2.X0) + 1, Math.Abs(rp2.Y1 - rp2.Y0) + 1), z);
+            else Overlay.Band(ctx, Scaled(Lasso.Span((rp2.X0, rp2.Y0), (rp2.X1, rp2.Y1)), z));
         }
 
         // The floating paste rides above the sheet, marquee'd like a selection.
@@ -380,7 +381,7 @@ public class GfxCanvasView : Control
             floatBlit.Draw(this, ctx, floatBmp, new Rect(0, 0, fl.W, fl.H),
                            new Rect(fl.X * z, fl.Y * z, fl.W * z, fl.H * z),
                            VisualRoot?.RenderScaling ?? 1);
-            Marquee(ctx, fl, z);
+            Overlay.Marquee(ctx, Scaled(fl, z));
         }
 
         // No reticle under the pointer tool: it paints nothing, so a crosshair on the pixel it

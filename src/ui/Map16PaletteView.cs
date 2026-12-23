@@ -169,7 +169,7 @@ public class Map16PaletteView : Control
         else if (Selected / Map16Layout.BankTiles == Bank)
         {
             int idx = Selected % Map16Layout.BankTiles;
-            Overlay.Armed(ctx, new Rect(idx % 16 * cell, idx / 16 * cell, cell, cell));
+            Overlay.Selection(ctx, new Rect(idx % 16 * cell, idx / 16 * cell, cell, cell));
         }
     }
 }

@@ -108,7 +108,7 @@ public sealed class TilemapView : Control
     /// picks one tile. The lasso stays drawn on the sheet as the armed block.</summary>
     public bool LassoPicks { get; set; }
 
-    /// <summary>The armed cell, drawn with a ring. In drawer mode this is the brush.</summary>
+    /// <summary>The armed cell, drawn as a selection. In drawer mode this is the brush.</summary>
     public int? Selected { get; set; }
 
     /// <summary>The lassoed rectangle in cells, or null. A stamp copies THIS when it exists —
@@ -158,6 +158,10 @@ public sealed class TilemapView : Control
     public event EventHandler<SelectionDrag>? SelectionDragged;
 
 
+    /// <summary>Show this block as the lassoed one, or none: a drawer sheet that stands in for
+    /// several sheets puts back the block armed on the one it now shows.</summary>
+    public void ShowBlock((int X, int Y, int W, int H)? block) { Selection = block; InvalidateVisual(); }
+
     /// <summary>Drop the lasso — a drawer pick, or a click on the desk beside the grid.</summary>
     public void ClearSelection()
     {
@@ -169,6 +173,7 @@ public sealed class TilemapView : Control
 
     public TilemapView()
     {
+        Overlay.Follow(this);
         Focusable = true;
         HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
         VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top;
@@ -368,15 +373,17 @@ public sealed class TilemapView : Control
         blit.Draw(this, ctx, bmp, new Rect(0, 0, surfW, surfH), full, VisualRoot?.RenderScaling ?? 1, [.. layers]);
         Decorate?.Invoke(ctx, Step);
 
-        // The armed tile wears the same ring as the Map16 and 8x8 drawers' picks.
-        if (Selected is { } sel && Cols > 0) Overlay.Armed(ctx, CellRect((sel % Cols, sel / Cols, 1, 1)));
-        if (Selection is { } lasso) Overlay.Selection(ctx, CellRect(lasso));
+        // The armed tile wears the same border as the Map16 and 8x8 drawers' picks.
+        if (Selected is { } sel && Cols > 0) Overlay.Selection(ctx, CellRect((sel % Cols, sel / Cols, 1, 1)));
+        // Solid while it is dragged out, marching once it is let go.
+        if (Selection is { } lasso)
+            if (lassoStart is null) Overlay.Selection(ctx, CellRect(lasso)); else Overlay.Band(ctx, CellRect(lasso));
         // The cursor, one cell, and ONLY when there is no lasso. It used to outline the whole
         // stamp footprint instead, which with a lasso up put a second rectangle of exactly the
         // selection's size chasing the pointer around the selection itself — two reticles for
         // one gesture, and the drawn one is the one you can grab.
         if (hover is { } h && !PickOnLeft && Selection is null) Overlay.Hover(ctx, CellRect(Snap?.Invoke(h.Col, h.Row) ?? (h.Col, h.Row, 1, 1)));
-        if (Selection is { } grips && !PickOnLeft && Resizable) Grips.Draw(ctx, CellRect(grips), GripPx);
+        if (Selection is { } grips && !PickOnLeft && Resizable) Grips.Draw(ctx, CellRect(grips));
     }
 
     private Rect CellRect((int X, int Y, int W, int H) r)
@@ -500,7 +507,7 @@ public sealed class TilemapView : Control
         var cell = At(at);
         // A lasso only grows under a held button. A release this control never saw (the pointer
         // let go elsewhere) must not leave it following the bare pointer around.
-        if (lassoStart is not null && !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) lassoStart = null;
+        if (lassoStart is not null && !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) { lassoStart = null; InvalidateVisual(); }
         if (cell != hover) { hover = cell; if (!PickOnLeft || RepaintOnHover) InvalidateVisual(); }
         // The move arrows say the selection is draggable before you press, the same tell the GFX
         // canvas gives; a grip says which way it would grow.
@@ -519,6 +526,7 @@ public sealed class TilemapView : Control
         if (PickOnLeft && LassoPicks && lassoStart is not null && Selection is { } picked)
         {
             lassoStart = null;
+            InvalidateVisual();                   // the band settles into a pick
             if (picked is { W: 1, H: 1 }) { ClearSelection(); Picked?.Invoke(this, (picked.X, picked.Y)); }
             else BlockPicked?.Invoke(this, picked);
             return;
@@ -584,6 +592,7 @@ public sealed class TilemapView : Control
     public void Release()
     {
         lassoStart = null;
+        InvalidateVisual();                       // the band settles into a selection
         if (dragFrom is not { } from) return;
         dragFrom = null;
         dragRetired?.Dispose();

@@ -1,10 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
-using Avalonia.Media;
 using PipeDream.Services;
 
 namespace PipeDream.Ui;
@@ -158,10 +156,8 @@ public partial class TilePickerWindow : Window
         if (at is not { } t) return;
         foreach (int off in offsets)
         {
-            int idx = t + off, x = idx % sheetCols * 8 * Scale, y = idx / sheetCols * 8 * Scale;
-            var r = new Rectangle { Width = 8 * Scale, Height = 8 * Scale, Stroke = UiColors.Selection, StrokeThickness = 2, Fill = UiColors.SelectionFill };
-            Canvas.SetLeft(r, x); Canvas.SetTop(r, y);
-            overlay.Children.Add(r);
+            int idx = t + off;
+            overlay.Children.Add(SelectionBox.At(idx % sheetCols * 8, idx / sheetCols * 8, 8, Scale));
         }
     }
 

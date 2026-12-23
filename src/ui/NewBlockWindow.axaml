@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:PipeDream.Ui"
         x:Class="PipeDream.Ui.NewBlockWindow"
         Title="New block" Width="420" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner"
@@ -14,8 +15,10 @@
       </ListBox.ItemsPanel>
       <ListBox.ItemTemplate>
         <DataTemplate>
-          <Image Source="{Binding Image}" Width="32" Height="32" RenderOptions.BitmapInterpolationMode="None"
-                 ToolTip.Tip="{Binding Tip}"/>
+          <Panel ToolTip.Tip="{Binding Tip}">
+            <Image Source="{Binding Image}" Width="32" Height="32" RenderOptions.BitmapInterpolationMode="None"/>
+            <ui:SelectionBox/>
+          </Panel>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>

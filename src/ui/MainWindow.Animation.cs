@@ -226,7 +226,7 @@ public partial class MainWindow
             block.Children.Add(new Border { Child = head, Padding = new Thickness(8, 6), Background = (IBrush)this.FindResource("SurfaceBrush")!, CornerRadius = new CornerRadius(4, 4, 0, 0) });
             var (px, w, h) = session.ExAnimFramePixels(s, 0, palRow);
             block.Children.Add(px.Length > 0
-                ? new PixelImage { Source = LevelBitmap.FromPixels(px, w, h), Width = w * 4, Height = h * 4, Stretch = true, Margin = new Thickness(8, 6), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left }
+                ? SelectionBox.Over(new PixelImage { Source = LevelBitmap.FromPixels(px, w, h), Width = w * 4, Height = h * 4, Stretch = true, Margin = new Thickness(8, 6), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left }, open)
                 : Mono(s.IsPalette ? $"palette {s.DestColor:X2} x{s.Colors}" : "(source not loaded)"));
             var card = new Border
             {

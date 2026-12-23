@@ -204,7 +204,7 @@ public partial class SpriteConfigWindow
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
             Text = $"{t.Number:X3}  x{t.X,4} y{t.Y,4}{(t.Number >= OwnFrom ? "  own" : "")}{(t.Translucent ? "  translucent" : "")}",
         };
-        return new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { icon, text } };
+        return new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { SelectionBox.Over(icon), text } };
     }
 
     private void OnAddTile(object? sender, RoutedEventArgs e) => AddTile(Selected >= 0 ? Tiles[Selected] : new PixiConfig.Tile(0, 0, 0));
@@ -293,12 +293,13 @@ public partial class SpriteConfigWindow
         MarkMap16Sheet();
     }
 
-    /// <summary>Outline the display's tiles on the sheet, the primary one brightest.</summary>
+    /// <summary>Outline the display's tiles on the sheet, the primary one as the pick.</summary>
     private void MarkMap16Sheet()
     {
         var sheet = Map16View;
         sheet.Marks.Children.Clear();
-        foreach (var t in Tiles.Select(t => t.Number).Distinct()) sheet.Mark(t, 1, UiColors.Sprite);
-        if (Selected >= 0) sheet.Mark(Tiles[Selected].Number, 1, UiColors.Accent);
+        int picked = Selected >= 0 ? Tiles[Selected].Number : -1;
+        foreach (var t in Tiles.Select(t => t.Number).Distinct()) if (t != picked) sheet.Mark(t, 1, UiColors.Sprite);
+        if (picked >= 0) sheet.Pick(picked);
     }
 }

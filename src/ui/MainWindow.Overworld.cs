@@ -133,7 +133,7 @@ public partial class MainWindow
         {
             if (OwModeNow == OwMode.Layer1) owL1Block = r;
             else owBrushBlock = r;
-            owSheet.Selected = null;        // the lasso on the sheet is the ring now
+            owSheet.Selected = null;        // the block on the sheet is the pick now
             owView.ClearSelection();
             RefreshOwNote();
         };
@@ -266,6 +266,7 @@ public partial class MainWindow
             owSheet.CellAt = (c, r) => r * 16 + c;
             owSheet.CellPixels = t => session.OwSheetPixels(t, Math.Max(0, owPalRow.SelectedIndex));
             owSheet.Selected = owBrushBlock is null ? owBrushTile : null;
+            owSheet.ShowBlock(owBrushBlock);
             RefreshOwColors();
             owSheet.Reshape(16, EditorSession.OwSheetTiles / 16, 8);
         }
@@ -283,7 +284,7 @@ public partial class MainWindow
             DropOwFloat();
             owSheet.CellAt = (c, r) => r * 16 + c;
             owSheet.CellPixels = t => session.Overworld is { } ow && t < ow.Map16Count ? OwSheetTile(ow, t) : null;
-            if (layer1Tab) owSheet.Selected = owL1Block is null ? owL1Tile : null;
+            if (layer1Tab) { owSheet.Selected = owL1Block is null ? owL1Tile : null; owSheet.ShowBlock(owL1Block); }
             else { owView.ClearSelection(); owSheet.Selected = null; owSheet.ClearSelection(); }
             owSheet.Reshape(16, ((session.Overworld?.Map16Count ?? 0) + 15) / 16, 16);
         }

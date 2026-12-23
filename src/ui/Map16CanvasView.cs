@@ -392,7 +392,7 @@ public class Map16CanvasView : Control
         else if (SelectedTile is { } armed && armed / Map16Layout.BankTiles == Bank)
         {
             int idx = armed % Map16Layout.BankTiles;
-            Overlay.Outline(ctx, Cells(idx % Map16Layout.Cols, idx / Map16Layout.Cols, 1, 1, ts));
+            Overlay.Selection(ctx, Cells(idx % Map16Layout.Cols, idx / Map16Layout.Cols, 1, 1, ts));
         }
 
         // The cursor: the brush footprint in QUADRANTS at 8x8 — a cell-sized outline would lie
