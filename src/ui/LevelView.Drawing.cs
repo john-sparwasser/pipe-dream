@@ -47,7 +47,7 @@ public partial class LevelView
             {
                 if (i >= spv.Sprites.Sprites.Count) continue;
                 var (x0, y0, x1, y1) = spv.PixelRect(i);
-                ctx.DrawRectangle(UiColors.SpriteFill, SpritePen, PixelRect(x0, y0, x1 - x0, y1 - y0, z));
+                Overlay.SpriteSelection(ctx, PixelRect(x0, y0, x1 - x0, y1 - y0, z));
             }
             if (PixelBand is { } pb) Overlay.Band(ctx, PixelRect(pb.X, pb.Y, pb.W, pb.H, z));
         }
@@ -77,8 +77,6 @@ public partial class LevelView
         if (ShowExits) DrawExits(ctx, z);
         if (ShowEntrances) DrawEntrances(ctx, z);
     }
-
-    private static readonly Pen SpritePen = new(UiColors.Sprite, 2);
 
     private Rect CellRect(int x, int y, int w, int h, double z)
         => new(x * 16 * z - Origin.X, y * 16 * z - Origin.Y, w * 16 * z, h * 16 * z);
