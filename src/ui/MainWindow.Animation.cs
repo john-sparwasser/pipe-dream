@@ -473,7 +473,7 @@ public partial class MainWindow
     {
         string type = AnimTypes.FirstOrDefault(t => t.Code == s.Type).Name ?? $"type {s.Type:X2}";
         string trig = s.Trigger == 0 ? "" : " · " + (AnimTriggers.FirstOrDefault(t => t.Code == s.Trigger).Name ?? $"trigger {s.Trigger:X2}");
-        return s.IsPalette ? $"{type} → colour {s.DestColor:X2}{trig}" : $"{type} → {s.DestTile:X3}{trig}";
+        return s.IsPalette ? $"{type} → color {s.DestColor:X2}{trig}" : $"{type} → {s.DestTile:X3}{trig}";
     }
 
     /// <summary>A frame's tiles are chosen on the source sheet; a palette frame's colour is typed.
@@ -562,13 +562,13 @@ public partial class MainWindow
     /// <summary>LM's names for the slot types, by code.</summary>
     private static readonly (int Code, string Name)[] AnimTypes =
     [
-        (0x01, "8x8 — 1 tile"), (0x02, "16x8 — 2 tiles in a row"), (0x03, "24x8 — 3 tiles in a row"), (0x04, "32x8 — 4 tiles in a row"),
-        (0x05, "40x8 — 5 tiles in a row"), (0x06, "48x8 — 6 tiles in a row"), (0x07, "56x8 — 7 tiles in a row"), (0x08, "64x8 — 8 tiles in a row"),
+        (0x01, "8×8 — 1 tile"), (0x02, "16×8 — 2 tiles in a row"), (0x03, "24×8 — 3 tiles in a row"), (0x04, "32×8 — 4 tiles in a row"),
+        (0x05, "40×8 — 5 tiles in a row"), (0x06, "48×8 — 6 tiles in a row"), (0x07, "56×8 — 7 tiles in a row"), (0x08, "64×8 — 8 tiles in a row"),
         (0x09, "12 tiles in a row"), (0x0A, "16 tiles in a row"), (0x0B, "20 tiles in a row"), (0x0C, "24 tiles in a row"),
-        (0x0D, "28 tiles in a row"), (0x0E, "32 tiles in a row"), (0x0F, "8x8 — 1 tile, 2bpp (layer 3)"), (0x10, "8x16 — 2 tiles stacked"),
-        (0x11, "16x16 — 4 tiles"), (0x12, "32x16 — 8 tiles"), (0x13, "Palette"), (0x14, "Palette + working copies"),
-        (0x15, "Palette + working, stop on fade"), (0x16, "Palette back area colour"),
-        (0x17, "Palette back area colour, stop on fade"), (0x18, "Palette rotate right"),
+        (0x0D, "28 tiles in a row"), (0x0E, "32 tiles in a row"), (0x0F, "8×8 — 1 tile, 2bpp (layer 3)"), (0x10, "8×16 — 2 tiles stacked"),
+        (0x11, "16×16 — 4 tiles"), (0x12, "32×16 — 8 tiles"), (0x13, "Palette"), (0x14, "Palette + working copies"),
+        (0x15, "Palette + working, stop on fade"), (0x16, "Palette back area color"),
+        (0x17, "Palette back area color, stop on fade"), (0x18, "Palette rotate right"),
         (0x19, "Palette rotate right, reverse on trigger"), (0x1A, "Palette rotate left"),
         (0x1B, "Palette rotate left, reverse on trigger"),
     ];

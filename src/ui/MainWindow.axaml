@@ -516,7 +516,7 @@
         <Rectangle Classes="sep" Margin="10,4"/>
         <!-- Not a mode: opens the course manager, so a Button rather than a toggle. -->
         <Button Click="OnCourseBot"
-                ToolTip.Tip="Organize entry levels by name — create, open and delete named courses">
+                ToolTip.Tip="Create, open or delete named courses">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <Path Data="{StaticResource IconBot}"/>
             <TextBlock Text="Courses" VerticalAlignment="Center"/>
@@ -539,7 +539,7 @@
                only what the slider looks like before the window is wired up. -->
           <Slider x:Name="ZoomSlider" Width="110" RenderTransform="translateY(-6px)" Minimum="100" Maximum="800" Value="100"
                   TickFrequency="10" IsSnapToTickEnabled="True" VerticalAlignment="Center"
-                  ToolTip.Tip="Zoom for the canvas that is showing — or press - and = to step it"/>
+                  ToolTip.Tip="Zoom the current canvas (− and =)"/>
           <TextBlock x:Name="ZoomLabel" Classes="mono" Width="40" VerticalAlignment="Center"/>
         </StackPanel>
       </Grid>
@@ -631,7 +631,7 @@
                       Height="{Binding #Map16EditorBar.Bounds.Height}">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                   <Path Classes="kind" Data="{StaticResource IconPalette}"/>
-                  <TextBlock Classes="subject" Text="8x8 graphics"/>
+                  <TextBlock Classes="subject" Text="8×8 graphics"/>
                 </StackPanel>
               </Border>
               <!-- Vertical only: the grid sizes its tiles to the width it is given, so there is
@@ -718,23 +718,23 @@
                   <DockPanel>
                     <StackPanel x:Name="PalSubmapRow" DockPanel.Dock="Left" Orientation="Horizontal" IsVisible="False" Margin="0,0,12,0">
                       <ComboBox x:Name="PalSubmap" Width="180" SelectedIndex="0"
-                                ToolTip.Tip="Which submap's palette to show — each builds its own from the level loader plus the overworld's overrides"/>
-                      <CheckBox x:Name="PalSpecialPassed" Content="Special world passed" Margin="10,0,0,0"
-                                ToolTip.Tip="Show and edit each submap's second palette, the one the game loads once the special world is passed — the map beside draws in it too"/>
+                                ToolTip.Tip="Select a submap palette"/>
+                      <CheckBox x:Name="PalSpecialPassed" Content="Special World cleared" Margin="10,0,0,0"
+                                ToolTip.Tip="Edit the palette used after clearing Special World"/>
                     </StackPanel>
                     <WrapPanel x:Name="PaletteActions" ItemSpacing="8" LineSpacing="6" VerticalAlignment="Center">
                       <Button x:Name="PaletteReset" Content="Reset" Click="OnResetPalette"/>
                       <Button x:Name="PaletteExport" Content="Export…" Click="OnExportPalette"
-                              ToolTip.Tip="Write this level's palette out as a 256-colour .pal (Lunar Magic, YY-CHR)"/>
+                              ToolTip.Tip="Export a 256-color .pal file for Lunar Magic or YY-CHR"/>
                       <Button x:Name="PaletteImport" Content="Import…" Click="OnImportPalette"
-                              ToolTip.Tip="Load a 256-colour .pal into this level, as ordinary colour edits"/>
+                              ToolTip.Tip="Import a 256-color .pal file into this level"/>
                       <!-- Layer 3 can reach 32 of these 256, and hunting for them in a 16x16 block
                            is the whole problem. Four wide by eight tall over CGRAM 00-1F puts one
                            palette GROUP on each row, which is also the shape of the answer to
                            "which palettes can layer 3 use". -->
-                      <CheckBox x:Name="PaletteLayer3" Content="Layer 3"
+                      <CheckBox x:Name="PaletteLayer3" Content="Layer 3 only"
                                 IsCheckedChanged="OnPaletteLayer3Only"
-                                ToolTip.Tip="Show only CGRAM 00-1F — the 32 colours a 2bpp layer-3 tile can name, one palette group per row"/>
+                                ToolTip.Tip="Show the 32 Layer 3 colors (CGRAM 00–1F), one group per row"/>
                     </WrapPanel>
                   </DockPanel>
                 </StackPanel>
@@ -800,31 +800,31 @@
                       <StackPanel Orientation="Horizontal" Spacing="6"/>
                     </ItemsPanelTemplate>
                   </TabStrip.ItemsPanel>
-                  <TabStripItem IsSelected="True" ToolTip.Tip="Tiles: the land (layer 2, 8x8s) and the level tiles and clouds over it (layer 1, 16x16s)">
+                  <TabStripItem IsSelected="True" ToolTip.Tip="Edit land (Layer 2, 8×8) and overlay tiles (Layer 1, 16×16)">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Path Data="{StaticResource IconGrid3x3}"/>
                       <TextBlock Text="Tiles" VerticalAlignment="Center"/>
                     </StackPanel>
                   </TabStripItem>
-                  <TabStripItem ToolTip.Tip="Paths &amp; Levels: layer 1 in 16x16 tiles — the level tiles, the invisible tiles Mario walks, climbs and swims along, and everything else drawn over the land. Right-click places the drawer's tile; a dragged lasso moves a block">
+                  <TabStripItem ToolTip.Tip="Edit Layer 1 paths and levels (16×16). Right-click to place a tile. Drag a selection to move it.">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Path Data="{StaticResource IconRoute}"/>
                       <TextBlock Text="Paths &amp; Levels" VerticalAlignment="Center"/>
                     </StackPanel>
                   </TabStripItem>
-                  <TabStripItem ToolTip.Tip="Events: the tiles an event reveals, in the order it reveals them">
+                  <TabStripItem ToolTip.Tip="View and edit tiles in reveal order">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Path Data="{StaticResource IconZap}"/>
                       <TextBlock Text="Events" VerticalAlignment="Center"/>
                     </StackPanel>
                   </TabStripItem>
-                  <TabStripItem ToolTip.Tip="Transitions: pipes, star roads and exit paths, and where each one comes out">
+                  <TabStripItem ToolTip.Tip="Link pipes, star roads and exit paths">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Path Data="{StaticResource IconArrowRightLeft}"/>
                       <TextBlock Text="Transitions" VerticalAlignment="Center"/>
                     </StackPanel>
                   </TabStripItem>
-                  <TabStripItem ToolTip.Tip="Sprites: Lunar Magic's custom overworld sprites. Right-click places one, drag moves it, Delete removes it. The game runs them once an overworld sprite system is inserted">
+                  <TabStripItem ToolTip.Tip="Right-click to place a sprite. Drag to move it. Press Delete to remove it.">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Path Data="{StaticResource IconBird}"/>
                       <TextBlock Text="Sprites" VerticalAlignment="Center"/>
@@ -836,7 +836,7 @@
                    is stamped with, and every colour in it. Tiles already on the map keep theirs. -->
               <Border x:Name="OwPaletteFooter" DockPanel.Dock="Bottom" Classes="panel bar"
                       BorderThickness="0,1,0,0" Padding="10,6"
-                      ToolTip.Tip="The palette row the drawer's tile is stamped with — the land uses rows 4-7. Only the brush changes; tiles on the map keep their row.">
+                      ToolTip.Tip="Set the next tile’s palette row. Land uses rows 4–7. Existing tiles keep their colors.">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <Path Classes="kind" Data="{StaticResource IconPalette}"/>
                   <ComboBox x:Name="OwPalRow" Classes="palrow" SelectedIndex="4"/>
@@ -867,7 +867,7 @@
                 <DockPanel>
                   <Button DockPanel.Dock="Right" Content="Tilesets…" VerticalAlignment="Center"
                           Click="OnGfxHeader"
-                          ToolTip.Tip="Which FG/BG tileset and sprite set this level's header loads"/>
+                          ToolTip.Tip="Choose the level’s FG/BG tileset and sprite set"/>
                   <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <Path x:Name="GfxKind" Classes="kind"/>
                     <TextBlock x:Name="GfxFileName" Classes="subject"/>
@@ -968,7 +968,7 @@
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Path Classes="kind" Data="{StaticResource IconPalette}"/>
           <ComboBox x:Name="AnimPalRow" Classes="palrow"
-                    ToolTip.Tip="The palette row the previews are coloured with — the Map16 tiles over the destination decide the real one"/>
+                    ToolTip.Tip="Preview palette only. The destination Map16 tiles set the in-game colors."/>
           <ui:PaletteGridView x:Name="AnimColors" VerticalAlignment="Center"/>
         </StackPanel>
       </Border>
@@ -984,16 +984,16 @@
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Path Classes="kind" Data="{StaticResource IconPalette}"/>
           <ComboBox x:Name="BgPalRow" Classes="palrow"
-                    ToolTip.Tip="The palette group the next stamp uses — bits 10-12 of the tilemap word"/>
+                    ToolTip.Tip="Set the next stamp’s palette group (tilemap bits 10–12)"/>
           <ui:PaletteGridView x:Name="BgColors" VerticalAlignment="Center"/>
           <!-- Repainting 4096 cells by hand is not a way to recolour an imported tilemap, and
                changing the group is the one edit that leaves every tile where it is. -->
           <Button x:Name="BgApplyPal" Click="OnApplyBgPalette" IsVisible="False"
-                  ToolTip.Tip="Write this palette group into cells that already have tiles, leaving the tiles alone"/>
+                  ToolTip.Tip="Apply this palette group without replacing tiles"/>
           <!-- The colours themselves are edited on the Palette tab; this lands you there, on this
                group, with the tab narrowed to what layer 3 can reach. -->
           <Button x:Name="BgEditPal" Content="Edit colors…" Click="OnEditBgPalette" IsVisible="False"
-                  ToolTip.Tip="Edit this palette group's colours on the Palette tab"/>
+                  ToolTip.Tip="Edit this group in Palette"/>
         </StackPanel>
       </Border>
 
@@ -1033,14 +1033,14 @@
                    connection. Both are overlays, shown over the layer being edited rather than
                    taking the canvas from it, so either or both can stay on while you edit. -->
               <ToggleButton x:Name="EntrancesMode" Classes="mode" Click="OnEntrancesMode"
-                            ToolTip.Tip="Entrances: show where this level puts Mario, from the overworld and from a secondary exit. Drag a marker to move it; hover it to edit it.">
+                            ToolTip.Tip="Show level and secondary entrances. Drag a marker to move it. Hover to edit.">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <Path Data="{StaticResource IconDoorClosed}"/>
                   <TextBlock Text="Entrances" VerticalAlignment="Center"/>
                 </StackPanel>
               </ToggleButton>
               <ToggleButton x:Name="ExitsMode" Classes="mode" Click="OnExitsMode"
-                            ToolTip.Tip="Screen exits: every screen that leads somewhere is badged with where it goes — click the badge to go there. Hover a screen for its Edit exit button.">
+                            ToolTip.Tip="Show exit destinations. Click a badge to follow it. Hover over a screen to edit its exit.">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <Path Data="{StaticResource IconDoorOpen}"/>
                   <TextBlock Text="Exits" VerticalAlignment="Center"/>
@@ -1060,7 +1060,7 @@
               <Rectangle Classes="sep"/>
               <!-- The same dialog as Level ▸ Properties…: header, mode, time, music, all of it. -->
               <Button x:Name="LevelPropertiesButton" MinWidth="34" Click="OnLevelProperties"
-                      ToolTip.Tip="Properties — the level's header: mode, tilesets, time, music and the rest">
+                      ToolTip.Tip="Edit level mode, tilesets, time and music">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <Path Data="{StaticResource IconSlidersHorizontal}"/>
                   <TextBlock Text="Properties"/>
@@ -1117,10 +1117,10 @@
                   BorderThickness="0,0,0,1" Padding="10,6">
             <StackPanel Orientation="Horizontal" Spacing="6">
               <!-- The grain comes first because it decides what everything after it means. -->
-              <ToggleButton x:Name="Grain16" IsChecked="True" MinWidth="52" Content="16x16"
-                            Click="OnGrain" ToolTip.Tip="Edit whole 16x16 tiles"/>
-              <ToggleButton x:Name="Grain8" MinWidth="52" Content="8x8"
-                            Click="OnGrain" ToolTip.Tip="Edit the 8x8 quadrants inside a tile"/>
+              <ToggleButton x:Name="Grain16" IsChecked="True" MinWidth="52" Content="16×16"
+                            Click="OnGrain" ToolTip.Tip="Edit whole 16×16 tiles"/>
+              <ToggleButton x:Name="Grain8" MinWidth="52" Content="8×8"
+                            Click="OnGrain" ToolTip.Tip="Edit 8×8 quadrants"/>
               <Rectangle Classes="sep"/>
               <!-- The drawer's Pages checkbox, for the editor: a toggle button because this bar
                    keeps every other mode's height (see Priority below). -->
@@ -1283,14 +1283,14 @@
             <DockPanel>
               <Button x:Name="BgOptions" DockPanel.Dock="Right" Content="Layer 3 options"
                       VerticalAlignment="Center" IsVisible="False" Click="OnLayer3Options"
-                      ToolTip.Tip="Which layer 3 this level gets, and whether it draws in front"/>
+                      ToolTip.Tip="Choose the Layer 3 image and priority"/>
               <!-- Painting is saved with the project like every other level edit, so these two
                    are about FILES, and having only one of them read as "a tilemap can only come
                    from a file". -->
               <Button x:Name="BgExportMap" DockPanel.Dock="Right" Content="Export…"
                       VerticalAlignment="Center" IsVisible="False" Margin="0,0,6,0"
                       Click="OnExportLayer3Tilemap"
-                      ToolTip.Tip="Write this level's layer-3 tilemap out as an LT3 file"/>
+                      ToolTip.Tip="Export the Layer 3 tilemap as an LT3 file"/>
               <Button x:Name="BgImportMap" DockPanel.Dock="Right" Content="Import…"
                       VerticalAlignment="Center" IsVisible="False" Margin="0,0,6,0"
                       Click="OnImportLayer3Tilemap"
@@ -1309,7 +1309,7 @@
                      put it on this level, or keep this level's as a new one. Files are the
                      Import/Export buttons on the right; this is the library. -->
                 <Button x:Name="BgTilemaps"
-                        ToolTip.Tip="Saved tilemaps in this project — apply one here, or save this level's">
+                        ToolTip.Tip="Apply a saved tilemap or save the current one">
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock Text="Tilemaps"/>
                     <Path Data="M6 9l6 6 6-6" Width="10" Height="10"/>
@@ -1353,7 +1353,7 @@
                      always show the layer they edit. -->
                 <TextBlock Classes="dim" Text="Show"/>
                 <ToggleButton x:Name="OwShowLayer1" MinWidth="34" IsChecked="True"
-                              ToolTip.Tip="Show layer 1 — the level tiles and paths — over the land. It is only shown here; the Paths &amp; Levels tab edits it.">
+                              ToolTip.Tip="Show level tiles and paths. Edit them in Paths &amp; Levels.">
                   <Path Data="{StaticResource IconCastle}"/>
                 </ToggleButton>
                 <ToggleButton x:Name="OwShowPaths" MinWidth="34" IsChecked="True"
@@ -1375,7 +1375,7 @@
                 <!-- Events tab only. The zap is the Events tab's own icon, so the toggle reads as
                      "the events' numbers" without a word. -->
                 <ToggleButton x:Name="OwShowEventNumbers" MinWidth="34" IsChecked="True"
-                              ToolTip.Tip="Label each level tile with the event its normal exit fires; a secret exit adds its number. Events tab only">
+                              ToolTip.Tip="Show normal exit events. Secret exits add their number.">
                   <Path Data="{StaticResource IconZap}"/>
                 </ToggleButton>
                 <!-- Events tab only: pick an event that lays nothing yet and open it in the right
@@ -1601,7 +1601,7 @@
                    opens the variant list, so the second click of a switch is the pick rather
                    than a hunt for a caret. The icon carries the current variant. -->
               <ToggleButton x:Name="GfxRect" Classes="mode" MinWidth="44" Click="OnGfxRect"
-                            ToolTip.Tip="Rectangle — drag to draw one. Click the button for outline or filled. F cycles tools">
+                            ToolTip.Tip="Drag to draw a rectangle. Click to choose outline or fill. F cycles tools.">
                 <StackPanel Orientation="Horizontal" Spacing="2">
                   <Path x:Name="GfxRectIcon" Data="{StaticResource IconSquare}"/>
                   <Path Data="M6 9l6 6 6-6" Width="8" Height="8" Opacity="0.6"/>
@@ -1627,7 +1627,7 @@
               </ToggleButton>
               <!-- Same combo shape as Rect: one slot, outline or filled, icon carries which. -->
               <ToggleButton x:Name="GfxEllipse" Classes="mode" MinWidth="44" Click="OnGfxEllipse"
-                            ToolTip.Tip="Ellipse — drag to draw one. Click the button for outline or filled. F cycles tools">
+                            ToolTip.Tip="Drag to draw an ellipse. Click to choose outline or fill. F cycles tools.">
                 <StackPanel Orientation="Horizontal" Spacing="2">
                   <Path x:Name="GfxEllipseIcon" Data="{StaticResource IconCircle}"/>
                   <Path Data="M6 9l6 6 6-6" Width="8" Height="8" Opacity="0.6"/>
