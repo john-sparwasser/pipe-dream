@@ -340,7 +340,9 @@
     <!-- Catalog rows are their own height (a 48px thumbnail), so the default item padding
          would waste half the drawer. -->
     <Style Selector="ListBox.catalog ListBoxItem">
-      <Setter Property="Padding" Value="8,3"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="10,3"/>
       <Setter Property="MinHeight" Value="0"/>
     </Style>
     <Style Selector="GridSplitter:pointerover">
@@ -626,21 +628,21 @@
             <DockPanel x:Name="SpritePanel" IsVisible="False">
               <Border DockPanel.Dock="Top" Padding="10,8" Background="{DynamicResource SurfaceBrush}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <CheckBox x:Name="LoadedOnly" Content="Loaded only" IsChecked="True"/>
+                  <CheckBox x:Name="LoadedOnly" Content="Loaded only" FontSize="13" IsChecked="True"/>
                   <TextBlock x:Name="SpFiles" Classes="mono"/>
                 </StackPanel>
               </Border>
               <ListBox x:Name="SpriteList" Classes="catalog" Background="Transparent" BorderThickness="0">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" ToolTip.Tip="{Binding Label}">
                       <Panel><Image Source="{Binding Thumb}" Width="32" Height="32" Stretch="None"/><ui:SelectionBox/></Panel>
-                      <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Label}"/>
-                        <TextBlock Text="GFX not loaded" FontSize="10" IsVisible="{Binding !Loaded}"
-                                   Foreground="{DynamicResource TextFaintBrush}"/>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="GFX not loaded" FontSize="12" IsVisible="{Binding !Loaded}"
+                                   Foreground="{DynamicResource TextDimBrush}"/>
                       </StackPanel>
-                    </StackPanel>
+                    </Grid>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
@@ -652,10 +654,10 @@
               <ListBox x:Name="ObjectList" Classes="catalog" Background="Transparent" BorderThickness="0">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" ToolTip.Tip="{Binding Label}">
                       <Panel><Image Source="{Binding Thumb}" Width="48" Height="48" Stretch="None"/><ui:SelectionBox/></Panel>
-                      <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
-                    </StackPanel>
+                      <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    </Grid>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>

@@ -61,17 +61,18 @@
       <Setter Property="Padding" Value="10,5"/>
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     </Style>
-    <!-- Keep labels readable on selection. The bright canvas selection colour
-         works as a thin marker, but washes out text when it fills a row. -->
-    <Style Selector="^ ListBoxItem">
-      <Setter Property="BorderThickness" Value="2,0,0,0"/>
-      <Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}"/>
-    </Style>
-    <Style Selector="^ ListBoxItem:pointerover /template/ ContentPresenter">
+  </Style>
+
+  <!-- The main catalogs use the same selection treatment as dialog lists.
+       Keep the bright accent on the edge so row labels stay readable. -->
+  <Style Selector=":is(Window).dialog ListBoxItem, ListBox.catalog ListBoxItem">
+    <Setter Property="BorderThickness" Value="2,0,0,0"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}"/>
+    <Style Selector="^:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/>
     </Style>
-    <Style Selector="^ ListBoxItem:selected /template/ ContentPresenter, ^ ListBoxItem:selected:pointerover /template/ ContentPresenter">
+    <Style Selector="^:selected /template/ ContentPresenter, ^:selected:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}"/>
       <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
       <Setter Property="CornerRadius" Value="0,6,6,0"/>
