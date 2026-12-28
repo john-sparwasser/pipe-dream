@@ -36,6 +36,26 @@ public class ShellTests(ITestOutputHelper log)
     private static T Find<T>(MainWindow w, string name) where T : Control
         => w.GetControl<T>(name);
 
+    [AvaloniaFact]
+    public void on_mac_the_file_menu_opens_beside_the_window_buttons()
+    {
+        if (!OperatingSystem.IsMacOS()) return;
+        var w = new MainWindow();
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var file = (MenuItem)Find<Menu>(w, "MainMenu").Items[0]!;
+        var start = file.TranslatePoint(default, w)!.Value;
+        Assert.True(w.ExtendClientAreaToDecorationsHint);
+        Assert.Equal(0, start.Y);
+        Assert.True(start.X >= 80, "File needs to clear the native window buttons.");
+
+        var center = file.TranslatePoint(new Point(file.Bounds.Width / 2, file.Bounds.Height / 2), w)!.Value;
+        w.MouseDown(center, MouseButton.Left);
+        w.MouseUp(center, MouseButton.Left);
+        Assert.True(file.IsSubMenuOpen);
+    }
+
     /// <summary>What the menus offer. New Project takes the configured vanilla ROM without asking,
     /// so an existing .smc needs its own way in; and the drawer is no longer something to hide.</summary>
     [AvaloniaFact]

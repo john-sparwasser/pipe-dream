@@ -357,13 +357,9 @@
 
   <DockPanel>
 
-    <!-- The title bar. On Windows the window's content runs up into it (WireTitleBar), so the
-         menu sits where the caption was, beside the app icon, with the window's name in the
-         space left over and room on the right for the system's own minimize/maximize/close.
-         No Background on this row or the name: unpainted, they are not hit by the pointer, and
-         that is what lets the system drag the window by them. The window's own SurfaceBrush
-         shows through — the menu's colour, so the bar is one colour edge to edge. Elsewhere it
-         is just the menu, under the system's title bar as before. -->
+    <!-- WireTitleBar reserves space for native buttons on the left on macOS and the right
+         on Windows. Leave the row and title unpainted so the system can drag the window
+         there. The window's SurfaceBrush shows through and matches the menu. -->
     <DockPanel x:Name="TitleBar" DockPanel.Dock="Top">
       <Image x:Name="TitleIcon" DockPanel.Dock="Left" Source="/assets/pipe-icon-64.png"
              Width="16" Height="16" Margin="10,0,2,0" IsVisible="False" IsHitTestVisible="False"/>

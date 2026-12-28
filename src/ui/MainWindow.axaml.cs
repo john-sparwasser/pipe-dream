@@ -103,24 +103,31 @@ public partial class MainWindow : Window
     private TextBlock titleText = null!;
 
     /// <summary>
-    /// On Windows the menu moves up into the title bar: the window's content is extended over the
-    /// caption, and the system still draws the minimize/maximize/close buttons (so Windows 11's
-    /// snap layouts, double-click to maximize and edge resizing all stay the system's). The
-    /// name the caption showed moves into the bar beside the menu. Not on the Mac, whose traffic
-    /// lights sit on the left where the menu would go, nor on Linux, where support depends on
-    /// the window manager — both keep the system title bar with the menu under it.
+    /// Windows and macOS share one row for the menu, title and native window buttons.
+    /// Linux keeps the system title bar because support varies by window manager.
     /// </summary>
     private void WireTitleBar()
     {
         titleText = this.GetControl<TextBlock>("TitleText");
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS()) return;
+
         ExtendClientAreaToDecorationsHint = true;
         ExtendClientAreaChromeHints = Avalonia.Platform.ExtendClientAreaChromeHints.PreferSystemChrome;
         ExtendClientAreaTitleBarHeightHint = TitleBarHeight;
         this.GetControl<DockPanel>("TitleBar").Height = TitleBarHeight;
-        this.GetControl<Image>("TitleIcon").IsVisible = true;
-        this.GetControl<Border>("CaptionButtonsSpace").Width = CaptionButtonsWidth;
+        titleText.Text = Title;
         titleText.IsVisible = true;
+
+        var buttons = this.GetControl<Border>("CaptionButtonsSpace");
+        if (OperatingSystem.IsMacOS())
+        {
+            DockPanel.SetDock(buttons, Dock.Left);
+            buttons.Width = 80; // Leave room for the traffic lights before File.
+            return;
+        }
+
+        this.GetControl<Image>("TitleIcon").IsVisible = true;
+        buttons.Width = CaptionButtonsWidth;
         // Maximized, Windows hangs the window a frame's width past every screen edge; with the
         // content up in the caption, that cut the top off the menu (seen in the app). Inset the
         // content by what is off screen.
