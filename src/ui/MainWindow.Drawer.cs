@@ -458,4 +458,47 @@ public partial class MainWindow
         col.Width = new GridLength(Math.Clamp(col.Width.Value + Math.Sign(notches) * Map16PaletteView.ZoomStep * Map16Layout.Cols * 16,
                                               col.MinWidth, Math.Max(col.MinWidth, max)));
     }
+
+    // Graphics bins and animation slots are selected by clicking anywhere on the card.
+    private Border SlotCard(string id, string title, bool open, Control? preview, Control? kind = null)
+    {
+        var head = new DockPanel { LastChildFill = true };
+        head.Children.Add(new TextBlock
+        {
+            Text = $"[{id}]", Classes = { "mono" }, FontWeight = FontWeight.SemiBold,
+            Foreground = (IBrush)this.FindResource(open ? "TextBrush" : "TextDimBrush")!,
+            Margin = new Thickness(0, 0, 8, 0),
+        });
+        if (kind is not null)
+        {
+            kind.Margin = new Thickness(0, 0, 6, 0);
+            head.Children.Add(kind);
+        }
+        var label = new TextBlock
+        {
+            Text = title, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        };
+        ToolTip.SetTip(label, title);
+        head.Children.Add(label);
+
+        var block = new StackPanel();
+        block.Children.Add(new Border
+        {
+            Child = head, Padding = new Thickness(10, 6),
+            Background = (IBrush)this.FindResource(open ? "SelectedRowBrush" : "SurfaceBrush")!,
+            CornerRadius = preview is null ? new CornerRadius(5) : new CornerRadius(5, 5, 0, 0),
+        });
+        if (preview is not null) block.Children.Add(preview);
+
+        // Keep the border width fixed so selection never shifts the sheet. A transparent
+        // background keeps the space around a small preview clickable.
+        return new Border
+        {
+            Child = block, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1),
+            BorderBrush = open ? UiColors.Accent : this.FindResource("BorderBrush") as IBrush,
+            Background = open ? this.FindResource("RaisedBrush") as IBrush : Brushes.Transparent,
+            Cursor = UiCursors.Hand,
+        };
+    }
 }

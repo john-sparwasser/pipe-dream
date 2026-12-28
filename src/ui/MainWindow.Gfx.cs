@@ -847,60 +847,16 @@ public partial class MainWindow
         ToolTip.SetTip(kind, empty ? "an empty slot"
             : custom ? "a custom ExGFX file" : "a base ROM graphics file");
 
-        var head = new StackPanel
+        // The header's Load covers both browsing and importing, even for empty bins.
+        string title = empty ? (altFile ? "Empty — click to create" : "Empty") : fileName ?? $"GFX{file:X3}";
+        var preview = px.Length == 0 ? null : SelectionBox.Over(new PixelImage
         {
-            Orientation = Avalonia.Layout.Orientation.Horizontal,
-            Spacing = 6,
-            Children =
-            {
-                new TextBlock { Text = $"[{bin.Name}]", VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
-                                Width = 40, FontWeight = FontWeight.Bold,
-                                Foreground = (IBrush)this.FindResource("TextDimBrush")! },
-                kind,
-                new TextBlock { Text = empty ? (altFile ? "Empty — click to create" : "Empty") : fileName ?? $"GFX{file:X3}",
-                                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center },
-            },
-        };
-
-        // No per-bin Import/Browse buttons: the header's Load covers both, and ten cards each
-        // carrying two buttons buried the thing the card is actually for — its sheet.
-        // The head sits in its own darker band spanning the card; the preview fills the rest.
-        var block = new StackPanel();
-        block.Children.Add(new Border
-        {
-            Child = head,
-            Padding = new Thickness(8, 6),
-            Background = (IBrush)this.FindResource("SurfaceBrush")!,
-            CornerRadius = new CornerRadius(4, 4, 0, 0),   // inside the card's 5
-        });
-
-        if (px.Length > 0)
-            block.Children.Add(SelectionBox.Over(new PixelImage
-            {
-                // Not an Image: it scales the bitmap itself, outside the one shared pixel
-                // rule, and any fractional zoom the stretch lands on is PixelBlit's job.
-                Source = LevelBitmap.FromPixels(px, w, h),
-                Stretch = true,
-                BottomCornerRadius = 4,
-            }, open));
-
-        // The whole block IS the "select this bin" target — selecting a bin and editing its
-        // file are the same gesture, so a separate Edit button would be a second way to do one
-        // thing. The selected bin carries the accent border, as a selected swatch does, and it
-        // is what the header's Load fills.
-        var outer = new Border
-        {
-            Child = block,
-            CornerRadius = new CornerRadius(5),
-            // Same thickness selected or not: a thicker border relays the card and the whole
-            // list jiggles as the selection moves. Colour and fill carry the state instead.
-            BorderThickness = new Thickness(1),
-            BorderBrush = open ? UiColors.Accent : this.FindResource("BorderBrush") as IBrush,
-            // Transparent, never null: a null background is not hit-testable, so the card
-            // would take no clicks except on the controls inside it.
-            Background = open ? (this.FindResource("RaisedBrush") as IBrush) : Brushes.Transparent,
-            Cursor = UiCursors.Hand,
-        };
+            // PixelBlit handles fractional zoom when the drawer stretches the sheet.
+            Source = LevelBitmap.FromPixels(px, w, h),
+            Stretch = true,
+            BottomCornerRadius = 5,
+        }, open);
+        var outer = SlotCard(bin.Name, title, open, preview, kind);
         // An UNUSED bin (0x7F) is clickable too: selecting it is how it gets given something.
         outer.PointerPressed += (_, _) =>
         {

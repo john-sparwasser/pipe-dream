@@ -219,21 +219,11 @@ public partial class MainWindow
         foreach (var s in slots)
         {
             bool open = s.Index == animSelected;
-            var head = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 6 };
-            head.Children.Add(new TextBlock { Text = $"[{s.Index:X2}]", Width = 34, FontWeight = FontWeight.Bold, Foreground = (IBrush)this.FindResource("TextDimBrush")! });
-            head.Children.Add(new TextBlock { Text = SlotTitle(s), TextTrimming = TextTrimming.CharacterEllipsis });
-            var block = new StackPanel();
-            block.Children.Add(new Border { Child = head, Padding = new Thickness(8, 6), Background = (IBrush)this.FindResource("SurfaceBrush")!, CornerRadius = new CornerRadius(4, 4, 0, 0) });
             var (px, w, h) = session.ExAnimFramePixels(s, 0, palRow);
-            block.Children.Add(px.Length > 0
+            Control preview = px.Length > 0
                 ? SelectionBox.Over(new PixelImage { Source = LevelBitmap.FromPixels(px, w, h), Width = w * 4, Height = h * 4, Stretch = true, Margin = new Thickness(8, 6), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left }, open)
-                : Mono(s.IsPalette ? $"palette {s.DestColor:X2} x{s.Colors}" : "(source not loaded)"));
-            var card = new Border
-            {
-                Child = block, CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1),
-                BorderBrush = open ? UiColors.Accent : this.FindResource("BorderBrush") as IBrush,
-                Background = open ? (this.FindResource("RaisedBrush") as IBrush) : Brushes.Transparent, Cursor = UiCursors.Hand,
-            };
+                : Mono(s.IsPalette ? $"palette {s.DestColor:X2} x{s.Colors}" : "(source not loaded)");
+            var card = SlotCard($"{s.Index:X2}", SlotTitle(s), open, preview);
             int idx = s.Index;
             card.PointerPressed += (_, _) => { animSelected = idx; RefreshAnim(); };
             animGfx.Children.Add(card);
