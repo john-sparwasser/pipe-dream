@@ -27,20 +27,28 @@
   <DockPanel Margin="16">
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
       <TextBlock x:Name="Status" Classes="dim" Margin="0,0,12,0"/>
-      <Button Classes="danger" Content="Revert sprite" Click="OnRevert" ToolTip.Tip="Drop this sprite's unsaved edits"/>
+      <Button x:Name="RevertSprite" Classes="danger" Content="Revert sprite" Click="OnRevert" ToolTip.Tip="Drop this sprite's unsaved edits"/>
       <Button x:Name="SaveButton" Classes="footer accent" Content="Save" Click="OnSave" IsEnabled="False"
               ToolTip.Tip="Write every edited sprite to src/data/SpriteDisplay.json and redraw the level"/>
       <Button Classes="footer" Content="Close" Click="OnClose" IsCancel="True"/>
     </StackPanel>
 
     <Grid ColumnDefinitions="240,12,Auto,12,*">
-      <ListBox x:Name="Sprites" Classes="mono panel">
-        <ListBox.ItemTemplate>
-          <DataTemplate>
-            <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding}"/>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
+      <DockPanel>
+        <CheckBox x:Name="IgnoreSprite" DockPanel.Dock="Bottom" Margin="0,8,0,0"
+                  Content="Ignore for placement"
+                  ToolTip.Tip="Hide this sprite from the level picker. Existing sprites stay visible."/>
+        <ListBox x:Name="Sprites" Classes="mono panel">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" ToolTip.Tip="{Binding Label}">
+                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="1" Classes="dim" Text="Ignored" IsVisible="{Binding Ignored}"/>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
 
       <ScrollViewer Grid.Column="2" Width="388">
         <StackPanel Spacing="8">

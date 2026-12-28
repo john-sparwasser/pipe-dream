@@ -55,6 +55,7 @@ public class SpecTests
         Assert.True(table.ContainsKey(0x05));
         var e = table[0x05];
         Assert.Equal("Red Koopa", e.Name);
+        Assert.False(e.Ignored);
         var o = Assert.Single(e.Oam);
         Assert.Equal(-1, o.X);
         Assert.Equal(0x082, o.Tile);
@@ -64,6 +65,14 @@ public class SpecTests
         Assert.Equal(new[] { 0x01 }, e.Req[1]);      // slot 1 accepts file 0x01
         Assert.Empty(e.Req[0]);
         Assert.Equal((2, 3, 12, 10), e.Hitbox);
+
+        string original = SpriteDisplay.Serialize(table);
+        Assert.DoesNotContain("\"ignored\"", original);
+        table[0x05] = e with { Ignored = true };
+        var saved = SpriteDisplay.Parse(SpriteDisplay.Serialize(table));
+        Assert.True(saved[0x05].Ignored);
+        saved[0x05] = saved[0x05] with { Ignored = false };
+        Assert.Equal(original, SpriteDisplay.Serialize(saved));
     }
 
     /// <summary>Debug ▸ Sprite tiles writes the table back through Serialize: the shipped file must

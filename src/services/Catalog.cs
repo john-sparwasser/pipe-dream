@@ -48,7 +48,7 @@ public sealed class CatalogItem
 /// </summary>
 public static class Catalog
 {
-    /// <summary>Every insertable sprite, drawn with this level's SP GFX. <paramref name="spFiles"/>
+    /// <summary>All vanilla thumbnails for placement and block spawns. <paramref name="spFiles"/>
     /// reports the four resolved SP slots, which is what the "loaded" filter is judged against
     /// and worth showing in the drawer.</summary>
     public static List<CatalogItem> Sprites(Rom rom, LevelScene scene, int levelNum, out int[] spFiles)

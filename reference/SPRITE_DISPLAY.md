@@ -43,6 +43,12 @@ Sprite keys are the **sprite-list numbers** in hex: `00`-`C8` are regular sprite
 ### `name`
 Display name (shown in the catalog). Free text.
 
+### `ignored`
+Set **Ignore for placement** in **Debug ▸ Sprite tiles** and save to write `"ignored": true`.
+This hides the sprite from the level picker in every project, even with **Loaded only** off.
+Existing placements, block previews and custom sprites with the same number stay visible.
+Clear the checkbox and save to restore the sprite. The default is false.
+
 ### `tiles` — the display tiles, drawn in array order (later entries BEHIND earlier)
 | field  | meaning |
 |--------|---------|

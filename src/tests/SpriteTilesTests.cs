@@ -10,8 +10,13 @@ using Xunit.Abstractions;
 
 namespace PipeDream.Ui.Tests;
 
+// One test swaps the process-wide display table in memory.
+[CollectionDefinition("Sprite display", DisableParallelization = true)]
+public class SpriteDisplayCollection { }
+
 /// <summary>Debug ▸ Sprite tiles: a click on the SP sheet gives the selected sprite tile that
 /// sheet tile, and the sprite counts as edited. Never saves — that writes the source tree.</summary>
+[Collection("Sprite display")]
 public class SpriteTilesTests(ITestOutputHelper log)
 {
     private static string Vanilla => Path.Combine(
@@ -19,6 +24,62 @@ public class SpriteTilesTests(ITestOutputHelper log)
 
     /// <summary>A tile list row's text: the icon comes first.</summary>
     private static string Row(object row) => ((TextBlock)((StackPanel)row).Children[1]).Text!;
+
+    [Fact]
+    public void ignored_sprites_still_draw_but_are_absent_from_the_placement_catalog()
+    {
+        if (!File.Exists(Vanilla)) { log.WriteLine("SKIP: no ROM"); return; }
+        var original = new Dictionary<int, SpriteDisplay.Entry>(SpriteDisplay.All);
+        const int id = 0x04;
+        try
+        {
+            SpriteDisplay.Replace(new(original) { [id] = original[id] with { Ignored = true } });
+            var s = new EditorSession();
+            Assert.True(s.OpenRom(Vanilla));
+            s.ShowLevel(0x105);
+            Assert.Contains(s.SpriteTableEntries(), row => row.Number == id);
+            Assert.True(s.SpriteIgnored(id));
+            Assert.True(SpriteDisplay.TryGet(id, out var tiles));
+            Assert.Equal(original[id].Oam, tiles);
+            Assert.NotNull(s.SpawnThumbnail(id));
+            Assert.DoesNotContain(s.SpriteCatalog().Items, item => item.Number == id && item.Extra < 2);
+        }
+        finally { SpriteDisplay.Replace(original); }
+    }
+
+    [AvaloniaFact]
+    public void ignore_for_placement_follows_the_sprite_and_reverts_with_its_edits()
+    {
+        if (!File.Exists(Vanilla)) { log.WriteLine("SKIP: no ROM"); return; }
+        var s = new EditorSession();
+        Assert.True(s.OpenRom(Vanilla));
+        s.ShowLevel(0x105);
+        var w = new SpriteTilesWindow(s);
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var sprites = w.GetControl<ListBox>("Sprites");
+        var row = Assert.IsType<SpriteTilesWindow.Row>(sprites.SelectedItem);
+        var ignore = w.GetControl<CheckBox>("IgnoreSprite");
+        var save = w.GetControl<Button>("SaveButton");
+        bool original = s.SpriteIgnored(row.Number);
+        Assert.Equal(original, ignore.IsChecked);
+        Assert.False(save.IsEnabled);
+        ignore.IsChecked = !original;
+        Assert.Equal(!original, row.Ignored);
+        Assert.True(save.IsEnabled);
+        Assert.Equal(original, s.SpriteIgnored(row.Number));
+
+        sprites.SelectedIndex = 1;
+        Assert.Equal(s.SpriteIgnored(((SpriteTilesWindow.Row)sprites.SelectedItem!).Number), ignore.IsChecked);
+        sprites.SelectedIndex = 0;
+        Assert.Equal(!original, ignore.IsChecked);
+        w.GetControl<Button>("RevertSprite").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(original, ignore.IsChecked);
+        Assert.Equal(original, row.Ignored);
+        Assert.False(save.IsEnabled);
+        w.Close();
+    }
 
     [AvaloniaFact]
     public void clicking_the_sheet_retiles_the_selected_sprite_tile()

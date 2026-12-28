@@ -59,11 +59,9 @@ public partial class MainWindow
         SpawnOverlay? overlay = null;
         if (on && session.Rom is { } r && session.HasLevel)
         {
-            // SMW's own sprites only: a custom one shares its number, and spawns are vanilla.
-            var thumbs = session.SpriteCatalog().Items.Where(i => i.Extra < 2).ToDictionary(i => i.Number, i => i.Thumb);
             overlay = new SpawnOverlay(
                 tile => Map16Tiles.SpawnOf(tile) ?? (r.ActsAs(tile) is var a && a != tile ? Map16Tiles.SpawnOf(a) : null),
-                n => thumbs.GetValueOrDefault(n));
+                session.SpawnThumbnail);
         }
         canvas.Spawns = overlay;
         canvas.TileAt = overlay is null ? null : (cx, cy) => session.Scene?.Grid.Get(cx, cy) ?? Map16Grid.Empty;

@@ -738,16 +738,29 @@ public sealed partial class EditorSession
     // from UI callbacks is exactly how they went stale.
 
     private List<CatalogItem>? spriteCatalog, objectCatalog;
+    private Dictionary<int, uint[]?> spawnThumbs = [];
     private int[] spriteFiles = [];
     private int objectCatalogTileset = -1;
 
-    /// <summary>The sprite catalog for this level, built on first use.</summary>
+    /// <summary>The placement catalog. A block can spawn an ignored sprite, and a custom
+    /// sprite can share its number, so filter only the vanilla placement rows.</summary>
     public (IReadOnlyList<CatalogItem> Items, int[] SpFiles) SpriteCatalog()
     {
         if (Rom is null || Scene is null) return ([], []);
         if (spriteCatalog is null)
-            spriteCatalog = [.. Catalog.Sprites(Rom, Scene, LevelNum, out spriteFiles), .. CustomSpriteCatalog()];
+        {
+            var vanilla = Catalog.Sprites(Rom, Scene, LevelNum, out spriteFiles);
+            spawnThumbs = vanilla.ToDictionary(i => i.Number, i => i.Thumb);
+            spriteCatalog = [.. vanilla.Where(i => !SpriteIgnored(i.Number)), .. CustomSpriteCatalog()];
+        }
         return (spriteCatalog, spriteFiles);
+    }
+
+    public uint[]? SpawnThumbnail(int number)
+    {
+        if (Rom is null || Scene is null) return null;
+        SpriteCatalog();
+        return spawnThumbs.GetValueOrDefault(number);
     }
 
     /// <summary>The object catalog for this TILESET, built on first use. Footprints are a

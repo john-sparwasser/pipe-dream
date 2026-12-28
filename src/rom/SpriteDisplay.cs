@@ -13,7 +13,7 @@ namespace PipeDream;
 public static class SpriteDisplay
 {
     public sealed record Entry(string Name, SpriteRender.Oam[] Oam, int[][] Req,
-                               (int X, int Y, int W, int H)? Hitbox);
+                               (int X, int Y, int W, int H)? Hitbox, bool Ignored = false);
 
     private static Dictionary<int, Entry>? table;
     private static Dictionary<int, Entry> Table => table ??= LoadEmbedded();
@@ -24,7 +24,7 @@ public static class SpriteDisplay
     /// <summary>Swap in an edited table without a restart (the embedded copy only changes on build).</summary>
     public static void Replace(Dictionary<int, Entry> edited) => table = edited;
 
-    /// <summary>All sprite numbers in the table, ascending (the insert catalog).</summary>
+    /// <summary>All sprite numbers, including those only drawn in existing levels or block previews.</summary>
     public static IEnumerable<int> Numbers => Table.Keys.OrderBy(n => n);
 
     public static bool TryGet(int number, out SpriteRender.Oam[] rel)
@@ -97,7 +97,8 @@ public static class SpriteDisplay
             if (p.Value.TryGetProperty("hitbox", out var h))
                 hb = (h.GetProperty("x").GetInt32(), h.GetProperty("y").GetInt32(),
                       h.GetProperty("w").GetInt32(), h.GetProperty("h").GetInt32());
-            result[num] = new Entry(name, oam, req, hb);
+            bool ignored = p.Value.TryGetProperty("ignored", out var flag) && flag.GetBoolean();
+            result[num] = new Entry(name, oam, req, hb, ignored);
         }
         return result;
     }
@@ -166,6 +167,7 @@ public static class SpriteDisplay
         var sb = new System.Text.StringBuilder();
         sb.Append($"    \"{n:X2}\": {{\n");
         sb.Append($"      \"name\": \"{e.Name.Replace("\\", "\\\\").Replace("\"", "\\\"")}\",\n");
+        if (e.Ignored) sb.Append("      \"ignored\": true,\n");
         var tiles = e.Oam.Select(o =>
         {
             string flips = ((o.Attr & 0x40) != 0 ? ", \"xflip\": true" : "") +

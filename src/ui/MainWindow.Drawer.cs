@@ -288,7 +288,6 @@ public partial class MainWindow
         // SpriteCatalog() rebuilds only when the session dropped its list, so asking it is what
         // detects staleness: the same list back means the rows are still good.
         var (items, files) = session.SpriteCatalog();
-        if (items.Count == 0) return;
         if (spriteCatalog is not null && ReferenceEquals(items, spriteCatalogSource)
             && spriteList.ItemsSource is not null) return;
         spriteCatalogSource = items;
@@ -302,6 +301,8 @@ public partial class MainWindow
         if (spriteCatalog is null) return;
         int armed = canvas.CatalogSprite;
         var armedData = canvas.CatalogSpriteData;
+        // A hidden GFX row stays armed, but a sprite ignored in Debug must stop placing.
+        if (armed >= 0 && armedData.Extra < 2 && session.SpriteIgnored(armed)) armed = -1;
         string? armedLabel = (spriteList.SelectedItem as CatalogRow)?.Label;
         spriteList.ItemsSource = loadedOnly.IsChecked == true
             ? spriteCatalog.Where(i => i.Loaded).ToList() : spriteCatalog;

@@ -13,6 +13,9 @@ public sealed partial class EditorSession
     public IReadOnlyList<(int Number, string Name)> SpriteTableEntries()
         => SpriteDisplay.All.OrderBy(p => p.Key).Select(p => (p.Key, p.Value.Name)).ToList();
 
+    public bool SpriteIgnored(int number)
+        => SpriteDisplay.All.TryGetValue(number, out var e) && e.Ignored;
+
     public List<SpriteTile> SpriteTilesOf(int number)
         => SpriteDisplay.All.TryGetValue(number, out var e)
             ? e.Oam.Select(o => new SpriteTile(o.X, o.Y, o.Tile, (o.Attr >> 1) & 7, o.Big,
@@ -67,16 +70,17 @@ public sealed partial class EditorSession
     /// they were. Returns the problem, or null. Dev-only: a shipped build has no source tree to
     /// write to.
     /// </summary>
-    public string? SaveSpriteTiles(IReadOnlyDictionary<int, (List<SpriteTile> Tiles, int[][] Gfx)> edits)
+    public string? SaveSpriteTiles(IReadOnlyDictionary<int, (List<SpriteTile> Tiles, int[][] Gfx, bool Ignored)> edits)
     {
         if (SpriteDisplaySource() is not { } path) return "src/data/SpriteDisplay.json was not found above the app folder.";
         var table = new Dictionary<int, SpriteDisplay.Entry>(SpriteDisplay.All);
-        foreach (var (num, (tiles, gfx)) in edits)
+        foreach (var (num, (tiles, gfx, ignored)) in edits)
             if (table.TryGetValue(num, out var e))
                 table[num] = e with
                 {
                     Oam = tiles.Select(t => SpriteDisplay.MakeOam(t.X, t.Y, t.Tile, t.Pal, t.Big, t.XFlip, t.YFlip)).ToArray(),
                     Req = gfx,
+                    Ignored = ignored,
                 };
         try { File.WriteAllText(path, SpriteDisplay.Serialize(table)); }
         catch (Exception ex) when (FileProblem.IsFile(ex)) { return ex.Message; }

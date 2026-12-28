@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -20,14 +21,32 @@ namespace PipeDream.Ui;
 /// </summary>
 public partial class SpriteTilesWindow : Window
 {
+    // Update the marker in place so toggling it keeps the current selection and scroll position.
+    public sealed class Row(int number, string name, bool ignored) : INotifyPropertyChanged
+    {
+        public int Number => number;
+        public string Label => $"{number:X2}  {name}";
+        public bool Ignored
+        {
+            get => ignored;
+            set
+            {
+                if (ignored == value) return;
+                ignored = value;
+                PropertyChanged?.Invoke(this, new(nameof(Ignored)));
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
     private readonly EditorSession session = null!;
-    private readonly IReadOnlyList<(int Number, string Name)> entries = [];
+    private Row? sprite;
+    private int Number => sprite?.Number ?? -1;
     /// <summary>Unsaved edits by sprite number — what Save writes.</summary>
-    private readonly Dictionary<int, (List<SpriteTile> Tiles, int[][] Gfx)> edits = [];
+    private readonly Dictionary<int, (List<SpriteTile> Tiles, int[][] Gfx, bool Ignored)> edits = [];
     private List<SpriteTile> tiles = [];
     /// <summary>Per SP slot, the files that power this sprite (empty = not needed).</summary>
     private int[][] gfx = [[], [], [], []];
-    private int number = -1;
     private int[] files = new int[4];
     private bool loading;
 
@@ -38,10 +57,17 @@ public partial class SpriteTilesWindow : Window
     public SpriteTilesWindow(EditorSession session) : this()
     {
         this.session = session;
-        entries = session.SpriteTableEntries();
         var list = this.GetControl<ListBox>("Sprites");
-        list.ItemsSource = entries.Select(e => $"{e.Number:X2}  {e.Name}").ToList();
-        list.SelectionChanged += (_, _) => { if (list.SelectedIndex >= 0) LoadSprite(entries[list.SelectedIndex].Number); };
+        list.ItemsSource = session.SpriteTableEntries()
+            .Select(e => new Row(e.Number, e.Name, session.SpriteIgnored(e.Number))).ToList();
+        list.SelectionChanged += (_, _) => { if (list.SelectedItem is Row row) LoadSprite(row); };
+        var ignore = this.GetControl<CheckBox>("IgnoreSprite");
+        ignore.IsCheckedChanged += (_, _) =>
+        {
+            if (loading || sprite is null) return;
+            sprite.Ignored = ignore.IsChecked == true;
+            Touched();
+        };
         WireTileFields();
         WireFiles();
         WirePreview();
@@ -49,17 +75,19 @@ public partial class SpriteTilesWindow : Window
         list.SelectedIndex = 0;
     }
 
-    private void LoadSprite(int num)
+    private void LoadSprite(Row row)
     {
-        number = num;
-        (tiles, gfx) = edits.TryGetValue(num, out var e) ? e : (session.SpriteTilesOf(num), session.SpriteGfxOf(num));
+        sprite = row;
         loading = true;
+        (tiles, gfx, row.Ignored) = edits.TryGetValue(Number, out var e)
+            ? e : (session.SpriteTilesOf(Number), session.SpriteGfxOf(Number), session.SpriteIgnored(Number));
+        this.GetControl<CheckBox>("IgnoreSprite").IsChecked = row.Ignored;
         var set = this.GetControl<ComboBox>("SetBox");
         if (set.SelectedIndex != 0) set.SelectedIndex = 0;     // each sprite opens on its own files
         for (int slot = 0; slot < 4; slot++) this.GetControl<CheckBox>($"Need{slot}").IsChecked = gfx[slot].Length > 0;
         loading = false;
         ShowSlots();
-        ShowFiles(session.SpriteTileFiles(num));
+        ShowFiles(session.SpriteTileFiles(Number));
         RefreshTileList(tiles.Count > 0 ? 0 : -1);
     }
 
@@ -131,7 +159,8 @@ public partial class SpriteTilesWindow : Window
 
     private void Touched()
     {
-        edits[number] = (tiles, gfx);
+        if (sprite is null) return;
+        edits[Number] = (tiles, gfx, sprite.Ignored);
         this.GetControl<Button>("SaveButton").IsEnabled = true;
         this.GetControl<TextBlock>("Status").Text = $"{edits.Count} sprite(s) edited, unsaved";
     }
@@ -169,7 +198,7 @@ public partial class SpriteTilesWindow : Window
 
     private void OnAdd(object? sender, RoutedEventArgs e)
     {
-        if (number < 0) return;
+        if (Number < 0) return;
         tiles.Add(Selected >= 0 ? tiles[Selected] : new SpriteTile(0, 0, 0, 0, true));
         Touched();
         RefreshTileList(tiles.Count - 1);
@@ -237,8 +266,8 @@ public partial class SpriteTilesWindow : Window
         set.SelectedIndex = 0;
         set.SelectionChanged += (_, _) =>
         {
-            if (loading || number < 0 || set.SelectedIndex < 0) return;
-            ShowFiles(session.SpriteTileFiles(number, set.SelectedIndex));   // looking is not editing: gfx stays
+            if (loading || Number < 0 || set.SelectedIndex < 0) return;
+            ShowFiles(session.SpriteTileFiles(Number, set.SelectedIndex));   // looking is not editing: gfx stays
         };
         for (int slot = 0; slot < 4; slot++)
         {
@@ -260,7 +289,7 @@ public partial class SpriteTilesWindow : Window
     /// whole list when that file is already in it, since vanilla lists can carry several.</summary>
     private void NeedChanged(int slot)
     {
-        if (number < 0) return;
+        if (Number < 0) return;
         int[] need = this.GetControl<CheckBox>($"Need{slot}").IsChecked != true ? []
                    : gfx[slot].Contains(files[slot]) ? gfx[slot] : [files[slot]];
         if (need.SequenceEqual(gfx[slot])) return;
@@ -321,7 +350,7 @@ public partial class SpriteTilesWindow : Window
         host.PointerExited += (_, _) => this.GetControl<Canvas>("SheetOverlay").Children.Clear();
         host.PointerPressed += (_, e) =>
         {
-            if (number < 0 || SheetTileAt(e.GetPosition(host)) is not { } t) return;
+            if (Number < 0 || SheetTileAt(e.GetPosition(host)) is not { } t) return;
             this.GetControl<CheckBox>($"Need{t >> 7}").IsChecked = true;   // a tile from a slot means it needs that slot's file
             if (Selected >= 0) Edit(Selected, tiles[Selected] with { Tile = t });
             else
@@ -371,10 +400,10 @@ public partial class SpriteTilesWindow : Window
 
     private void OnRevert(object? sender, RoutedEventArgs e)
     {
-        if (number < 0 || !edits.Remove(number)) return;
+        if (sprite is null || !edits.Remove(Number)) return;
         this.GetControl<Button>("SaveButton").IsEnabled = edits.Count > 0;
         this.GetControl<TextBlock>("Status").Text = edits.Count > 0 ? $"{edits.Count} sprite(s) edited, unsaved" : "";
-        LoadSprite(number);
+        LoadSprite(sprite);
     }
 
     private void OnClose(object? sender, RoutedEventArgs e) => Close();
