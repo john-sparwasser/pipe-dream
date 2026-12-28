@@ -246,8 +246,9 @@ public static class RomSelfCheck
             Check("20-wide run -> one extended Form B object (128-wide cap)",
                   fd.Count == 1 && fd[0].Dm16Size() == (20, 1));
             var fe = Dm16Saver.FromBrush(new ushort[] { 9 }, 1, 1, 17, 20, true);
-            Check("vertical mapping: (17,20) -> screen 1, Y bit4 = right half",
-                  fe.Count == 1 && fe[0].Screen == 1 && fe[0].Y == 0x14 && fe[0].XNibble == 1);
+            Check("vertical mapping: Y stores column 17, screen and X nibble store row 20",
+                  fe.Count == 1 && fe[0].Y == 17 && fe[0].Screen == 1 && fe[0].XNibble == 4
+                  && fe[0].Cell(vertical: true) == (17, 20));
 
             // Informational: how the probe classifies every object in this tileset.
             var byKind = Enumerable.Range(1, 0x3F)
