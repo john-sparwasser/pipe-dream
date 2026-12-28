@@ -198,7 +198,7 @@
       "gfx": { "2": ["0x13"] }
     },
     "17": {
-      "name": "Fish, created from generator",
+      "name": "Fish generator",
       "tiles": [
         { "x": 0, "y": 0, "tile": "0x169", "pal": 2, "size": 16 }
       ],
@@ -544,7 +544,7 @@
       "gfx": { "3": ["0x06"] }
     },
     "3E": {
-      "name": "POW",
+      "name": "P switch",
       "tiles": [
         { "x": 0, "y": 0, "tile": "0x042", "pal": 3, "size": 16 }
       ],
@@ -1909,7 +1909,7 @@
       "gfx": { "0": ["0x00"] }
     },
     "DA": {
-      "name": "Green Koopa shell",
+      "name": "Green shell",
       "tiles": [
         { "x": 0, "y": 0, "tile": "0x08C", "pal": 5, "size": 16 }
       ],
@@ -1917,7 +1917,7 @@
       "gfx": { "1": ["0x01"] }
     },
     "DB": {
-      "name": "Red Koopa shell",
+      "name": "Red shell",
       "tiles": [
         { "x": 0, "y": 0, "tile": "0x08C", "pal": 4, "size": 16 }
       ],
@@ -1925,7 +1925,7 @@
       "gfx": { "1": ["0x01"] }
     },
     "DC": {
-      "name": "Blue Koopa shell",
+      "name": "Blue shell",
       "tiles": [
         { "x": 0, "y": 0, "tile": "0x08C", "pal": 3, "size": 16 }
       ],
@@ -1933,7 +1933,7 @@
       "gfx": { "1": ["0x01"] }
     },
     "DD": {
-      "name": "Yellow Koopa shell",
+      "name": "Yellow shell",
       "tiles": [
         { "x": 0, "y": 0, "tile": "0x08C", "pal": 2, "size": 16 }
       ],
@@ -1941,7 +1941,7 @@
       "gfx": { "1": ["0x01"] }
     },
     "DF": {
-      "name": "Carryable shell (unused)",
+      "name": "Green double bounce shell",
       "tiles": [
         { "x": 0, "y": 0, "tile": "0x08C", "pal": 5, "size": 16 }
       ],
