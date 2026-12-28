@@ -1100,6 +1100,7 @@
     },
     "7A": {
       "name": "Firework",
+      "ignored": true,
       "tiles": [
         { "x": 0, "y": -2, "tile": "0x1ED", "pal": 0, "size": 8 }
       ],
@@ -1223,6 +1224,7 @@
     },
     "88": {
       "name": "Unused (Winged cage sprite)",
+      "ignored": true,
       "tiles": [
         { "x": 144, "y": 0, "tile": "0x0C6", "pal": 0, "size": 8, "xflip": true },
         { "x": 144, "y": 8, "tile": "0x0D6", "pal": 0, "size": 8, "xflip": true },
@@ -1255,8 +1257,8 @@
     "8C": {
       "name": "Fireplace smoke/exit from side screen",
       "tiles": [
-        { "x": 120, "y": 112, "tile": "0x1D4", "pal": 2, "size": 8 },
-        { "x": 120, "y": 120, "tile": "0x1BB", "pal": 2, "size": 8 }
+        { "x": 3, "y": 8, "tile": "0x1BB", "pal": 2, "size": 8 },
+        { "x": 3, "y": 0, "tile": "0x1AB", "pal": 2, "size": 8 }
       ],
       "hitbox": { "x": 2, "y": 3, "w": 12, "h": 10 },
       "gfx": { "3": ["0x02", "0x0F"] }
@@ -1478,6 +1480,7 @@
     },
     "A0": {
       "name": "Activates Bowser scene",
+      "ignored": true,
       "tiles": [
         { "x": 176, "y": 144, "tile": "0x108", "pal": 6, "size": 16 },
         { "x": 128, "y": 144, "tile": "0x108", "pal": 6, "size": 16 },
@@ -1518,6 +1521,7 @@
     },
     "A1": {
       "name": "Bowser's bowling ball",
+      "ignored": true,
       "tiles": [
         { "x": -8, "y": -22, "tile": "0x163", "pal": 6, "size": 16 },
         { "x": 4, "y": 2, "tile": "0x138", "pal": 6, "size": 8 },
@@ -1581,6 +1585,7 @@
     },
     "A7": {
       "name": "Iggy's ball",
+      "ignored": true,
       "tiles": [
         { "x": 0, "y": 0, "tile": "0x186", "pal": 2, "size": 16 }
       ],
@@ -1682,7 +1687,7 @@
     "B2": {
       "name": "Falling Spike",
       "tiles": [
-        { "x": 1, "y": -1, "tile": "0x1E0", "pal": 0, "size": 16 }
+        { "x": 0, "y": 0, "tile": "0x1E0", "pal": 0, "size": 16 }
       ],
       "hitbox": { "x": 2, "y": 3, "w": 12, "h": 10 },
       "gfx": { "3": ["0x03"] }
