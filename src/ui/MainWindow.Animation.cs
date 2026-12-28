@@ -52,7 +52,6 @@ public partial class MainWindow
         animReassign = this.GetControl<Button>("AnimReassign");
         animEmptyAdd = this.GetControl<Button>("AnimEmptyAdd");
         animPreviewBody = this.GetControl<StackPanel>("AnimPreviewBody");
-        this.GetControl<ScrollViewer>("AnimBodyScroll").Background = UiColors.DeskPattern;   // the timeline on the desk
         animListTitle = this.GetControl<TextBlock>("AnimListTitle");
         animLevelBtn = this.GetControl<ToggleButton>("AnimLevel");
         animGlobalBtn = this.GetControl<ToggleButton>("AnimGlobal");
@@ -211,11 +210,7 @@ public partial class MainWindow
     /// <summary>The left column: one card per slot in slot order; clicking one opens it.</summary>
     private void AnimSlotList(List<ExAnimation.Slot> slots, int palRow)
     {
-        if (slots.Count == 0)
-        {
-            animGfx.Children.Add(Dim("No slots yet — Add slot in the bar above."));
-            animEmptyAdd.IsVisible = true;                    // ...or right here, centred on the desk
-        }
+        animEmptyAdd.IsVisible = slots.Count == 0;
         foreach (var s in slots)
         {
             bool open = s.Index == animSelected;
@@ -248,8 +243,8 @@ public partial class MainWindow
         {
             var color = HexBox(sel.DestColor.ToString("X2"), 2, v => PutSlot(sel with { DestWord = (sel.DestWord & 0xFF00) | (v & 0xFF) }));
             var count = HexBox(sel.Colors.ToString(), 3, v => PutSlot(sel with { DestWord = (sel.DestWord & 0x80FF) | ((Math.Clamp(v, 1, 0x80) - 1) << 8) }), hex: false);
-            row.Children.Add(Labelled("first colour", color));
-            row.Children.Add(Labelled("colours", count));
+            row.Children.Add(Labelled("First color", color));
+            row.Children.Add(Labelled("Colors", count));
         }
         else
         {
@@ -257,15 +252,15 @@ public partial class MainWindow
             row.Children.Add(Labelled("Destination", dest));
         }
         animBody.Children.Add(row);
-        string note = sel.Doubled ? "Stateful trigger: the first half of the frames plays untriggered, the second half once triggered."
-                    : sel.Trigger >= ExAnimation.TriggerOneShot0 ? "One shot: plays through once when triggered, then stops."
-                    : sel.Trigger >= ExAnimation.TriggerManual0 ? "Manual: shows whichever frame a custom block writes to $7FC070+n." : "";
+        string note = sel.Doubled ? "The first half plays before the trigger, the second half after it."
+                    : sel.Trigger >= ExAnimation.TriggerOneShot0 ? "Plays once per trigger."
+                    : sel.Trigger >= ExAnimation.TriggerManual0 ? "A custom block selects the frame at $7FC070+n." : "";
         if (note.Length > 0) animBody.Children.Add(Dim(note));
         if (sel.IsPalette)
         {
             animBody.Children.Add(Dim(ExAnimation.HasFrameWords(sel.Type)
-                ? "Palette slot: each frame is an SNES colour word (BGR555). Click a frame to type one."
-                : "Palette rotation: no frame data — the frame count is the delay between steps."));
+                ? "Click a frame to enter an SNES color (BGR555)."
+                : "Frame count sets the delay between rotation steps."));
         }
 
         var (strip, frames) = AnimFrameStrip(sel, palRow);
@@ -285,18 +280,15 @@ public partial class MainWindow
         {
             // The + at the end of the timeline: a new frame, a copy of the last, in both halves
             // when the trigger keeps two.
-            // The cta class carries the accent fill AND its lighter-blue hover — an inline
-            // Background would win the base state but lose :pointerover to the template's brush,
-            // which showed as a translucent grey on hover.
             var plus = new Button
             {
-                Content = "Add frame", Height = 28, Padding = new Thickness(14, 0),
+                Content = "Add frame", Height = 32, Padding = new Thickness(14, 0),
                 HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
                 VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 6),
             };
-            plus.Classes.Add("cta");
-            ToolTip.SetTip(plus, "add a frame");
+            plus.Classes.Add("accent");
+            ToolTip.SetTip(plus, "Copy the last frame");
             plus.Click += (_, _) => PutSlot(WithAddedFrame(sel));
             strip.Children.Add(plus);
         }

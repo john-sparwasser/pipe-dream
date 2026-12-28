@@ -1219,7 +1219,7 @@
                       ToolTip.Tip="Move the open slot to another slot number">
                 <TextBlock Text="Reassign slot" VerticalAlignment="Center"/>
               </Button>
-              <TextBlock Classes="dim" Text="Source file" VerticalAlignment="Center" Margin="8,0,0,0"/>
+              <TextBlock Classes="dim" Text="Source" VerticalAlignment="Center" Margin="8,0,0,0"/>
               <ComboBox x:Name="AnimFile" Width="96" SelectedIndex="0"
                         ToolTip.Tip="Which uncompressed file (ExGFX 60-63) this list's alternate-file slots read">
                 <ComboBoxItem Content="file 60"/><ComboBoxItem Content="file 61"/>
@@ -1233,10 +1233,17 @@
             </StackPanel>
             </ScrollViewer>
           </Border>
-          <!-- The timeline sits on the desk pattern (set in code: UiColors.DeskPattern). The Grid
-               lets the empty-list Add Slot button sit truly centred over the desk. -->
-          <Grid>
+          <!-- Keep the empty-list action centred, independent of the scroll position. -->
+          <Grid Background="{DynamicResource SurfaceBrush}">
             <ScrollViewer x:Name="AnimBodyScroll">
+              <ScrollViewer.Styles>
+                <Style Selector="ComboBox, TextBox, Button">
+                  <Setter Property="FontSize" Value="13"/>
+                </Style>
+                <Style Selector="TextBox.mono">
+                  <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
+                </Style>
+              </ScrollViewer.Styles>
               <StackPanel x:Name="AnimBody" Margin="16" Spacing="6"/>
             </ScrollViewer>
             <Button x:Name="AnimEmptyAdd" Classes="accent" Padding="20,11" FontSize="14" Click="OnAnimAdd" IsVisible="False"
