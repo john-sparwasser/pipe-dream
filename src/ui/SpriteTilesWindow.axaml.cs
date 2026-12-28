@@ -21,11 +21,21 @@ namespace PipeDream.Ui;
 /// </summary>
 public partial class SpriteTilesWindow : Window
 {
-    // Update the marker in place so toggling it keeps the current selection and scroll position.
+    // Update the row in place so editing keeps the current selection and scroll position.
     public sealed class Row(int number, string name, bool ignored) : INotifyPropertyChanged
     {
         public int Number => number;
         public string Label => $"{number:X2}  {name}";
+        public string Name
+        {
+            get => name;
+            set
+            {
+                if (name == value) return;
+                name = value;
+                PropertyChanged?.Invoke(this, new(nameof(Label)));
+            }
+        }
         public bool Ignored
         {
             get => ignored;
@@ -43,7 +53,7 @@ public partial class SpriteTilesWindow : Window
     private Row? sprite;
     private int Number => sprite?.Number ?? -1;
     /// <summary>Unsaved edits by sprite number — what Save writes.</summary>
-    private readonly Dictionary<int, (List<SpriteTile> Tiles, int[][] Gfx, bool Ignored)> edits = [];
+    private readonly Dictionary<int, SpriteTileEdit> edits = [];
     private List<SpriteTile> tiles = [];
     /// <summary>Per SP slot, the files that power this sprite (empty = not needed).</summary>
     private int[][] gfx = [[], [], [], []];
@@ -61,6 +71,14 @@ public partial class SpriteTilesWindow : Window
         list.ItemsSource = session.SpriteTableEntries()
             .Select(e => new Row(e.Number, e.Name, session.SpriteIgnored(e.Number))).ToList();
         list.SelectionChanged += (_, _) => { if (list.SelectedItem is Row row) LoadSprite(row); };
+        // TextChanged is queued and can arrive after the user has selected another sprite.
+        var name = this.GetControl<TextBox>("SpriteName");
+        name.TextChanging += (_, _) =>
+        {
+            if (loading || sprite is null) return;
+            sprite.Name = name.Text ?? "";
+            Touched();
+        };
         var ignore = this.GetControl<CheckBox>("IgnoreSprite");
         ignore.IsCheckedChanged += (_, _) =>
         {
@@ -79,8 +97,12 @@ public partial class SpriteTilesWindow : Window
     {
         sprite = row;
         loading = true;
-        (tiles, gfx, row.Ignored) = edits.TryGetValue(Number, out var e)
-            ? e : (session.SpriteTilesOf(Number), session.SpriteGfxOf(Number), session.SpriteIgnored(Number));
+        (row.Name, tiles, gfx, row.Ignored) = edits.GetValueOrDefault(Number) ?? session.SpriteTileSettings(Number);
+        // The field is reused. Undo must never copy a name from the previous sprite.
+        var name = this.GetControl<TextBox>("SpriteName");
+        name.IsUndoEnabled = false;
+        name.Text = row.Name;
+        name.IsUndoEnabled = true;
         this.GetControl<CheckBox>("IgnoreSprite").IsChecked = row.Ignored;
         var set = this.GetControl<ComboBox>("SetBox");
         if (set.SelectedIndex != 0) set.SelectedIndex = 0;     // each sprite opens on its own files
@@ -160,9 +182,16 @@ public partial class SpriteTilesWindow : Window
     private void Touched()
     {
         if (sprite is null) return;
-        edits[Number] = (tiles, gfx, sprite.Ignored);
-        this.GetControl<Button>("SaveButton").IsEnabled = true;
-        this.GetControl<TextBlock>("Status").Text = $"{edits.Count} sprite(s) edited, unsaved";
+        edits[Number] = new(sprite.Name, tiles, gfx, sprite.Ignored);
+        UpdateSaveState();
+    }
+
+    private void UpdateSaveState()
+    {
+        var blank = edits.FirstOrDefault(pair => string.IsNullOrWhiteSpace(pair.Value.Name));
+        this.GetControl<Button>("SaveButton").IsEnabled = edits.Count > 0 && blank.Value is null;
+        this.GetControl<TextBlock>("Status").Text = blank.Value is not null ? $"Enter a name for sprite {blank.Key:X2}."
+            : edits.Count > 0 ? $"{edits.Count} sprite(s) edited, unsaved" : "";
     }
 
     /// <summary>Rebuild the tile list and pick <paramref name="select"/> again, the first as primary.</summary>
@@ -401,8 +430,7 @@ public partial class SpriteTilesWindow : Window
     private void OnRevert(object? sender, RoutedEventArgs e)
     {
         if (sprite is null || !edits.Remove(Number)) return;
-        this.GetControl<Button>("SaveButton").IsEnabled = edits.Count > 0;
-        this.GetControl<TextBlock>("Status").Text = edits.Count > 0 ? $"{edits.Count} sprite(s) edited, unsaved" : "";
+        UpdateSaveState();
         LoadSprite(sprite);
     }
 

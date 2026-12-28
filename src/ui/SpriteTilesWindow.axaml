@@ -35,9 +35,12 @@
 
     <Grid ColumnDefinitions="240,12,Auto,12,*">
       <DockPanel>
-        <CheckBox x:Name="IgnoreSprite" DockPanel.Dock="Bottom" Margin="0,8,0,0"
-                  Content="Ignore for placement"
-                  ToolTip.Tip="Hide this sprite from the level picker. Existing sprites stay visible."/>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" Spacing="5">
+          <TextBlock Classes="dim" Text="Sprite name"/>
+          <TextBox x:Name="SpriteName" AutomationProperties.Name="Sprite name"/>
+          <CheckBox x:Name="IgnoreSprite" Content="Ignore for placement"
+                    ToolTip.Tip="Hide this sprite from the level picker. Existing sprites stay visible."/>
+        </StackPanel>
         <ListBox x:Name="Sprites" Classes="mono panel">
           <ListBox.ItemTemplate>
             <DataTemplate>

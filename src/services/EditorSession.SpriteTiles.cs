@@ -4,6 +4,8 @@ namespace PipeDream.Services;
 /// own fields, decoded (the UI layer does not name SpriteRender.Oam).</summary>
 public sealed record SpriteTile(int X, int Y, int Tile, int Pal, bool Big, bool XFlip = false, bool YFlip = false);
 
+public sealed record SpriteTileEdit(string Name, List<SpriteTile> Tiles, int[][] Gfx, bool Ignored);
+
 // EditorSession — Debug ▸ Sprite tiles: reading and rewriting the sprite display table
 // (src/data/SpriteDisplay.json), which is what the level overlay and the sprite catalog draw
 // vanilla sprites from. The overlay itself lives in EditorSession.Sprites.cs.
@@ -15,6 +17,9 @@ public sealed partial class EditorSession
 
     public bool SpriteIgnored(int number)
         => SpriteDisplay.All.TryGetValue(number, out var e) && e.Ignored;
+
+    public SpriteTileEdit SpriteTileSettings(int number)
+        => new(SpriteDisplay.NameOf(number), SpriteTilesOf(number), SpriteGfxOf(number), SpriteIgnored(number));
 
     public List<SpriteTile> SpriteTilesOf(int number)
         => SpriteDisplay.All.TryGetValue(number, out var e)
@@ -66,21 +71,22 @@ public sealed partial class EditorSession
 
     /// <summary>
     /// Write edited sprites back to src/data/SpriteDisplay.json in the source tree and swap the
-    /// table in live, so the level and the catalog redraw with them now. Name and hitbox stay as
-    /// they were. Returns the problem, or null. Dev-only: a shipped build has no source tree to
+    /// table in live, so the level and the catalog redraw with them now. Hitboxes stay unchanged.
+    /// Returns the problem, or null. Dev-only: a shipped build has no source tree to
     /// write to.
     /// </summary>
-    public string? SaveSpriteTiles(IReadOnlyDictionary<int, (List<SpriteTile> Tiles, int[][] Gfx, bool Ignored)> edits)
+    public string? SaveSpriteTiles(IReadOnlyDictionary<int, SpriteTileEdit> edits)
     {
         if (SpriteDisplaySource() is not { } path) return "src/data/SpriteDisplay.json was not found above the app folder.";
         var table = new Dictionary<int, SpriteDisplay.Entry>(SpriteDisplay.All);
-        foreach (var (num, (tiles, gfx, ignored)) in edits)
+        foreach (var (num, edit) in edits)
             if (table.TryGetValue(num, out var e))
                 table[num] = e with
                 {
-                    Oam = tiles.Select(t => SpriteDisplay.MakeOam(t.X, t.Y, t.Tile, t.Pal, t.Big, t.XFlip, t.YFlip)).ToArray(),
-                    Req = gfx,
-                    Ignored = ignored,
+                    Name = edit.Name,
+                    Oam = edit.Tiles.Select(t => SpriteDisplay.MakeOam(t.X, t.Y, t.Tile, t.Pal, t.Big, t.XFlip, t.YFlip)).ToArray(),
+                    Req = edit.Gfx,
+                    Ignored = edit.Ignored,
                 };
         try { File.WriteAllText(path, SpriteDisplay.Serialize(table)); }
         catch (Exception ex) when (FileProblem.IsFile(ex)) { return ex.Message; }

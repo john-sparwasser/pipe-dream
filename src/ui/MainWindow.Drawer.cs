@@ -306,10 +306,11 @@ public partial class MainWindow
         string? armedLabel = (spriteList.SelectedItem as CatalogRow)?.Label;
         spriteList.ItemsSource = loadedOnly.IsChecked == true
             ? spriteCatalog.Where(i => i.Loaded).ToList() : spriteCatalog;
-        // Re-select whatever was armed, so toggling the filter does not silently unarm it. A
-        // custom sprite shares its number with SMW's, so the label tells them apart.
+        // Vanilla names can change in Debug. Only custom sprites need a label to distinguish
+        // multiple entries for the same slot and extra bits.
         spriteList.SelectedItem = spriteList.ItemsSource!.Cast<CatalogRow>()
-                                            .FirstOrDefault(i => i.Number == armed && (armedLabel is null || i.Label == armedLabel));
+            .FirstOrDefault(i => i.Number == armed && i.Item.Extra == armedData.Extra
+                              && (armedData.Extra < 2 || armedLabel is null || i.Label == armedLabel));
         canvas.CatalogSprite = armed;
         canvas.CatalogSpriteData = armedData;
     }

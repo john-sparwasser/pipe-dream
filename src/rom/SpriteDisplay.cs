@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace PipeDream;
@@ -166,7 +167,8 @@ public static class SpriteDisplay
     {
         var sb = new System.Text.StringBuilder();
         sb.Append($"    \"{n:X2}\": {{\n");
-        sb.Append($"      \"name\": \"{e.Name.Replace("\\", "\\\\").Replace("\"", "\\\"")}\",\n");
+        var name = JsonEncodedText.Encode(e.Name, JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+        sb.Append($"      \"name\": \"{name}\",\n");
         if (e.Ignored) sb.Append("      \"ignored\": true,\n");
         var tiles = e.Oam.Select(o =>
         {

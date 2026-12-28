@@ -73,6 +73,10 @@ public class SpecTests
         Assert.True(saved[0x05].Ignored);
         saved[0x05] = saved[0x05] with { Ignored = false };
         Assert.Equal(original, SpriteDisplay.Serialize(saved));
+
+        const string renamed = "Koopa's \"red\" shell \\ test\t& café";
+        table[0x05] = e with { Name = renamed };
+        Assert.Equal(renamed, SpriteDisplay.Parse(SpriteDisplay.Serialize(table))[0x05].Name);
     }
 
     /// <summary>Debug ▸ Sprite tiles writes the table back through Serialize: the shipped file must

@@ -41,7 +41,9 @@ Sprite keys are the **sprite-list numbers** in hex: `00`-`C8` are regular sprite
 `(num-$DA)+4` at status 9, CONTRACT §14).
 
 ### `name`
-Display name (shown in the catalog). Free text.
+Edit **Sprite name** in **Debug ▸ Sprite tiles**. The list updates as you type.
+**Save** updates the display name across projects. The sprite number stays the same.
+**Revert sprite** discards all unsaved edits to the selected sprite.
 
 ### `ignored`
 Set **Ignore for placement** in **Debug ▸ Sprite tiles** and save to write `"ignored": true`.

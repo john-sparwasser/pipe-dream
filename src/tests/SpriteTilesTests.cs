@@ -48,6 +48,53 @@ public class SpriteTilesTests(ITestOutputHelper log)
     }
 
     [AvaloniaFact]
+    public void a_rename_updates_the_row_and_stays_with_its_sprite_until_reverted()
+    {
+        if (!File.Exists(Vanilla)) { log.WriteLine("SKIP: no ROM"); return; }
+        var s = new EditorSession();
+        Assert.True(s.OpenRom(Vanilla));
+        s.ShowLevel(0x105);
+        var w = new SpriteTilesWindow(s);
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+        var list = w.GetControl<ListBox>("Sprites");
+        var name = w.GetControl<TextBox>("SpriteName");
+        var save = w.GetControl<Button>("SaveButton");
+        var row = Assert.IsType<SpriteTilesWindow.Row>(list.SelectedItem);
+        string original = row.Name;
+        Assert.Equal(original, name.Text);
+        Assert.False(save.IsEnabled);
+
+        name.Focus();
+        name.SelectAll();
+        w.KeyTextInput("New name");
+        Assert.Equal($"{row.Number:X2}  New name", row.Label);
+        Assert.True(save.IsEnabled);
+        list.SelectedIndex = 1;
+        string second = Assert.IsType<SpriteTilesWindow.Row>(list.SelectedItem).Name;
+        name.Undo();
+        Assert.Equal(second, name.Text);
+        name.Text = "   ";
+        list.SelectedIndex = 0;
+        Dispatcher.UIThread.RunJobs();
+        Assert.False(save.IsEnabled);
+        Assert.Contains("01", w.GetControl<TextBlock>("Status").Text);
+        Assert.Equal("New name", name.Text);
+        Assert.Equal(original, s.SpriteTileSettings(row.Number).Name);
+
+        var revert = w.GetControl<Button>("RevertSprite");
+        list.SelectedIndex = 1;
+        revert.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.True(save.IsEnabled);
+        list.SelectedIndex = 0;
+        revert.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(original, name.Text);
+        Assert.Equal(original, row.Name);
+        Assert.False(save.IsEnabled);
+        w.Close();
+    }
+
+    [AvaloniaFact]
     public void ignore_for_placement_follows_the_sprite_and_reverts_with_its_edits()
     {
         if (!File.Exists(Vanilla)) { log.WriteLine("SKIP: no ROM"); return; }
