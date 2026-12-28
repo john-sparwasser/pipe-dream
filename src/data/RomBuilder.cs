@@ -50,7 +50,7 @@ internal static class RomBuilder
     private static bool IsCustom(ProjectFile data, int level, Sprite s)
         => s.Extra >= 2 && (data.SpriteSlots.ContainsKey($"{s.Number:X2}") || data.SpriteSlots.ContainsKey($"{level:X3}:{s.Number:X2}"));
     /// <summary>Whether a project's level key names a real level.</summary>
-    private static bool IsLevelKey(string key, out int level)
+    internal static bool IsLevelKey(string key, out int level)
     {
         level = -1;
         return int.TryParse(key, System.Globalization.NumberStyles.HexNumber, null, out level)
@@ -218,7 +218,7 @@ internal static class RomBuilder
     /// </summary>
     private static string? InsertMusic(Rom rom, Project project, List<PatchInsert.Owned> owned, List<string> warnings)
     {
-        if (project.Data.Music.SongList.Count == 0) return null;
+        if (project.Data.Music.SongList.Count == 0 && !LevelMusic.Any(project.Data)) return null;
         if (!Asar.Available) { warnings.Add("music skipped (Asar library not found)"); return null; }
         var r = MusicInsert.Insert(rom, project.Data);
         if (!r.Ok) return "build failed: music: " + string.Join("; ", r.Errors);

@@ -6,7 +6,7 @@ using Avalonia.Layout;
 namespace PipeDream.Ui;
 
 // MainWindow — the level bar's UberASM and Music drop-downs: what level code this level runs (its line in the UberASM list)
-// and which of the header's eight songs it plays. Each is filled as it opens, so it always shows the project as it is. The
+// and which song it plays. Each is filled as it opens, so it always shows the project as it is. The
 // UberASM window and Level Properties edit the same things in full.
 public partial class MainWindow
 {
@@ -43,30 +43,34 @@ public partial class MainWindow
         panel.Children.Add(manage);
     }
 
-    /// <summary>The header's eight songs, named by the project's (or SMW's numbers), the level's own picked; picking one sets the
-    /// header as Level Properties does.</summary>
+    /// <summary>A list of every song the level can play (the project's, or SMW's), the one it plays picked. Below it, the way to the
+    /// songs themselves (ASM ▸ Music…).</summary>
     private void OnLevelMusicOpening(object? sender, EventArgs e)
     {
         if (sender is not Flyout { Content: StackPanel panel } flyout) return;
         panel.Children.Clear();
         panel.Children.Add(Heading($"Music — level {session.LevelNum:X}"));
-        if (session.Header is not { } header) { panel.Children.Add(Note("Open a level first.")); return; }
-        var names = session.LevelOptionChoices.Music;
-        for (int i = 0; i < names.Length; i++)
+        if (session.LevelSong is { } now)
         {
-            int choice = i;
-            var radio = new RadioButton { Content = names[i], GroupName = "LevelMusic", IsChecked = header.Music == i };
-            radio.IsCheckedChanged += (_, _) =>
+            var choices = session.LevelSongChoices;
+            var songs = new ComboBox { ItemsSource = choices.Select(c => c.Label).ToList(), SelectedIndex = choices.ToList().FindIndex(c => c.Song == now),
+                                       HorizontalAlignment = HorizontalAlignment.Stretch };
+            ToolTip.SetTip(songs, "The song this level plays. A project song needs a number (Open Custom Music) to be listed.");
+            songs.SelectionChanged += (_, _) =>
             {
-                if (radio.IsChecked != true || session.Header is not { } h || h.Music == choice) return;
-                session.ApplyHeader(h with { Music = choice });
+                if (songs.SelectedIndex < 0) return;
+                session.SetLevelSong(choices[songs.SelectedIndex].Song);
                 AdoptSession();
                 UpdateTitle();
-                flyout.Hide();
             };
-            panel.Children.Add(radio);
+            panel.Children.Add(songs);
         }
-        panel.Children.Add(Note("The level header holds one of these eight; ASM ▸ Music… has the songs themselves."));
+        else panel.Children.Add(Note("Open a level first."));
+        // The songs are the project's, so without one there is nothing to open.
+        var manage = new Button { Content = "Open Custom Music", IsEnabled = session.HasProject,
+                                  HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 0) };
+        manage.Click += (s, a) => { flyout.Hide(); OnMusic(s, a); };
+        panel.Children.Add(manage);
     }
 
     private static TextBlock Heading(string text) => new() { Text = text, FontWeight = Avalonia.Media.FontWeight.SemiBold };

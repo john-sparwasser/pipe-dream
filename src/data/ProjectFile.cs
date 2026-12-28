@@ -250,6 +250,9 @@ public sealed class ProjectFile
         /// Lunar Magic's method-2 bytes), or null
         /// to keep the base ROM's.</summary>
         public string? MainEntrance { get; set; }
+        /// <summary>The song the level plays instead of its header's, by the number the Music window shows
+        /// (<see cref="LevelMusic"/>), or null for the header's.</summary>
+        public int? Song { get; set; }
         public List<ObjectDto> Objects { get; set; } = new();
         /// <summary>Layer-2 object stream, or null to keep whatever the base ROM has. A
         /// non-null list also selects object mode: the build writes a real bank into the

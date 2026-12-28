@@ -29,7 +29,7 @@ our canvas and gesture layer (`Gestures.cs`, `Overlay.cs`) and are not listed it
 | Main / secondary entrances (`level_main_entrance`, `level_second_entrance`) | partial | ROM side complete (v10/v21/v22, `MainEntrance.cs`); UI is the Entrances canvas mode, no dialog |
 | Super GFX Bypass (`level_super_bypass`) | done | drawer GFX slots; LM's dialog round-trips (v20) |
 | FG/SP GFX bypass (`level_bypass_fg`, `level_bypass_sp`) | done | same records |
-| **Music bypass** (`level_bypass_music`) | **missing** | nothing in `src/` addresses music |
+| **Music bypass** (`level_bypass_music`) | partial | the level bar's Music drop-down; our own hook and table (`data/LevelMusic.cs`), so LM's bypass in a base is not read and LM does not see ours. Its custom time limit is missing |
 | Layer 3 GFX + settings (`level_layer3_*`) | done | `Layer 3 Options`, prep v14/v15/v16 |
 | Map16 for BG (`level_map16_bg`) | partial | BG mode renders it; no dedicated editor |
 | ExAnimation (`level_extend_ani`, `level_ex20*`) | done | Anim mode, prep v11/v17 |

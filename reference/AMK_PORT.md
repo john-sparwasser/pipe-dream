@@ -195,6 +195,10 @@ lays it out). The overworld has no music picker to name.
   sizes, an ARAM usage bar, and Open in your editor, as blocks and sprites have.
 - Music names in the level header and the overworld pickers come from the list instead of numbers. (Done for the level header;
   the overworld has no music picker yet.)
+- A level plays any of the project's songs, not only its header's eight (`data/LevelMusic.cs`, `data/musicdriver/level.asm`): a `JSL`
+  at `$058551` reads a byte per level by `$010B`. SMW plays nothing from `$40` up out of `$0DDA` (`$00972B`; bits 6 and 7 are flags), so
+  such a song goes through it as a free number under `$40` and the NMI puts the real one back. Checked in Mesen on level `$105`,
+  with SMW's songs and with song `$50`; on SA-1 in the interpreter only.
 - Build runs music after patches and blocks, before sprites; its status and warnings show in the
   build panel.
 

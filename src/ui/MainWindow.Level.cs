@@ -403,7 +403,7 @@ public partial class MainWindow
         string uberLine = session.UberLine("level", session.LevelNum);
         var dlg = new LevelPropertiesWindow(header, entrance, session.HasHeaderOverride, session.LevelOptionChoices,
             session.HasProject ? (uberLine, session.UberLine("level", UberEntry.All)) : null,
-            (session.Layer2Editable, session.Layer2Editable && !session.Layer2FromProject));
+            (session.Layer2Editable, session.Layer2Editable && !session.Layer2FromProject), session.LevelOwnSongLabel);
         await dlg.ShowDialog(this);
 
         if (dlg.RevertRequested)

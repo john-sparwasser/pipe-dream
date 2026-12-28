@@ -26,7 +26,15 @@ public static class MusicInsert
         var warnings = new List<string>();
         Result Fail(params string[] e) => new(false, e, [.. warnings], [], 0, new Dictionary<string, int>());
         var slots = m.SongList.Where(s => s.Number is > 0 and < 0xFF).OrderBy(s => s.Number).ToList();
-        if (slots.Count == 0) return new(true, [], [], [], 0, new Dictionary<string, int>());
+        var (levelAsm, highSong, levelError) = LevelMusic.Source(rom, data, warnings);
+        if (levelError is not null) return Fail(levelError);
+        if (slots.Count == 0)                                     // SMW's own music, though a level may choose among it
+        {
+            if (levelAsm.Length == 0) return new(true, [], [.. warnings], [], 0, new Dictionary<string, int>());
+            string path = Path.Combine(VirtualDir, "level.asm");
+            var l = Asar.Patch(rom, path, new Dictionary<string, byte[]> { [path] = Encoding.UTF8.GetBytes(levelAsm) });
+            return l.Ok ? new(true, [], [.. warnings], l.Blocks, 0, l.Labels) : Fail([.. l.Errors.Select(e => "the levels' songs: " + e)]);
+        }
 
         if (ForeignSoundCode(rom) is { } at)
             return Fail([$"the ROM's sound code at ${at:X6} is not SMW's (AddmusicK or another music patch already in it?): build from a ROM without one"]);
@@ -53,7 +61,7 @@ public static class MusicInsert
         // The patch, with every block an in-memory file of its own in its own free space.
         var mem = new Dictionary<string, byte[]>();
         void Put(string name, byte[] bytes) => mem[Path.Combine(VirtualDir, name)] = bytes;
-        var asm = new StringBuilder(MusicEngine.Source("snes.asm"));
+        var asm = new StringBuilder($"!HighSong = ${highSong:X2}\n").Append(MusicEngine.Source("snes.asm"));
         void List(string label, List<byte[]> blocks, string prefix)
         {
             asm.Append($"\nfreedata\n{label}:\n    db {blocks.Count + 1}\n");
@@ -73,6 +81,7 @@ public static class MusicInsert
         asm.Append("Global:\n");
         for (int n = 0; n < 256; n++) asm.Append($"    db {(globals.Any(g => g.Number == n) ? 1 : 0)}\n");
         Renumber(rom, asm, warnings);
+        asm.Append(levelAsm);
         Put("music.asm", Encoding.UTF8.GetBytes(asm.ToString()));
 
         var r = Asar.Patch(rom, Path.Combine(VirtualDir, "music.asm"), mem);

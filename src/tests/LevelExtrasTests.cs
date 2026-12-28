@@ -30,17 +30,22 @@ public class LevelExtrasTests
     }
 
     [Avalonia.Headless.XUnit.AvaloniaFact]
-    public void the_music_drop_down_picks_the_headers_song()
+    public void the_music_drop_down_picks_the_levels_song()
     {
         if (Open() is not var (w, s)) return;
-        var radios = Drop(w, "LevelMusicButton").Children.OfType<RadioButton>().ToList();
-        Assert.Equal(8, radios.Count);
-        int now = s.Header!.Value.Music;
-        Assert.True(radios[now].IsChecked);
-        int other = (now + 1) % 8;
-        radios[other].IsChecked = true;
+        var panel = Drop(w, "LevelMusicButton");
+        var songs = Assert.Single(panel.Children.OfType<ComboBox>());
+        Assert.Equal(8, songs.ItemCount);                       // no project to keep another song in: the header's eight
+        var choices = s.LevelSongChoices;
+        Assert.Equal(s.LevelSong, choices[songs.SelectedIndex].Song);
+        int other = (songs.SelectedIndex + 1) % 8;
+        songs.SelectedIndex = other;
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(other, s.Header!.Value.Music);
+        Assert.Equal(choices[other].Song, s.LevelSong);
+        // Below the list, the way to the project's songs: nothing to open without a project.
+        var open = Assert.IsType<Button>(panel.Children[^1]);
+        Assert.Equal("Open Custom Music", open.Content);
+        Assert.Equal(s.HasProject, open.IsEnabled);
         w.Close();
     }
 

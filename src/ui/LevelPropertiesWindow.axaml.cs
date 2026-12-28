@@ -38,22 +38,25 @@ public partial class LevelPropertiesWindow : Window
     public bool? AppliedLayer2Objects { get; private set; }
 
     private bool layer2Objects, layer2Locked;
+    private string? ownSong;
 
     public LevelPropertiesWindow() => AvaloniaXamlLoader.Load(this);
 
     /// <summary>The choice lists come in already resolved: several are read out of the ROM's
     /// own tables, and this layer holds no ROM (see EditorSession.LevelOptionChoices).</summary>
     /// <param name="uber">The level's UberASM line and what <c>*</c> runs before it (null: not offered, no project).</param>
+    /// <param name="ownSong">The song the level plays instead of its header's, as a list shows it, or null.</param>
     /// <param name="layer2">Whether layer 2 is objects, and whether that is the ROM's own (so it cannot be dropped).</param>
     public LevelPropertiesWindow(LevelHeader h, MainEntrance e, bool headerOverridden,
                                  Services.LevelChoices c, (string Line, string Star)? uber = null,
-                                 (bool Objects, bool Locked) layer2 = default) : this()
+                                 (bool Objects, bool Locked) layer2 = default, string? ownSong = null) : this()
     {
         header = h;
         entry = e;
         hasHeaderOverride = headerOverridden;
         choices = c;
         this.uber = uber;
+        this.ownSong = ownSong;
         (layer2Objects, layer2Locked) = layer2;
         Build();
         var sv = this.GetControl<ScrollViewer>("FieldsScroll");
@@ -156,6 +159,13 @@ public partial class LevelPropertiesWindow : Window
     {
         H(Section("Play"));
         H(Choice("Music", header.Music, choices.Music, SetH(v => header with { Music = v })));
+        if (ownSong is not null)
+        {
+            var note = new TextBlock { Text = $"not played: the level has its own song, {ownSong}. Picking another here replaces it.", Margin = new Thickness(LabelWidth + 6, 0, 0, 0),
+                                       TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 370, HorizontalAlignment = HorizontalAlignment.Left };
+            note.Classes.Add("label");
+            H(note);
+        }
         H(Choice("Time", header.Time, choices.Time, SetH(v => header with { Time = v })));
         H(Choice("Item memory", header.ItemMemory, LevelOptions.ItemMemory, SetH(v => header with { ItemMemory = v })));
     }

@@ -625,6 +625,8 @@ public sealed partial class EditorSession
     private void SetHeader(LevelHeader header)
     {
         StashCurrent();
+        // A song picked in the header is the one to play: the level's own would hide it.
+        if (header.Music != Header?.Music && Project?.Data.LevelOrNull(LevelNum) is { } state) state.Song = null;
         Rom!.LevelHeaderOverrides[LevelNum] = header.ToBytes();
         ShowLevel(LevelNum);
         Project?.MarkDirty();

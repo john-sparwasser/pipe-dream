@@ -2,7 +2,7 @@
 ; our engine (data/musicdriver/main.asm). Written for this project from SMW's disassembly (reference/smw-disasm/bank_00.asm)
 ; and the SPC700 boot ROM's documented protocol; no part of AddmusicK's patch is used. LoROM or SA-1. data/MusicInsert.cs assembles
 ; it with the tables after it: BootList (power-on), SongLists (a long pointer per song number, 0 for none) and Global (1 per
-; song number that is always in ARAM).
+; song number that is always in ARAM). It defines !HighSong first, and level.asm, which says what that is, comes last.
 ;
 ; An upload is a block list: a count, then a long pointer per block; a block is a length, an ARAM address and that many bytes
 ; (a length of 0: the address is where the SPC jumps). Lists, not one stream, because a song and its samples outgrow a bank.
@@ -19,6 +19,7 @@ endif
 
 !Loaded = $1DFD|!addr                   ; the local song in ARAM (0: none), and the song asked of the engine until it says it
 !Pending = $1DFE|!addr                  ; has it ($1DFD-$1DFF were the old sound code's own, which this replaces)
+!LevelSong = $1DFF|!addr                ; the song !HighSong stands for (level.asm)
 !Sfx1 = $1DF9|!addr                     ; SMW's sound ports: effects, the song, more effects
 !Sfx2 = $1DFA|!addr
 !Song = $1DFB|!addr
@@ -77,6 +78,12 @@ Nmi:
     LDA !Song
     BEQ .effects
     STZ !Song
+    if !HighSong
+        CMP #!HighSong
+        BNE +
+        LDA !LevelSong
++
+    endif
     STA !Pending
     TAX
     LDA.l Global,x

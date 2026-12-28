@@ -41,6 +41,39 @@ public sealed partial class EditorSession
         return $"song {n:X2}, " + (slot is null ? "not in the project (the music fades)" : Path.GetFileNameWithoutExtension(slot.Path));
     }
 
+    /// <summary>The song this level plays, by AddmusicK's number: its own, or its header's.</summary>
+    public int? LevelSong => LevelOwnSong ?? (Rom is { } r && Header is { } h ? LevelMusic.HeaderSong(r, h.Music) : null);
+
+    private int? LevelOwnSong => Project?.Data.LevelOrNull(LevelNum)?.Song;
+
+    /// <summary>What Level Properties says beside the header's music when the level plays a song of its own instead, or null.</summary>
+    public string? LevelOwnSongLabel => LevelOwnSong is { } song ? LevelMusic.Label(Project!.Data, song) : null;
+
+    /// <summary>The songs this level can play, the header's eight first: the project's, or SMW's when it has none. The one it plays
+    /// now is always there, in the project or not. Without a project there is nowhere to keep another, so only the eight.</summary>
+    public IReadOnlyList<(int Song, string Label)> LevelSongChoices
+    {
+        get
+        {
+            if (Rom is not { } rom || LevelSong is not { } now) return [];
+            var eight = Enumerable.Range(0, 8).Select(i => LevelMusic.HeaderSong(rom, i)).ToList();
+            var all = Project is null ? eight : LevelMusic.Available(Project.Data).Append(now);
+            return all.Distinct().Select(s => (Song: s, Label: LevelMusic.Label(Project?.Data, s)))
+                      .OrderBy(c => !eight.Contains(c.Song)).ThenBy(c => c.Label, StringComparer.Ordinal).ToList();    // a label starts with its number
+        }
+    }
+
+    /// <summary>Make the level play <paramref name="song"/>: through its header when that has it, else as the level's own.</summary>
+    public void SetLevelSong(int song)
+    {
+        if (Rom is not { } rom || Header is not { } header || layer1 is null || song == LevelSong) return;
+        int index = Enumerable.Range(0, 8).Where(i => LevelMusic.HeaderSong(rom, i) == song).DefaultIfEmpty(-1).First();
+        if (index < 0 && Project is null) return;
+        StashCurrent();                                    // makes the level's entry; one made bare would build an empty level
+        if (Project is not null) Project.Data.Level(LevelNum).Song = index < 0 ? song : null;
+        if (index >= 0 && LevelMusic.HeaderSong(rom, header.Music) != song) SetHeader(header with { Music = index });
+    }
+
     /// <summary>The project's samples and banks, by path.</summary>
     public IReadOnlyList<SampleInfo> MusicSamples
         => Project?.Data.Music.Samples.OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase)
@@ -102,6 +135,8 @@ public sealed partial class EditorSession
         var mine = m.SongList.Where(s => s.Path == path).ToList();
         if (mine.Count == 1 && mine[0].Number == number && mine[0].Global == global) return Status;
         m.SongList.RemoveAll(s => s.Path == path);
+        // The levels that play it go on playing it. (Not those that play it through their header: SMW's number is that one's.)
+        foreach (var level in Project.Data.Levels.Values.Where(l => mine.Any(s => s.Number == l.Song))) level.Song = number;
         m.SongList.Add(new MusicState.SongSlot { Number = number, Path = path, Global = global });
         m.SongList.Sort((a, b) => a.Number.CompareTo(b.Number));
         return Report2(Dirty2($"{path} is {(global ? "global" : "local")} {number:X2}"));
