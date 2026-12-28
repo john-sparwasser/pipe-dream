@@ -89,20 +89,20 @@ public partial class MainWindow
 
         owTransitionDest.Text = t switch
         {
-            null => "Nowhere yet. Pick a destination to link it.",
+            null => "Nowhere yet.",
             { Location: true } => $"Its own tile: a location teleport, index {t.Value.Slot:X2}, the spot a level's secondary exit can name.",
             { } d => $"{OwTransitionName(d.DestX, OwRow(d.DestY, d.DestSubmapMap))} — index {d.Slot:X2}, " + OwWayBack(x, y, d),
         };
         owTransitionGo.IsEnabled = t is { Location: false };
         var from = session.OwTransitionsInto(x, y);
-        owTransitionFrom.Text = from.Count == 0 ? "Nothing leads here."
+        owTransitionFrom.Text = from.Count == 0 ? "No incoming links."
             : string.Join("\n", from.Select(f => $"{OwTransitionName(f.X, OwRow(f.Y, f.SubmapMap))} — index {f.Slot:X2}"));
 
         // The index is only where the entry sits in its table — the game finds it by its tile — so
         // it is read off, not chosen. A level's secondary exit naming a warp is the one use of it.
-        owTransitionIndex.Text = t is not { } u ? "A slot in its table is taken when it is linked."
+        owTransitionIndex.Text = t is not { } u ? "Link a destination to assign an index."
             : u.Exit ? $"Exit path index {u.Slot:X2}."
-            : $"Warp index {u.Slot:X2} — the number a level's secondary exit uses to come out here.";
+            : $"Secondary exits use warp index {u.Slot:X2} to reach this tile.";
         owTransitionFilling = true;
         // The way through an exit tile: the stored one once linked; before that, the choice the
         // link will use, which starts as the map's own reading.

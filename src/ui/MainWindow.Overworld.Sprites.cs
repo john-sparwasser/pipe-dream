@@ -175,10 +175,9 @@ public partial class MainWindow
             owSpriteExtra.Text = string.Join(' ', s.Extra.Select(b => $"{b:X2}"));
         }
         var code = session.OwSpriteCode;
-        owSpriteNote.Text = $"{session.OwSprites.Count} custom sprites on the overworld, up to {Overworld.MaxSpritesPerSubmap} a submap. "
-                          + (code.Count == 0 ? "They run in game once their code is in: add it in Sprite code… (kind Overworld) and give it a slot."
-                                             : "The build inserts this code with BOWSIE's overworld sprite system. A sprite whose code has a look "
-                                               + "(Edit config: BOWSIE's .json, picked up at import) draws with it here:");
+        owSpriteNote.Text = $"{session.OwSprites.Count} custom sprites · Max {Overworld.MaxSpritesPerSubmap} per submap. "
+                          + (code.Count == 0 ? "To run a sprite in game, add its code in Sprite code and assign a slot."
+                                             : "The build uses BOWSIE. Edit the sprite’s JSON config to change its preview.");
         owSpriteCodeList.Text = string.Join('\n', code.Select(e => $"{e.Key:X2}  {e.Value}"));
         owSpriteCodeList.IsVisible = code.Count > 0;
         RefreshOwNote();                            // it names the armed number

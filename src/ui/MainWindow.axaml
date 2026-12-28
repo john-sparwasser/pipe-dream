@@ -348,6 +348,26 @@
     <Style Selector="GridSplitter:pointerover">
       <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
     </Style>
+
+    <!-- The right-hand inspectors share dialog metrics below their compact toolbars. -->
+    <Style Selector="Border.inspector, StackPanel#OwEventList">
+      <Setter Property="TextElement.FontSize" Value="13"/>
+    </Style>
+    <Style Selector="Border.inspector TextBlock.dim">
+      <Setter Property="LineHeight" Value="17"/>
+    </Style>
+    <Style Selector="Border.inspector TextBox.mono">
+      <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
+    </Style>
+    <Style Selector="StackPanel.inspectorBody ToggleButton:not(:checked)">
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/>
+    </Style>
+    <Style Selector="StackPanel.inspectorBody Button, StackPanel.inspectorBody ToggleButton">
+      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
   </Window.Styles>
 
   <DockPanel>
@@ -1372,7 +1392,7 @@
           </Border>
           <!-- Sprites tab: the number a right-click places, and the picked sprite's fields. Shown
                on that tab alone. -->
-          <Border x:Name="OwSpritePanel" DockPanel.Dock="Right" Classes="panel" BorderThickness="1,0,0,0"
+          <Border x:Name="OwSpritePanel" DockPanel.Dock="Right" Classes="panel inspector" BorderThickness="1,0,0,0"
                   Width="300" IsVisible="False">
             <DockPanel>
               <Border DockPanel.Dock="Top" Classes="panel bar" BorderThickness="0,0,0,1" Padding="10,6">
@@ -1381,7 +1401,7 @@
                   <TextBlock x:Name="OwSpriteTitle" Classes="subject"/>
                 </StackPanel>
               </Border>
-              <StackPanel Margin="12,10" Spacing="8">
+              <StackPanel Classes="inspectorBody" Margin="12" Spacing="10">
                 <DockPanel ToolTip.Tip="Sprite number, 01-7F hex: the slot the overworld sprite system runs it from">
                   <TextBlock DockPanel.Dock="Left" Text="Number" Width="90" VerticalAlignment="Center"/>
                   <TextBox x:Name="OwSpriteNumber" Classes="mono"/>
@@ -1399,7 +1419,7 @@
                     <TextBlock DockPanel.Dock="Left" Text="Z" Width="90" VerticalAlignment="Center"/>
                     <TextBox x:Name="OwSpriteZ" Classes="mono"/>
                   </DockPanel>
-                  <DockPanel ToolTip.Tip="The sprite's extra bytes, hex. How many it takes is the ROM's size table's say for its number">
+                  <DockPanel ToolTip.Tip="Extra bytes in hex. The ROM’s size table sets the count.">
                     <TextBlock DockPanel.Dock="Left" Text="Extra bytes" Width="90" VerticalAlignment="Center"/>
                     <TextBox x:Name="OwSpriteExtra" Classes="mono"/>
                   </DockPanel>
@@ -1410,7 +1430,7 @@
                 <TextBlock x:Name="OwSpriteNote" Classes="dim" TextWrapping="Wrap"/>
                 <TextBlock x:Name="OwSpriteCodeList" Classes="mono" TextWrapping="Wrap"/>
                 <Button x:Name="OwSpriteCodeOpen"
-                        ToolTip.Tip="Custom sprites, set to the Overworld kind: add a sprite's ASM with New… or Import…, then give it a slot (overworld 01-7E). The build inserts them with BOWSIE's overworld sprite system">
+                        ToolTip.Tip="Add or import sprite ASM under Overworld and assign a slot (01–7E). The build uses BOWSIE.">
                   <TextBlock Text="Sprite code…" VerticalAlignment="Center"/>
                 </Button>
               </StackPanel>
@@ -1419,7 +1439,7 @@
           <!-- Transitions tab, with a star, pipe or exit tile picked: where it leads, what leads
                to it, and Lunar Magic's link settings for it. Hidden otherwise, as the events
                drawer is, so the map keeps its width. -->
-          <Border x:Name="OwTransitionPanel" DockPanel.Dock="Right" Classes="panel" BorderThickness="1,0,0,0"
+          <Border x:Name="OwTransitionPanel" DockPanel.Dock="Right" Classes="panel inspector" BorderThickness="1,0,0,0"
                   Width="340" IsVisible="False">
             <DockPanel>
               <Border DockPanel.Dock="Top" Classes="panel bar" BorderThickness="0,0,0,1" Padding="10,6">
@@ -1429,33 +1449,33 @@
                 </StackPanel>
               </Border>
               <ScrollViewer>
-                <StackPanel Margin="12,10" Spacing="10">
+                <StackPanel Classes="inspectorBody" Margin="12" Spacing="10">
                   <StackPanel Spacing="4">
-                    <TextBlock Text="Leads to" Classes="dim"/>
+                    <TextBlock Text="Leads to" Classes="subject"/>
                     <TextBlock x:Name="OwTransitionDest" TextWrapping="Wrap"/>
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <!-- Pick arms the map: every tile this one can link to lights, and the next
                            click on one links them, as the settings below say. -->
                       <ToggleButton x:Name="OwTransitionPick" Classes="mode" Click="OnOwTransitionPick"
-                                    ToolTip.Tip="Pick the tile this one leads to: click here, then click it on the map. Esc calls it off">
+                                    ToolTip.Tip="Click the destination on the map. Press Esc to cancel.">
                         <TextBlock Text="Pick destination…" VerticalAlignment="Center"/>
                       </ToggleButton>
                       <Button x:Name="OwTransitionGo" Click="OnOwTransitionGo"
-                              ToolTip.Tip="Scroll the map to where this tile leads, and pick that tile">
-                        <TextBlock Text="Go there" VerticalAlignment="Center"/>
+                              ToolTip.Tip="Select the destination on the map">
+                        <TextBlock Text="Go to tile" VerticalAlignment="Center"/>
                       </Button>
                     </StackPanel>
                   </StackPanel>
                   <StackPanel Spacing="4">
-                    <TextBlock Text="Comes from" Classes="dim"/>
+                    <TextBlock Text="Comes from" Classes="subject"/>
                     <TextBlock x:Name="OwTransitionFrom" TextWrapping="Wrap"/>
                   </StackPanel>
                   <!-- Lunar Magic's Link Star/Pipe/Exit Tiles dialog, as settings on the tile. -->
                   <StackPanel Spacing="6">
-                    <TextBlock Text="Settings" Classes="dim"/>
+                    <TextBlock Text="Settings" Classes="subject"/>
                     <CheckBox x:Name="OwTransitionTwoWay" IsChecked="True"
-                              Content="Two-way: the tile it leads to leads back here"
-                              ToolTip.Tip="Off is Lunar Magic's one-way link: this tile goes to the one you pick, and that tile keeps where it goes — several pipes into one, or a ring of three"/>
+                              Content="Two-way link"
+                              ToolTip.Tip="Link the destination back to this tile. Turn off to keep the destination’s existing link."/>
                     <!-- The slot the entry sits in. Read, not chosen: the game finds an entry by its
                          tile, not its number — only a level's secondary exit names a warp by it. -->
                     <TextBlock x:Name="OwTransitionIndex" Classes="dim" TextWrapping="Wrap"/>
@@ -1467,11 +1487,11 @@
                   </StackPanel>
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <Button x:Name="OwTransitionClear" Click="OnOwTransitionClear"
-                            ToolTip.Tip="Take this tile's transition away and leave the tile it leads to alone — Lunar Magic's No Setting">
+                            ToolTip.Tip="Remove only this link. Keep the return link.">
                       <TextBlock Text="Clear this end" VerticalAlignment="Center"/>
                     </Button>
                     <Button x:Name="OwTransitionUnlink" Click="OnOwTransitionUnlink"
-                            ToolTip.Tip="Take this tile's transition away, and the one coming back with it">
+                            ToolTip.Tip="Remove both links">
                       <TextBlock Text="Unlink both" VerticalAlignment="Center"/>
                     </Button>
                   </StackPanel>
@@ -1483,7 +1503,7 @@
           <!-- Events tab, with an event picked: its steps, in the order the game lays them. A
                drawer on the right rather than a list under the map, so the map keeps its height;
                hidden the rest of the time, so the map keeps its width. -->
-          <Border x:Name="OwEventPanel" DockPanel.Dock="Right" Classes="panel" BorderThickness="1,0,0,0"
+          <Border x:Name="OwEventPanel" DockPanel.Dock="Right" Classes="panel inspector" BorderThickness="1,0,0,0"
                   Width="340" IsVisible="False">
             <DockPanel>
               <Border DockPanel.Dock="Top" Classes="panel bar" BorderThickness="0,0,0,1" Padding="10,6">
@@ -1492,11 +1512,11 @@
                        piece as the event's last step. Clear takes every step off the event. -->
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
                     <ToggleButton x:Name="OwEventAdd" Classes="mode" Click="OnOwEventAdd"
-                                  ToolTip.Tip="Lay the drawer's armed piece as this event's next step: click here, then click where it should land">
+                                  ToolTip.Tip="Click the map to add the selected piece as the next step">
                       <TextBlock Text="Add" VerticalAlignment="Center"/>
                     </ToggleButton>
                     <Button x:Name="OwEventClear" Click="OnOwEventClear"
-                            ToolTip.Tip="Take every step off this event, so it lays nothing. Undo brings them back">
+                            ToolTip.Tip="Clear all steps. Undo restores them.">
                       <TextBlock Text="Clear" VerticalAlignment="Center"/>
                     </Button>
                   </StackPanel>

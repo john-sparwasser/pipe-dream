@@ -162,7 +162,7 @@ public partial class MainWindow
         int side = s.Size * 8;
         var picture = new PixelImage { Source = LevelBitmap.FromPixels(img, side, side), Zoom = 2, VerticalAlignment = VerticalAlignment.Center };
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
-        text.Children.Add(new TextBlock { Text = $"{i + 1}.  {s.Size}x{s.Size} piece 0x{s.Piece:X3}" });
+        text.Children.Add(new TextBlock { Text = $"{i + 1}.  {s.Size}×{s.Size} piece 0x{s.Piece:X3}" });
         var place = new TextBlock { Text = $"{EditorSession.OwEventStepPlace(s)}  ({s.Cx >> 1}, {(s.Cy >> 1) % Overworld.Rows})" };
         place.Classes.Add("dim");
         text.Children.Add(place);
@@ -170,8 +170,8 @@ public partial class MainWindow
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         row.Children.Add(SelectionBox.Over(picture, false));
         row.Children.Add(text);
-        var card = new Border { Child = row, Padding = new Thickness(8, 6), CornerRadius = new CornerRadius(4),
-                                Background = (IBrush)this.FindResource("SurfaceBrush")!, BorderThickness = new Thickness(1) };
+        var card = new Border { Child = row, Padding = new Thickness(8, 6), CornerRadius = new CornerRadius(6),
+                                BorderThickness = new Thickness(1) };
         OwFrame(card, owEventStep == i);
         // A press on the row picks the step; its buttons take their own presses, so they do not.
         card.PointerPressed += (_, _) => OwSelectEventStep(owEventStep == i ? null : i);
@@ -181,6 +181,7 @@ public partial class MainWindow
     /// <summary>Frame a row, and its picture with it, or take the frames off.</summary>
     private void OwFrame(Border card, bool picked)
     {
+        card.Background = (IBrush)this.FindResource(picked ? "SelectedRowBrush" : "SurfaceBrush")!;
         card.BorderBrush = picked ? (IBrush)this.FindResource("AccentBrush")! : Brushes.Transparent;
         foreach (var box in card.GetLogicalDescendants().OfType<SelectionBox>()) box.IsVisible = picked;
     }
@@ -202,7 +203,7 @@ public partial class MainWindow
     {
         Button Small(string label, string tip, bool enabled, Action act)
         {
-            var b = new Button { Content = label, Padding = new Thickness(6, 0), FontSize = 11, IsEnabled = enabled };
+            var b = new Button { Content = label, MinHeight = 24, Padding = new Thickness(6, 2), FontSize = 12, IsEnabled = enabled };
             ToolTip.SetTip(b, tip);
             b.Click += (_, _) => act();
             return b;
