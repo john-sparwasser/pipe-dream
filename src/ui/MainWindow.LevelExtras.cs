@@ -20,7 +20,7 @@ public partial class MainWindow
         if (!session.HasProject) { panel.Children.Add(Note("Open a project first.")); return; }
 
         var files = session.UberFiles.Where(f => f.Path.StartsWith("level/") && f.Path.EndsWith(".asm", StringComparison.OrdinalIgnoreCase)).ToList();
-        if (files.Count == 0) panel.Children.Add(Note("The project has no level code yet."));
+        if (files.Count == 0) panel.Children.Add(Note("No level code in this project."));
         var mine = session.UberCalls("level", session.LevelNum);
         foreach (var f in files)
         {
@@ -54,7 +54,7 @@ public partial class MainWindow
             var choices = session.LevelSongChoices;
             var songs = new ComboBox { ItemsSource = choices.Select(c => c.Label).ToList(), SelectedIndex = choices.ToList().FindIndex(c => c.Song == now),
                                        HorizontalAlignment = HorizontalAlignment.Stretch };
-            ToolTip.SetTip(songs, "The song this level plays. A project song needs a number (Open Custom Music) to be listed.");
+            ToolTip.SetTip(songs, "Assign a number in Custom Music to list a project song here.");
             songs.SelectionChanged += (_, _) =>
             {
                 if (songs.SelectedIndex < 0) return;

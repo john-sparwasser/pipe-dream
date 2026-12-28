@@ -6,7 +6,7 @@ using PipeDream.Services;
 
 namespace PipeDream.Ui;
 
-/// <summary>Name a new library block and pick its icon. Okay adds it from the template (Edit then
+/// <summary>Name a new library block and pick its icon. Create adds it from the template (Edit then
 /// opens that boilerplate); Cancel, Esc and closing add nothing. <see cref="Made"/> is the
 /// block's name once added.</summary>
 public partial class NewBlockWindow : Window

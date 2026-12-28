@@ -3,17 +3,16 @@
         x:Class="PipeDream.Ui.LocateBaseWindow"
         Title="Locate base ROM" Width="500" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
+        Classes="dialog">
   <StackPanel Margin="20" Spacing="12">
     <TextBlock x:Name="Problem" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
-    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextDimBrush}"
-               Text="A project file is shareable on its own; the base ROM copy beside it is not. Locate a ROM and it will be checked against the hash this project pinned."/>
-    <TextBlock x:Name="Pinned" TextWrapping="Wrap"
+    <TextBlock Classes="note" Text="Choose the original base ROM. Pipe Dream checks its hash before opening the project."/>
+    <TextBlock x:Name="Pinned" TextWrapping="Wrap" FontSize="12"
                FontFamily="{DynamicResource MonoFont}"
                Foreground="{DynamicResource TextDimBrush}"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Content="Cancel" Click="OnCancel" IsCancel="True"/>
-      <Button Content="Browse…" Click="OnBrowse" IsDefault="True"/>
+      <Button Classes="footer" Content="Cancel" Click="OnCancel" IsCancel="True"/>
+      <Button Classes="footer accent" Content="Browse…" Click="OnBrowse" IsDefault="True"/>
     </StackPanel>
   </StackPanel>
 </Window>

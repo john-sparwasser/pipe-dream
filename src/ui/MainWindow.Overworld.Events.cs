@@ -67,7 +67,7 @@ public partial class MainWindow
     {
         var free = session.OwEmptyEvents().ToList();
         if (free.Count == 0) { await ConfirmWindow.Notice("New event", "Every event already lays something.").ShowDialog(this); return; }
-        var pick = new SlotNumberWindow("New event", "Start editing which event? These lay nothing yet.", free);
+        var pick = new SlotNumberWindow("New event", "Unused event number", free);
         await pick.ShowDialog(this);
         if (pick.Result is not { } ev) return;
         SetOwEventPlacing(false);
@@ -80,7 +80,7 @@ public partial class MainWindow
     {
         if (owEventAdd.IsChecked != true || owEvent is not { } ev) { SetOwEventPlacing(false); return; }
         owEventAdd.IsChecked = false;               // not armed until a piece is chosen
-        var piece = await OwPickEventPiece("Add event step", $"Pick the piece event {ev:X2} lays next, then click where on the map it lands.", null);
+        var piece = await OwPickEventPiece("Add event step", $"Choose a piece for event {ev:X2}, then click the map to place it.", null);
         if (piece is null) return;
         owEventPiece = piece;
         SetOwEventPlacing(true);

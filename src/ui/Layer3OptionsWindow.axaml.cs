@@ -73,10 +73,8 @@ public partial class Layer3OptionsWindow : Window
         ybox.Text = Hex(a.Y);
 
         advNote.Text = advSupported
-            ? "Off, the level scrolls and blends the way its Layer 3 option says — which for "
-            + "Tileset Specific means the way this level's tileset does."
-            : "This base ROM has no reader for these — they save and show here, but the game "
-            + "will not use them until the base carries Lunar Magic's advanced layer-3 hack.";
+            ? "Leave this off to use the selected layer 3 settings."
+            : "The game ignores saved overrides until you install Lunar Magic's advanced layer 3 hack.";
 
         var blendNote = this.GetControl<TextBlock>("BlendNote");
 
@@ -90,14 +88,11 @@ public partial class Layer3OptionsWindow : Window
             // never read, and this cost a real project two rounds of "it still isn't
             // translucent". So it is on screen, only when the combination is actually set.
             blendNote.Text = cgadsub.IsChecked == true && subscreen.IsChecked == true
-                ? "Those two cancel out: CGADSUB blends layer 3 against the subscreen, but the "
-                + "second box moves layer 3 onto the subscreen, where there is nothing to blend "
-                + "it with. For translucent mist, leave \"Move layer 3 to the subscreen\" off."
+                ? "Layer 3 cannot blend on the subscreen. Turn off “Move layer 3 to the subscreen” for translucency."
                 : "";
             int i = option.SelectedIndex;
-            note.Text = i <= 0 ? "This level has no layer 3."
-                      : hasTilemapFor(i) ? "This level's mode has a tilemap for that."
-                      : "This level's mode has no tilemap for that — the layer would stay empty.";
+            note.Text = i <= 0 || hasTilemapFor(i) ? ""
+                : "This level mode has no matching tilemap. Layer 3 will be empty.";
         }
         option.SelectionChanged += (_, _) => Sync2();
         advanced.IsCheckedChanged += (_, _) => Sync2();

@@ -3,8 +3,8 @@
         x:Class="PipeDream.Ui.RomInfoWindow"
         Title="ROM info" Width="560" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
-  <StackPanel Margin="16" Spacing="10">
+        Classes="dialog">
+  <StackPanel Margin="20" Spacing="12">
     <ItemsControl x:Name="Rows">
       <ItemsControl.ItemTemplate>
         <DataTemplate>
@@ -19,7 +19,7 @@
     </ItemsControl>
     <TextBlock x:Name="Empty" IsVisible="False"
                Foreground="{DynamicResource TextDimBrush}"
-               Text="No ROM loaded — File ▸ Open ROM to begin."/>
-    <Button Content="Close" HorizontalAlignment="Right" Click="OnClose" IsDefault="True"/>
+               Text="Open a project to see ROM details."/>
+    <Button Classes="footer" Content="Close" HorizontalAlignment="Right" Click="OnClose" IsDefault="True"/>
   </StackPanel>
 </Window>

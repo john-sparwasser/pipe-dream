@@ -3,21 +3,19 @@
         x:Class="PipeDream.Ui.FirstRunWindow"
         Title="Welcome to pipe-dream" Width="480" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
+        Classes="dialog">
   <StackPanel Margin="20" Spacing="12">
-    <TextBlock Text="Locate an unedited Super Mario World ROM" FontSize="16"
-               Foreground="{DynamicResource TextBrush}"/>
-    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextDimBrush}"
-               Text="Projects start from a private copy of it, so the ROM itself is never part of anything you share. It is also what new project bases are prepared from."/>
-    <StackPanel Orientation="Horizontal" Spacing="10">
+    <TextBlock Classes="heading" Text="Choose an unedited Super Mario World ROM"/>
+    <TextBlock Classes="note" Text="New projects use a private copy. Keep the ROM out of files you share."/>
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
       <Button Content="Browse…" Click="OnBrowse"/>
-      <TextBlock x:Name="ChosenFile" VerticalAlignment="Center"
+      <TextBlock x:Name="ChosenFile" Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                  Foreground="{DynamicResource TextBrush}"/>
-    </StackPanel>
-    <TextBlock x:Name="Verdict" TextWrapping="Wrap" Foreground="{DynamicResource TextDimBrush}"/>
+    </Grid>
+    <TextBlock x:Name="Verdict" Classes="note" IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Content="Skip for now" Click="OnSkip"/>
-      <Button x:Name="SaveButton" Content="Save and continue" Click="OnSave"
+      <Button Classes="footer" Content="Skip for now" Click="OnSkip"/>
+      <Button x:Name="SaveButton" Classes="footer accent" Content="Save and continue" Click="OnSave"
               IsEnabled="False" IsDefault="True"/>
     </StackPanel>
   </StackPanel>

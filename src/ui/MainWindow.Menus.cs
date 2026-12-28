@@ -58,7 +58,8 @@ public partial class MainWindow
         var items = new List<MenuItem>();
         foreach (string path in session.RecentProjects)
         {
-            var item = new MenuItem { Header = path };
+            var item = new MenuItem { Header = new RecentProject(path) };
+            ToolTip.SetTip(item, path);
             item.Click += async (_, _) => await OpenProjectPath(path);
             items.Add(item);
         }
@@ -179,7 +180,7 @@ public partial class MainWindow
     {
         session.ExportBps();
         UpdateTitle();
-        await new ConfirmWindow("Export BPS", session.Status, "OK").ShowDialog(this);
+        await ConfirmWindow.Notice("Export BPS", session.Status).ShowDialog(this);
     }
 
     /// <summary>F4, as in Lunar Magic: build and run. Problems come up in a dialog because
@@ -189,7 +190,7 @@ public partial class MainWindow
         var problem = session.RunInEmulator();
         UpdateTitle();
         RefreshFileMenu();                       // auto-found emulator now has a name
-        if (problem is not null) await new ConfirmWindow("Run in emulator", problem, "OK").ShowDialog(this);
+        if (problem is not null) await ConfirmWindow.Notice("Run in emulator", problem).ShowDialog(this);
     }
 
     private async void OnSetVanilla(object? sender, RoutedEventArgs e)
@@ -211,7 +212,7 @@ public partial class MainWindow
     {
         if (session.OpenInLunarMagic() is not { } problem) { UpdateTitle(); return; }
         UpdateTitle();
-        await new ConfirmWindow("Lunar Magic", problem, "OK").ShowDialog(this);
+        await ConfirmWindow.Notice("Lunar Magic", problem).ShowDialog(this);
     }
 
     /// <summary>Dev only: fix how vanilla sprites draw by picking their tiles off the SP sheets.

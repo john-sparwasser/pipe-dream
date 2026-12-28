@@ -3,48 +3,7 @@
         x:Class="PipeDream.Ui.MusicWindow"
         Title="Music" Width="700" Height="760" MinWidth="700" MinHeight="600"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
-
-  <Window.Styles>
-    <Style Selector="TextBlock.dim">
-      <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="FontSize" Value="12"/>
-    </Style>
-    <Style Selector="TextBlock.mono">
-      <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-    <Style Selector="TextBlock.head">
-      <Setter Property="Foreground" Value="White"/>
-      <Setter Property="FontWeight" Value="Medium"/>
-      <Setter Property="FontSize" Value="14"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-    <Style Selector="Button">
-      <Setter Property="MinHeight" Value="32"/>
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
-      <Setter Property="HorizontalContentAlignment" Value="Center"/>
-    </Style>
-    <Style Selector="TextBlock.colhead">
-      <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
-      <Setter Property="FontSize" Value="11"/>
-    </Style>
-    <Style Selector="ListBox.panel">
-      <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="12"/>
-      <Setter Property="Padding" Value="4"/>
-      <Setter Property="ClipToBounds" Value="True"/>
-    </Style>
-    <Style Selector="ListBox.panel ListBoxItem">
-      <Setter Property="Padding" Value="8,6"/>
-      <Setter Property="MinHeight" Value="32"/>
-      <Setter Property="CornerRadius" Value="6"/>
-    </Style>
-  </Window.Styles>
+        Classes="dialog">
 
   <DockPanel Margin="16">
     <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,16,0,0">
@@ -55,13 +14,13 @@
                 ToolTip.Tip="Writes the project's music as a folder AddmusicK itself can use"/>
       </StackPanel>
       <TextBlock x:Name="Hint" Grid.Column="1" Classes="dim" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" TextAlignment="Right" Margin="8,0"/>
-      <Button Grid.Column="2" Content="Close" Click="OnClose" IsCancel="True"/>
+      <Button Grid.Column="2" Classes="footer" Content="Close" Click="OnClose" IsCancel="True"/>
     </Grid>
 
     <!-- Samples take the lower part; the songs, which are what one comes here for, the rest. -->
     <DockPanel DockPanel.Dock="Bottom" Height="104" Margin="0,16,0,0">
       <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-        <TextBlock Text="Samples" Classes="head"/>
+        <TextBlock Text="Samples" Classes="section"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
         <Button Content="Import sample…" Click="OnImportSample"
                 ToolTip.Tip="Adds a .brr sample or a .bnk bank"/>
@@ -89,7 +48,7 @@
     <!-- Sound effects above the samples: a slot the project fills replaces SMW's effect there. -->
     <DockPanel DockPanel.Dock="Bottom" Height="128" Margin="0,16,0,0">
       <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*" Margin="0,0,0,8">
-        <TextBlock Text="Sound effects" Classes="head"/>
+        <TextBlock Text="Sound effects" Classes="section"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
         <Button Content="Import effect…" Click="OnImportEffect"
                 ToolTip.Tip="Puts an AddmusicK effect (.txt) in a slot of $1DF9 or $1DFC; the slots left empty play SMW's own"/>
@@ -98,11 +57,11 @@
                 ToolTip.Tip="Empties the slot: SMW's own effect plays there again"/>
         </StackPanel>
       </Grid>
-      <Grid DockPanel.Dock="Top" ColumnDefinitions="64,*,80" ColumnSpacing="12" Margin="13,0,13,4"
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="64,*,80" ColumnSpacing="12" Margin="17,0,15,4"
             IsVisible="{Binding !!#EffectList.ItemCount}">
-        <TextBlock Text="Slot" Classes="colhead"/>
-        <TextBlock Grid.Column="1" Text="File" Classes="colhead"/>
-        <TextBlock Grid.Column="2" Text="Size" Classes="colhead" TextAlignment="Right"/>
+        <TextBlock Text="Slot" Classes="dim"/>
+        <TextBlock Grid.Column="1" Text="File" Classes="dim"/>
+        <TextBlock Grid.Column="2" Text="Size" Classes="dim" TextAlignment="Right"/>
       </Grid>
       <Grid>
         <ListBox x:Name="EffectList" Classes="panel" SelectionChanged="OnSelect" DoubleTapped="OnEditEffect">
@@ -117,14 +76,14 @@
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
-        <TextBlock Classes="dim" Text="No custom sound effects — SMW's play in every slot" IsHitTestVisible="False"
+        <TextBlock Classes="dim" Text="No custom sound effects" IsHitTestVisible="False"
                    HorizontalAlignment="Center" VerticalAlignment="Center"
                    IsVisible="{Binding !#EffectList.ItemCount}"/>
       </Grid>
     </DockPanel>
 
     <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*">
-      <TextBlock Text="Songs" Classes="head"/>
+      <TextBlock Text="Songs" Classes="section"/>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
         <Button Classes="accent" Foreground="{DynamicResource OnAccentBrush}" Content="Import song…" Click="OnImportSong"
                 ToolTip.Tip="Adds .mml/.txt songs from disk, with the samples each names from beside it"/>
@@ -138,11 +97,11 @@
       </StackPanel>
     </Grid>
 
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,120,80,80" ColumnSpacing="12" Margin="13,12,13,4">
-      <TextBlock Text="Song" Classes="colhead"/>
-      <TextBlock Grid.Column="1" Text="Levels" Classes="colhead"/>
-      <TextBlock Grid.Column="2" Text="Number" Classes="colhead" TextAlignment="Right"/>
-      <TextBlock Grid.Column="3" Text="Size" Classes="colhead" TextAlignment="Right"/>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,120,80,80" ColumnSpacing="12" Margin="17,12,15,4">
+      <TextBlock Text="Song" Classes="dim"/>
+      <TextBlock Grid.Column="1" Text="Levels" Classes="dim"/>
+      <TextBlock Grid.Column="2" Text="Number" Classes="dim" TextAlignment="Right"/>
+      <TextBlock Grid.Column="3" Text="Size" Classes="dim" TextAlignment="Right"/>
     </Grid>
 
     <Grid>
@@ -166,7 +125,7 @@
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <TextBlock Classes="dim" Text="No songs yet — use Import song…" IsHitTestVisible="False"
+    <TextBlock Classes="dim" Text="No songs" IsHitTestVisible="False"
                HorizontalAlignment="Center" VerticalAlignment="Center"
                IsVisible="{Binding !#SongList.ItemCount}"/>
     </Grid>

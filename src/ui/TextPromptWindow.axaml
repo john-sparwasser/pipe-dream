@@ -3,14 +3,14 @@
         x:Class="PipeDream.Ui.TextPromptWindow"
         Width="380" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
-  <StackPanel Margin="16" Spacing="12">
+        Classes="dialog">
+  <StackPanel Margin="20" Spacing="12">
     <TextBlock x:Name="Prompt" TextWrapping="Wrap"
                Foreground="{DynamicResource TextBrush}"/>
     <TextBox x:Name="Entry"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Content="Cancel" Click="OnCancel" IsCancel="True"/>
-      <Button Content="OK" Click="OnOk" IsDefault="True"/>
+      <Button Classes="footer" Content="Cancel" Click="OnCancel" IsCancel="True"/>
+      <Button Classes="footer accent" Content="OK" Click="OnOk" IsDefault="True"/>
     </StackPanel>
   </StackPanel>
 </Window>

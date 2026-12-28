@@ -3,54 +3,13 @@
         x:Class="PipeDream.Ui.UberAsmWindow"
         Title="UberASM" Width="760" Height="680" MinWidth="760" MinHeight="520"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
-
-  <Window.Styles>
-    <Style Selector="TextBlock.dim">
-      <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="FontSize" Value="12"/>
-    </Style>
-    <Style Selector="TextBlock.mono">
-      <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-    <Style Selector="TextBlock.head">
-      <Setter Property="Foreground" Value="White"/>
-      <Setter Property="FontWeight" Value="Medium"/>
-      <Setter Property="FontSize" Value="15"/>
-    </Style>
-    <Style Selector="ListBox">
-      <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="12"/>
-      <Setter Property="Padding" Value="4"/>
-    </Style>
-    <Style Selector="TextBlock.col">
-      <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
-      <Setter Property="FontSize" Value="12"/>
-    </Style>
-    <Style Selector="ListBoxItem">
-      <Setter Property="Padding" Value="12,6"/>
-      <Setter Property="MinHeight" Value="32"/>
-      <Setter Property="CornerRadius" Value="6"/>
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-    </Style>
-    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#0AFFFFFF"/>
-    </Style>
-    <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
-    </Style>
-  </Window.Styles>
+        Classes="dialog">
 
   <DockPanel Margin="16">
     <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,16,0,0">
       <TextBlock x:Name="Hint" Classes="dim" TextWrapping="Wrap" HorizontalAlignment="Left"
                  IsVisible="{Binding #Hint.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-      <Button Grid.Column="1" Content="Close" Click="OnClose" IsCancel="True"/>
+      <Button Grid.Column="1" Classes="footer" Content="Close" Click="OnClose" IsCancel="True"/>
     </Grid>
 
     <Grid RowDefinitions="3*,24,2*">
@@ -63,23 +22,23 @@
             <Button x:Name="DeleteButton" Classes="danger" Content="Delete" Click="OnDelete" IsEnabled="False"/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock Text="Files" Classes="head" VerticalAlignment="Center"/>
-            <Button Content="New…" Click="OnNew" ToolTip.Tip="A new file: level, game mode or overworld code, a library file, a shared routine"/>
+            <TextBlock Text="Files" Classes="section" VerticalAlignment="Center"/>
+            <Button Classes="accent" Content="New…" Click="OnNew" ToolTip.Tip="A new file: level, game mode or overworld code, a library file, a shared routine"/>
             <Button Content="Import file…" Click="OnImportFile"/>
             <Button Content="Import folder…" Click="OnImportFolder"
                     ToolTip.Tip="Import an UberASM Tool folder: reads its resources, library, routines, other/ files and list.txt"/>
           </StackPanel>
         </DockPanel>
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,160,40,80" ColumnSpacing="12" Margin="17,0,17,4">
-          <TextBlock Text="Path" Classes="col"/>
-          <TextBlock Grid.Column="1" Text="Runs in" Classes="col"/>
-          <TextBlock Grid.Column="2" Text="SA-1" Classes="col"/>
-          <TextBlock Grid.Column="3" Text="Size" Classes="col" TextAlignment="Right"/>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,160,40,80" ColumnSpacing="12" Margin="17,0,15,4">
+          <TextBlock Text="Path" Classes="dim"/>
+          <TextBlock Grid.Column="1" Text="Runs in" Classes="dim"/>
+          <TextBlock Grid.Column="2" Text="SA-1" Classes="dim"/>
+          <TextBlock Grid.Column="3" Text="Size" Classes="dim" TextAlignment="Right"/>
         </Grid>
 
 
         <Panel>
-        <ListBox x:Name="FileList" SelectionChanged="OnSelect" DoubleTapped="OnEdit">
+        <ListBox Classes="panel" x:Name="FileList" SelectionChanged="OnSelect" DoubleTapped="OnEdit">
       <ListBox.ItemTemplate>
         <DataTemplate>
           <!-- path, where the list runs it, size -->
@@ -94,7 +53,7 @@
       </ListBox.ItemTemplate>
     </ListBox>
         <TextBlock Classes="dim" Foreground="{DynamicResource TextFaintBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Text="No files yet. New… or Import folder… to start."
+                   Text="No files"
                    IsVisible="{Binding !#FileList.ItemCount}" IsHitTestVisible="False"/>
         </Panel>
       </DockPanel>
@@ -106,7 +65,7 @@
           <Button x:Name="RemoveLineButton" Classes="danger" Content="Remove" Click="OnRemoveLine" IsEnabled="False"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBlock Text="Assignments" Classes="head" VerticalAlignment="Center"
+          <TextBlock Text="Assignments" Classes="section" VerticalAlignment="Center"
                      ToolTip.Tip="UberASM Tool's list.txt: each line is a number (or * for all) and the files it runs, in order"/>
           <ComboBox x:Name="KindBox" SelectedIndex="0" SelectionChanged="OnKind" MinWidth="140">
             <ComboBoxItem Content="Levels"/>
@@ -117,12 +76,12 @@
                   ToolTip.Tip="A number (or *) and its resources as list.txt has them: 105 waves.asm : 02, gradient.asm"/>
         </StackPanel>
       </DockPanel>
-      <Grid DockPanel.Dock="Top" ColumnDefinitions="72,*" ColumnSpacing="12" Margin="17,0,17,4">
-        <TextBlock Text="Number" Classes="col"/>
-        <TextBlock Grid.Column="1" Text="Files" Classes="col"/>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="72,*" ColumnSpacing="12" Margin="17,0,15,4">
+        <TextBlock Text="Number" Classes="dim"/>
+        <TextBlock Grid.Column="1" Text="Files" Classes="dim"/>
       </Grid>
       <Panel>
-      <ListBox x:Name="LineList" SelectionChanged="OnSelect" DoubleTapped="OnEditLine">
+      <ListBox Classes="panel" x:Name="LineList" SelectionChanged="OnSelect" DoubleTapped="OnEditLine">
         <ListBox.ItemTemplate>
           <DataTemplate>
             <Grid ColumnDefinitions="72,*" ColumnSpacing="12">
@@ -133,7 +92,7 @@
         </ListBox.ItemTemplate>
       </ListBox>
         <TextBlock Classes="dim" Foreground="{DynamicResource TextFaintBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Text="Nothing assigned yet. Add… a number and the files it runs."
+                   Text="No assignments"
                    IsVisible="{Binding !#LineList.ItemCount}" IsHitTestVisible="False"/>
       </Panel>
     </DockPanel>

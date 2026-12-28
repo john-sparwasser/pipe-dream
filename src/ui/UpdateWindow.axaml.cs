@@ -31,13 +31,9 @@ public partial class UpdateWindow : Window
 
         this.GetControl<TextBlock>("Headline").Text = $"Pipe Dream {update.Display} is available";
         this.GetControl<TextBlock>("Detail").Text =
-            $"You have {session.CurrentVersion}. "
-            + (update.Size > 0 ? $"The download is {update.Size / 1048576} MB. " : "")
-            + (OperatingSystem.IsWindows()
-                ? "Pipe Dream will close, update itself, and reopen. Your projects and settings "
-                + "are not touched."
-                : "Pipe Dream will replace itself and reopen. Your projects and settings are not "
-                + "touched.");
+            $"Installed version {session.CurrentVersion}."
+            + (update.Size > 0 ? $" Download size {update.Size / 1048576} MB." : "")
+            + " Your projects and settings stay unchanged.";
 
         if (!string.IsNullOrWhiteSpace(update.Notes))
         {

@@ -36,7 +36,7 @@ public partial class OwLevelTileWindow : Window
     public OwLevelTileWindow(EditorSession.OwLevelTile t) : this()
     {
         tile = t;
-        Title = $"Level Tile Settings — ({t.X:X2},{t.Y:X2}){(t.SubmapMap ? " submap" : "")}";
+        Title = $"Level tile settings — ({t.X:X2},{t.Y:X2}){(t.SubmapMap ? " submap" : "")}";
         Build();
     }
 
@@ -58,7 +58,7 @@ public partial class OwLevelTileWindow : Window
         // ours the level a tile enters is its place in the game's own scan, not a number the tile
         // carries, so there is nothing to write and it is shown instead.
         levelBox = new TextBox { Text = $"{tile.Level:X3}", IsReadOnly = !tile.LevelEditable };
-        Row("Level number to use for this tile:", levelBox,
+        Row("Level number", levelBox,
             tile.LevelEditable ? null
                                : "this base numbers level tiles by their place in the map, so the number follows the tile rather than being set here");
 
@@ -67,9 +67,9 @@ public partial class OwLevelTileWindow : Window
         eventBox.Items.Add("No event");
         for (int e = 0; e < 0x80; e++) eventBox.Items.Add($"{e:X2}");
         eventBox.SelectedIndex = tile.BaseEvent < 0 ? 0 : tile.BaseEvent + 1;
-        Row("Base event for when this level is passed:", eventBox);
+        Row("Base event", eventBox);
 
-        string[] exits = ["normal exit", "secret exit 1", "secret exit 2", "secret exit 3"];
+        string[] exits = ["Normal exit", "Secret exit 1", "Secret exit 2", "Secret exit 3"];
         string? dirWhy = tile.DirsEditable ? null
             : "Lunar Magic keeps the directions in a packed block of its own on a ROM it has saved; this base has none we can write";
         for (int i = 0; i < 4; i++)
@@ -78,11 +78,8 @@ public partial class OwLevelTileWindow : Window
             foreach (string d in Overworld.DirectionNames) box.Items.Add(d);
             box.SelectedIndex = tile.ExitDirs[i];
             dirs[i] = box;
-            Row($"Direction to enable when {exits[i]} is used:", box, dirWhy);
+            Row(exits[i], box, dirWhy);
         }
-
-        this.GetControl<TextBlock>("RevealNote").Text =
-            "Revealing this tile on an event is a layer 1 event, which the Events tab will hold; Lunar Magic keeps it with its own event data.";
 
         // The states a new game starts the level with, as the ROM has them: each box its bit of
         // the save file's $1EA2 byte (Overworld.InitialFlagsOf).
@@ -92,10 +89,8 @@ public partial class OwLevelTileWindow : Window
                                          ("No entry if level passed", 5), ("Save prompt", 4) })
             flags.Children.Add(new CheckBox { Content = f, IsEnabled = false, IsChecked = tile.InitialFlags is { } b && (b >> bit & 1) != 0 });
         this.GetControl<TextBlock>("FlagsNote").Text = tile.InitialFlags is null
-            ? "These are the states a new game starts with. This ROM keeps them somewhere we cannot read, so they are left blank."
-            : tile.LevelEditable
-            ? "These are the states a new game starts with, from the table Lunar Magic added when it saved this overworld. They are shown and not offered."
-            : "These are the states a new game starts with, from the game's own short list of eight levels; every other level starts with none. Lunar Magic replaces the list with a table when it saves an overworld, so they are shown and not offered.";
+            ? "Cannot read the initial flags for this ROM."
+            : "These flags are read-only.";
     }
 
     private static Control Cell(Control c, int col, int row)

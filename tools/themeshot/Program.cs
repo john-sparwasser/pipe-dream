@@ -236,7 +236,7 @@ static class Shots
         yield return Dialog(w, "CustomSprites", () => New<CustomSpritesWindow>(s, null));
         yield return Dialog(w, "Entrance", () => new EntranceWindow(entry, EntranceKind.Main, rom.HasFreeMidwayPosition));
         yield return Dialog(w, "EventPiece", () => new EventPieceWindow(s, "Add event step",
-            "Pick the piece event 01 lays next, then click where on the map it lands.", null));
+            "Choose a piece for event 01, then click the map to place it.", null));
         yield return Dialog(w, "FirstRun", () => new FirstRunWindow());
         yield return Dialog(w, "GfxBrowser", () => New<GfxBrowserWindow>(s, $"Load into this level's {s.GfxBins[0].Name} bin"));
         yield return Dialog(w, "GfxHeader", () =>
@@ -264,22 +264,26 @@ static class Shots
             s.Entrances().FirstOrDefault(e => e.Kind == EntranceKind.Secondary)?.Index ?? 0,
             (Func<int, SecondaryEntrance?>)s.ReadEntrance));
         yield return Dialog(w, "SlotNumber", () => new SlotNumberWindow("New event",
-            "Start editing which event? These lay nothing yet.", s.OwEmptyEvents().ToList()));
+            "Unused event number", s.OwEmptyEvents().ToList()));
         yield return Dialog(w, "SongEdit", () => New<SongEditWindow>(s, s.MusicSongs[0].Path));
         yield return Dialog(w, "SongNumber", () => new SongNumberWindow((0x29, false)));
-        yield return Dialog(w, "SpriteConfig", () =>
+        SpriteConfigWindow SpriteTab(int index)
         {
             string name = s.CustomSprites.Where(c => s.CustomSpriteModel(c.Name) is not null)
                             .OrderBy(c => c.Kind != "sprite").First().Name;
-            return New<SpriteConfigWindow>(s, name, s.CustomSpriteModel(name)!);
-        });
+            var window = New<SpriteConfigWindow>(s, name, s.CustomSpriteModel(name)!);
+            window.GetControl<TabControl>("Tabs").SelectedIndex = index;
+            return window;
+        }
+        yield return Dialog(w, "SpriteConfig", () => SpriteTab(0), () => SpriteTab(1),
+                            () => SpriteTab(2), () => SpriteTab(3));
         yield return Dialog(w, "SpriteData", () => New<SpriteDataWindow>(s.Sprites!.Sprites.Sprites[0]));
         yield return Dialog(w, "SpriteTiles", () => new SpriteTilesWindow(s));
         // ponytail: stand-in recents; the real list is the temp copies this run made, under a temp path.
         yield return Dialog(w, "Start", () => new StartWindow([
-            "/Users/mario/Hacks/Grassland Gauntlet/Grassland Gauntlet.pdp",
-            "/Users/mario/Hacks/Cave Story/Cave Story.pdp",
-            "/Users/mario/Hacks/Kaizo Practice/Kaizo Practice.pdp"]));
+            "/Users/mario/Hacks/Grassland Gauntlet/project.pdp",
+            "/Users/mario/Hacks/Cave Story/project.pdp",
+            "/Users/mario/Hacks/Kaizo Practice/project.pdp"]));
         yield return Dialog(w, "TextPrompt", () => new TextPromptWindow($"Name for this layer 2 tilemap",
             $"level {s.LevelNum:X3} layer 2"));
         // Both pickers the Animations page opens: a frame's source tiles, then the destination.
@@ -360,6 +364,8 @@ static class Shots
     /// </summary>
     private static void MenuDropdowns(Piece p, MainWindow w)
     {
+        // Opening a submenu directly skips the menu bar's Opened event.
+        Call(w, "RefreshFileMenu");
         var menu = w.GetVisualDescendants().OfType<Menu>().First();
         foreach (var top in menu.Items.OfType<MenuItem>().Where(i => i.IsVisible))
         {

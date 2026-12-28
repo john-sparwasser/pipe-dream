@@ -3,27 +3,14 @@
         x:Class="PipeDream.Ui.LevelPropertiesWindow"
         Title="Level properties" Width="560" Height="740"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
+        Classes="dialog">
 
   <Window.Styles>
-    <Style Selector="TextBlock.label">
-      <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="FontSize" Value="12"/>
-    </Style>
-    <Style Selector="TextBlock.mono">
-      <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
-      <Setter Property="Foreground" Value="{DynamicResource TextFaintBrush}"/>
-      <Setter Property="FontSize" Value="11"/>
-    </Style>
     <Style Selector="Run.code">
       <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
       <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
     </Style>
     <Style Selector="TextBlock.section">
-      <Setter Property="Foreground" Value="White"/>
-      <Setter Property="FontSize" Value="13"/>
-      <Setter Property="FontWeight" Value="Medium"/>
       <Setter Property="Margin" Value="0,16,0,4"/>
     </Style>
     <Style Selector="TextBlock.section:nth-child(1)">
@@ -42,14 +29,6 @@
       <Setter Property="MinWidth" Value="26"/>
       <Setter Property="FontSize" Value="10"/>
       <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
-    </Style>
-    <Style Selector="Button.footer">
-      <Setter Property="MinHeight" Value="32"/>
-      <Setter Property="MinWidth" Value="72"/>
-      <Setter Property="Padding" Value="14,0"/>
-      <Setter Property="CornerRadius" Value="6"/>
-      <Setter Property="HorizontalContentAlignment" Value="Center"/>
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
     </Style>
   </Window.Styles>
 

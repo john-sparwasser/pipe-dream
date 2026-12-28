@@ -3,52 +3,11 @@
         x:Class="PipeDream.Ui.BlocksWindow"
         Title="Custom blocks" Width="640" Height="520" MinWidth="600" MinHeight="400"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
-
-  <Window.Styles>
-    <Style Selector="TextBlock.dim">
-      <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="FontSize" Value="12"/>
-    </Style>
-    <Style Selector="TextBlock.mono">
-      <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-    <Style Selector="TextBlock.note">
-      <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
-      <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
-      <Setter Property="FontSize" Value="11"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-    <Style Selector="Button">
-      <Setter Property="MinHeight" Value="32"/>
-      <Setter Property="Padding" Value="12,0"/>
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
-    </Style>
-    <Style Selector="ListBoxItem">
-      <Setter Property="MinHeight" Value="32"/>
-      <Setter Property="Padding" Value="8,4"/>
-      <Setter Property="CornerRadius" Value="6"/>
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-    </Style>
-    <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/>
-    </Style>
-    <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
-      <Setter Property="BorderThickness" Value="2,0,0,0"/>
-    </Style>
-  </Window.Styles>
+        Classes="dialog">
 
   <DockPanel Margin="16">
     <!-- Library actions on the left; Remove, Edit and Open act on the selected block, on the right.
          Import GPS folder brings a whole GPS folder in: its driver, routines, blocks and list. -->
-    <TextBlock DockPanel.Dock="Top" Classes="dim" TextWrapping="Wrap" Margin="0,0,0,12"
-               Text="Blocks run ASM when Mario touches a tile. Assign one to a tile from the Map16 editor's Custom button."/>
     <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto">
       <StackPanel Orientation="Horizontal" Spacing="8">
         <Button x:Name="NewButton" Classes="accent" Content="New…" Click="OnNew" ToolTip.Tip="Adds a block from the template, with a name and an icon"/>
@@ -59,9 +18,9 @@
           </StackPanel>
           <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedLeft">
-              <MenuItem Header="Block .asm files…" Click="OnImport" ToolTip.Tip="Adds .asm files from disk to the library"/>
+              <MenuItem Header="Block files (.asm)…" Click="OnImport"/>
               <MenuItem Header="GPS folder…" Click="OnImportGps"
-                        ToolTip.Tip="Bring in a GPS folder: its blocks, its list of which tile runs which, and the routines they call"/>
+                        ToolTip.Tip="Import blocks, tile assignments and routines"/>
             </MenuFlyout>
           </Button.Flyout>
         </Button>
@@ -86,14 +45,11 @@
     </Border>
 
     <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
-      <Button DockPanel.Dock="Right" Content="Close" Click="OnClose" IsCancel="True" Margin="8,0,0,0"/>
+      <Button DockPanel.Dock="Right" Classes="footer" Content="Close" Click="OnClose" IsCancel="True" Margin="8,0,0,0"/>
       <TextBlock x:Name="Hint" Classes="dim" TextWrapping="Wrap"/>
     </DockPanel>
 
-    <Panel Margin="0,16,0,0">
-    <ListBox x:Name="Library" Padding="4" SelectionChanged="OnSelect" DoubleTapped="OnEdit"
-             Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
-             BorderThickness="1" CornerRadius="12">
+    <ListBox Margin="0,16,0,0" Classes="panel" x:Name="Library" SelectionChanged="OnSelect" DoubleTapped="OnEdit">
       <ListBox.ItemTemplate>
         <DataTemplate>
           <!-- icon slot, name, description (the block's first print, trimmed to fit), how many tiles run it -->
@@ -105,17 +61,12 @@
             <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="mono" Margin="0,0,12,0"/>
             <TextBlock Grid.Column="2" Text="{Binding Description}" Classes="dim" TextTrimming="CharacterEllipsis"
                        ToolTip.Tip="{Binding Description}"/>
-            <TextBlock Grid.Column="3" Text="{Binding Note}" Classes="note" Margin="12,0,0,0"/>
+            <TextBlock Grid.Column="3" Text="{Binding Note}" Classes="mono dim" Margin="12,0,0,0"/>
             <!-- How it fares on SA-1 (reference/SA1_PORT.md, phase 4); the lines behind it on hover. -->
-            <TextBlock Grid.Column="4" Text="{Binding Sa1}" Classes="note" Margin="8,0,0,0" ToolTip.Tip="{Binding Sa1Tip}"/>
+            <TextBlock Grid.Column="4" Text="{Binding Sa1}" Classes="mono dim" Margin="8,0,0,0" ToolTip.Tip="{Binding Sa1Tip}"/>
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <StackPanel IsVisible="{Binding !#Library.ItemCount}" IsHitTestVisible="False" Spacing="4"
-                HorizontalAlignment="Center" VerticalAlignment="Center">
-      <TextBlock Text="No custom blocks yet" HorizontalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextDimBrush}"/>
-    </StackPanel>
-    </Panel>
   </DockPanel>
 </Window>

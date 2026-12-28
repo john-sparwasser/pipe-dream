@@ -67,7 +67,7 @@ public partial class CourseBotWindow : Window
         var rows = session.CourseBotEntries.Select(e => new Row(e.Level, e.Name)).ToList();
         courses.ItemsSource = rows;
         courses.SelectedItem = rows.FirstOrDefault(r => r.Level == keep) ?? rows.FirstOrDefault();
-        if (rows.Count == 0) hint.Text = "no courses yet — name one and Create";
+        if (rows.Count == 0) hint.Text = "No courses yet.";
     }
 
     private void OnCreate(object? sender, RoutedEventArgs e)
@@ -98,7 +98,7 @@ public partial class CourseBotWindow : Window
         if (deleteButton.Content as string != "Sure?")
         {
             deleteButton.Content = "Sure?";
-            hint.Text = $"deletes \"{r.Name}\" and reverts ${r.Level:X3} to the base ROM";
+            hint.Text = $"Delete \"{r.Name}\" and restore ${r.Level:X3} from the base ROM?";
             return;
         }
         deleteButton.Content = "Delete";

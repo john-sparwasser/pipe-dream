@@ -3,48 +3,35 @@
         x:Class="PipeDream.Ui.CourseBotWindow"
         Title="Course Bot" Width="520" Height="540"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
+        Classes="dialog">
 
-  <Window.Styles>
-    <Style Selector="TextBlock.dim">
-      <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="FontSize" Value="12"/>
-    </Style>
-    <Style Selector="TextBlock.mono">
-      <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
-      <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
-      <Setter Property="FontSize" Value="11"/>
-    </Style>
-  </Window.Styles>
-
-  <DockPanel Margin="14">
+  <DockPanel Margin="16">
     <StackPanel DockPanel.Dock="Top" Spacing="8">
-      <TextBlock Classes="dim" TextWrapping="Wrap"
-                 Text="Courses are named entry levels. Creating one copies a base level — header, entrances, objects, sprites, palette and GFX bins — into a free enterable slot, so the level number stops mattering."/>
+      <TextBlock Classes="note" Text="Create a course by copying a level into a free slot."/>
       <StackPanel Orientation="Horizontal" Spacing="8">
-        <TextBox x:Name="NewName" Width="190" Watermark="new course name"/>
+        <TextBox x:Name="NewName" Width="190" Watermark="Course name"/>
         <TextBlock Classes="dim" Text="from"/>
         <ComboBox x:Name="BaseLevel" Width="160"/>
         <Button Content="Create" Click="OnCreate"/>
       </StackPanel>
     </StackPanel>
 
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right"
-                Spacing="8" Margin="0,12,0,0">
-      <TextBlock x:Name="Hint" Classes="dim"/>
-      <Button x:Name="DeleteButton" Content="Delete" Click="OnDelete"/>
-      <Button Content="Close" Click="OnClose" IsCancel="True"/>
-      <Button Content="Open" Click="OnOpen" IsDefault="True"/>
-    </StackPanel>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" Margin="8,0,0,0">
+        <Button x:Name="DeleteButton" Classes="danger" Content="Delete" Click="OnDelete"/>
+        <Button Classes="footer" Content="Close" Click="OnClose" IsCancel="True"/>
+        <Button Classes="footer accent" Content="Open" Click="OnOpen" IsDefault="True"/>
+      </StackPanel>
+      <TextBlock x:Name="Hint" Classes="note" VerticalAlignment="Center"/>
+    </DockPanel>
 
-    <ListBox x:Name="Courses" Margin="0,10" Background="Transparent" BorderThickness="0"
+    <ListBox Classes="panel" x:Name="Courses" Margin="0,12,0,0"
              DoubleTapped="OnOpen">
       <ListBox.ItemTemplate>
         <DataTemplate>
           <StackPanel Orientation="Horizontal" Spacing="10">
             <TextBlock Text="{Binding Name}"/>
-            <TextBlock Text="{Binding Slot}" Classes="mono" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding Slot}" Classes="mono dim" VerticalAlignment="Center"/>
           </StackPanel>
         </DataTemplate>
       </ListBox.ItemTemplate>

@@ -16,7 +16,7 @@ public partial class SlotNumberWindow : Window
     public SlotNumberWindow() => AvaloniaXamlLoader.Load(this);
 
     public SlotNumberWindow(int current, IReadOnlyList<int> free)
-        : this("Reassign slot", $"Move slot {current:X2} to which free slot number?", free) { }
+        : this("Reassign slot", $"Move slot {current:X2} to", free) { }
 
     public SlotNumberWindow(string title, string prompt, IReadOnlyList<int> choices) : this()
     {

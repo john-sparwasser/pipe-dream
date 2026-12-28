@@ -12,9 +12,19 @@
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Application.Resources>
+  <Application.DataTemplates>
+    <DataTemplate DataType="{x:Type ui:RecentProject}">
+      <StackPanel Spacing="3" MaxWidth="440" HorizontalAlignment="Left">
+        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding Location}" TextTrimming="CharacterEllipsis"
+                   FontSize="12" Foreground="{DynamicResource TextDimBrush}"/>
+      </StackPanel>
+    </DataTemplate>
+  </Application.DataTemplates>
   <Application.Styles>
     <FluentTheme />
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml"/>
+    <StyleInclude Source="avares://PipeDream/ui/DialogStyles.axaml"/>
     <!-- Primary and destructive buttons, app-wide so every dialog's main action looks the same:
          Classes="accent" is the one filled accent action in a window (Apply, OK, Create);
          Classes="danger" is a ghost button that turns rose on hover (Remove, Delete). -->
@@ -121,6 +131,28 @@
     <!-- Popup content must be styled HERE, not in a window: a flyout is its own top level, so
          window styles never reach it and an unstyled Path has neither stroke nor fill — i.e.
          it draws nothing at all. -->
+    <Style Selector="Menu">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+    </Style>
+    <Style Selector="MenuItem">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}"/>
+    </Style>
+    <Style Selector="MenuItem /template/ TextBlock#PART_InputGestureText">
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style Selector="MenuItem Separator, MenuFlyoutPresenter Separator">
+      <Setter Property="Background" Value="{DynamicResource BorderBrush}"/>
+    </Style>
+    <Style Selector="FlyoutPresenter.level">
+      <Setter Property="Padding" Value="12"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style Selector="FlyoutPresenter.level Button">
+      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="Padding" Value="10,4"/>
+    </Style>
     <Style Selector="MenuItem Path">
       <Setter Property="Stroke" Value="{DynamicResource TextBrush}"/>
       <Setter Property="StrokeThickness" Value="1.5"/>

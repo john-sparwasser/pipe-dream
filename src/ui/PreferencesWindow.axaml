@@ -3,7 +3,7 @@
         x:Class="PipeDream.Ui.PreferencesWindow"
         Title="Preferences" Width="600" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
+        Classes="dialog">
   <Window.Styles>
     <Style Selector="TextBox.path">
       <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
@@ -18,40 +18,26 @@
     </Style>
   </Window.Styles>
   <!-- Each choice is saved as it is made; Use default goes back to what the app does unset. -->
-  <StackPanel Margin="24" Spacing="24">
-    <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,16,Auto,Auto,Auto"
+  <StackPanel Margin="20" Spacing="12">
+    <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto,8,Auto,Auto"
           ColumnSpacing="8" RowSpacing="8">
-      <TextBlock Grid.Row="0" Grid.ColumnSpan="3" Text="Text editor" FontWeight="Medium" Foreground="{DynamicResource TextBrush}"/>
+      <TextBlock Grid.Row="0" Grid.ColumnSpan="3" Text="Text editor for .asm files" Classes="section"/>
       <TextBox x:Name="EditorPath" Grid.Row="1" Classes="path" IsReadOnly="True" MinHeight="32"
                TextWrapping="NoWrap"/>
-      <Button Grid.Row="1" Grid.Column="1" Content="Browse…" Click="OnBrowseEditor"
-              MinHeight="32" Padding="12,0" VerticalContentAlignment="Center"/>
+      <Button Grid.Row="1" Grid.Column="1" Content="Browse…" Click="OnBrowseEditor"/>
       <Button x:Name="DefaultEditorButton" Grid.Row="1" Grid.Column="2" Content="Reset" Click="OnDefaultEditor"
-              MinHeight="32" Padding="12,0" VerticalContentAlignment="Center"
-              ToolTip.Tip="Open blocks in whatever the OS opens .asm files with"/>
-      <TextBlock Grid.Row="2" Grid.ColumnSpan="3" FontSize="12"
-                 Text="Custom blocks (.asm) open in this program."
-                 Foreground="{DynamicResource TextDimBrush}"/>
+              ToolTip.Tip="Use the system default for .asm files"/>
 
-      <TextBlock Grid.Row="4" Grid.ColumnSpan="3" Text="Emulator" FontWeight="Medium" Foreground="{DynamicResource TextBrush}"/>
-      <TextBox x:Name="EmulatorPath" Grid.Row="5" Classes="path" IsReadOnly="True" MinHeight="32"
+      <TextBlock Grid.Row="3" Grid.ColumnSpan="3" Text="Emulator (F4)" Classes="section"/>
+      <TextBox x:Name="EmulatorPath" Grid.Row="4" Classes="path" IsReadOnly="True" MinHeight="32"
                TextWrapping="NoWrap"/>
-      <Button Grid.Row="5" Grid.Column="1" Content="Browse…" Click="OnBrowseEmulator"
-              MinHeight="32" Padding="12,0" VerticalContentAlignment="Center"/>
-      <Button x:Name="DefaultEmulatorButton" Grid.Row="5" Grid.Column="2" Content="Reset" Click="OnDefaultEmulator"
-              MinHeight="32" Padding="12,0" VerticalContentAlignment="Center"
-              ToolTip.Tip="Run in emulator (F4) looks for Mesen in the usual places"/>
-      <TextBlock Grid.Row="6" Grid.ColumnSpan="3" FontSize="12"
-                 Text="Used by Run in emulator (F4)."
-                 Foreground="{DynamicResource TextDimBrush}"/>
+      <Button Grid.Row="4" Grid.Column="1" Content="Browse…" Click="OnBrowseEmulator"/>
+      <Button x:Name="DefaultEmulatorButton" Grid.Row="4" Grid.Column="2" Content="Reset" Click="OnDefaultEmulator"
+              ToolTip.Tip="Find Mesen automatically"/>
     </Grid>
-    <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderBrush}" Padding="0,16,0,0">
     <Grid ColumnDefinitions="*,Auto">
-      <TextBlock Text="Changes are saved automatically." VerticalAlignment="Center" FontSize="12"
-                 Foreground="{DynamicResource TextDimBrush}"/>
-      <Button Grid.Column="1" Content="Close" Click="OnClose" IsCancel="True"
-              MinHeight="32" Padding="16,0" VerticalContentAlignment="Center"/>
+      <TextBlock Text="Changes save automatically." Classes="dim"/>
+      <Button Grid.Column="1" Classes="footer" Content="Close" Click="OnClose" IsCancel="True"/>
     </Grid>
-    </Border>
   </StackPanel>
 </Window>

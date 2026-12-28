@@ -4,8 +4,8 @@
         x:Class="PipeDream.Ui.NewBlockWindow"
         Title="New block" Width="420" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
-  <StackPanel Margin="16" Spacing="10">
+        Classes="dialog">
+  <StackPanel Margin="20" Spacing="12">
     <TextBlock Text="Name" Foreground="{DynamicResource TextDimBrush}" FontSize="12"/>
     <TextBox x:Name="BlockName" Watermark="letters, digits, _ and -"/>
     <TextBlock Text="Icon" Foreground="{DynamicResource TextDimBrush}" FontSize="12"/>
@@ -22,10 +22,10 @@
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <TextBlock x:Name="Hint" Foreground="{DynamicResource TextDimBrush}" FontSize="12" TextWrapping="Wrap"/>
+    <TextBlock x:Name="Hint" IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Foreground="{DynamicResource DangerBrush}" FontSize="12" TextWrapping="Wrap"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Content="Cancel" Click="OnCancel" IsCancel="True"/>
-      <Button x:Name="Okay" Content="Okay" Click="OnOkay" IsDefault="True"/>
+      <Button Classes="footer" Content="Cancel" Click="OnCancel" IsCancel="True"/>
+      <Button x:Name="Okay" Classes="footer accent" Content="Create" Click="OnOkay" IsDefault="True"/>
     </StackPanel>
   </StackPanel>
 </Window>

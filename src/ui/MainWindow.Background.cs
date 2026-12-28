@@ -436,7 +436,7 @@ public partial class MainWindow
         if (names.Count == 0)
             menu.Items.Add(new MenuItem { Header = $"No saved layer {layer} tilemaps", IsEnabled = false });
         menu.Items.Add(new Separator());
-        var save = new MenuItem { Header = "Save this level's as…", IsEnabled = BgLayerEdit is not null };
+        var save = new MenuItem { Header = "Save tilemap as…", IsEnabled = BgLayerEdit is not null };
         save.Click += async (_, _) => await SaveTilemapPreset(layer);
         menu.Items.Add(save);
         if (names.Count > 0)

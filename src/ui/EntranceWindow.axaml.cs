@@ -49,13 +49,13 @@ public partial class EntranceWindow : Window
 
         if (midway && !separateMidwaySupported)
         {
-            note.Text = "This base has no separate midway settings (prep v10 installs them); the midway uses the main entrance's action and camera settings.";
+            note.Text = "The midway uses the main entrance settings. Separate settings require prep v10 or later.";
             Refresh();
             return;
         }
         note.Text = midway
-            ? "With separate settings off the midway borrows the main entrance's action and camera; on, the fields below are its own."
-            : "Where Mario appears is set by dragging him on the canvas. Everything else about arriving is here.";
+            ? "Turn on separate settings to override the main entrance action and camera."
+            : "Drag Mario on the canvas to set his starting position.";
 
         if (midway)
             fields.Children.Add(Check("Separate midway settings", () => entry.MidwaySeparate != 0,
@@ -77,7 +77,7 @@ public partial class EntranceWindow : Window
         fields.Children.Add(new TextBlock
         {
             Classes = { "dim" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            Text = "Fixed positions apply with relative off; with it on, the same nibble is the FG offset from Mario and the BG follows the FG, the scroll settings, and the BG height (Level ▸ Properties).",
+            Text = "Relative mode uses Mario’s position and the FG offset instead of the fixed FG and BG positions.",
         });
         Refresh();
     }

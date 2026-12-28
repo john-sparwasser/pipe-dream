@@ -4,14 +4,9 @@
         x:Class="PipeDream.Ui.SpriteConfigWindow"
         Title="Custom sprite" Width="1180" Height="800" CanResize="True"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
+        Classes="dialog">
 
   <Window.Styles>
-    <Style Selector="TextBlock.dim">
-      <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
     <Style Selector="TextBlock.head">
       <Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="Margin" Value="0,0,0,4"/>
@@ -23,20 +18,20 @@
     <Style Selector="Border.group">
       <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="3"/>
+      <Setter Property="CornerRadius" Value="6"/>
       <Setter Property="Padding" Value="10,8"/>
       <Setter Property="Margin" Value="0,0,10,10"/>
       <Setter Property="Width" Value="350"/>
     </Style>
   </Window.Styles>
 
-  <DockPanel Margin="12">
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+  <DockPanel Margin="16">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
       <TextBlock x:Name="Status" Classes="dim" Margin="0,0,12,0" TextWrapping="Wrap" MaxWidth="700"/>
       <Button Content="JSON…" Click="OnJson" ToolTip.Tip="The config as PIXI's JSON text, edits included"/>
-      <Button x:Name="SaveButton" Content="Save" Click="OnSave" IsEnabled="False"
+      <Button x:Name="SaveButton" Classes="footer accent" Content="Save" Click="OnSave" IsEnabled="False"
               ToolTip.Tip="Write the config to the project; the level and the catalog redraw with it"/>
-      <Button Content="Close" Click="OnClose" IsCancel="True"/>
+      <Button Classes="footer" Content="Close" Click="OnClose" IsCancel="True"/>
     </StackPanel>
 
     <TabControl x:Name="Tabs">
@@ -45,24 +40,24 @@
         <ScrollViewer>
           <StackPanel Spacing="10" Margin="0,8,0,0">
             <Grid ColumnDefinitions="Auto,220,24,Auto,90,24,Auto,90" RowDefinitions="Auto,Auto" RowSpacing="8" ColumnSpacing="8">
-              <TextBlock Classes="dim" Text="type"/>
+              <TextBlock Classes="dim" Text="Type"/>
               <ComboBox x:Name="TypeBox" Grid.Column="1" HorizontalAlignment="Stretch"
                         ToolTip.Tip="A tweak changes an SMW sprite's tables only; a custom sprite runs its ASM; a shooter or generator runs from C0-DF">
                 <ComboBoxItem Content="0 · tweak an SMW sprite"/>
                 <ComboBoxItem Content="1 · custom sprite"/>
                 <ComboBoxItem Content="2 · shooter or generator"/>
               </ComboBox>
-              <TextBlock Classes="dim" Grid.Column="3" Text="acts like"/>
+              <TextBlock Classes="dim" Grid.Column="3" Text="Acts like"/>
               <TextBox x:Name="ActLike" Grid.Column="4" Classes="mono" ToolTip.Tip="The SMW sprite whose tables and behaviour it starts from (hex)"/>
-              <TextBlock Classes="dim" Grid.Row="1" Text="extra property bytes"/>
+              <TextBlock Classes="dim" Grid.Row="1" Text="Extra property bytes"/>
               <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="6">
                 <TextBox x:Name="Prop1" Width="60" Classes="mono" ToolTip.Tip="Extra property byte 1 (hex): the ASM reads it"/>
                 <TextBox x:Name="Prop2" Width="60" Classes="mono" ToolTip.Tip="Extra property byte 2 (hex): the ASM reads it"/>
               </StackPanel>
-              <TextBlock Classes="dim" Grid.Row="1" Grid.Column="3" Text="extra bytes"/>
+              <TextBlock Classes="dim" Grid.Row="1" Grid.Column="3" Text="Extra bytes"/>
               <NumericUpDown x:Name="ExtraBytes" Grid.Row="1" Grid.Column="4" Minimum="0" Maximum="12" FormatString="0"
                              ToolTip.Tip="How many extra bytes a placement carries with the extra bit clear"/>
-              <TextBlock Classes="dim" Grid.Row="1" Grid.Column="6" Text="with extra bit"/>
+              <TextBlock Classes="dim" Grid.Row="1" Grid.Column="6" Text="With extra bit"/>
               <NumericUpDown x:Name="ExtraBytesSet" Grid.Row="1" Grid.Column="7" Minimum="0" Maximum="12" FormatString="0"
                              ToolTip.Tip="How many extra bytes a placement carries with the extra bit set"/>
             </Grid>
@@ -77,7 +72,7 @@
         <Grid ColumnDefinitions="260,12,Auto,12,*" Margin="0,8,0,0">
           <DockPanel>
             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,6">
-              <TextBlock Classes="dim" Text="pick a display by"/>
+              <TextBlock Classes="dim" Text="Pick a display by"/>
               <ComboBox x:Name="DisplayBy" Width="140"
                         ToolTip.Tip="Lunar Magic shows the display for a placement's position nibbles, or for one extension byte's value">
                 <ComboBoxItem Content="position"/>
@@ -87,49 +82,52 @@
             <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,6,0,0">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Button Content="Add" Click="OnAddDisplay" ToolTip.Tip="A new display — a copy of the selected one"/>
-                <Button Content="Remove" Click="OnRemoveDisplay"/>
+                <Button Classes="danger" Content="Remove" Click="OnRemoveDisplay"/>
               </StackPanel>
               <TextBox x:Name="DisplayDescription" Watermark="description"/>
-              <CheckBox x:Name="DisplayExtraBit" Content="for the extra bit set"/>
+              <CheckBox x:Name="DisplayExtraBit" Content="Use when the extra bit is set"/>
               <Grid ColumnDefinitions="Auto,80,12,Auto,80" ColumnSpacing="6">
-                <TextBlock x:Name="DisplayXLabel" Classes="dim" Text="x"/>
+                <TextBlock x:Name="DisplayXLabel" Classes="dim" Text="X"/>
                 <NumericUpDown x:Name="DisplayX" Grid.Column="1" Minimum="0" Maximum="255" FormatString="0"/>
-                <TextBlock x:Name="DisplayYLabel" Classes="dim" Grid.Column="3" Text="y"/>
+                <TextBlock x:Name="DisplayYLabel" Classes="dim" Grid.Column="3" Text="Y"/>
                 <NumericUpDown x:Name="DisplayY" Grid.Column="4" Minimum="0" Maximum="255" FormatString="0"/>
               </Grid>
-              <CheckBox x:Name="DisplayUseText" Content="show text instead of tiles"/>
+              <CheckBox x:Name="DisplayUseText" Content="Show text instead of tiles"/>
               <TextBox x:Name="DisplayText" Watermark="text"/>
             </StackPanel>
-            <ListBox x:Name="Displays"/>
+            <ListBox x:Name="Displays" Classes="panel"/>
           </DockPanel>
 
-          <StackPanel Grid.Column="2" Spacing="8" Width="384">
-            <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" HorizontalAlignment="Left">
-              <ui:TileArrangeView x:Name="DisplayPreview"/>
-            </Border>
-            <TextBlock Classes="dim" TextWrapping="Wrap"
-                       Text="Click a tile to pick it, drag to move. Drag on empty space to lasso; Shift or Ctrl/Cmd-click adds. Arrows nudge (Shift: 8px). Dashed box = placement cell; earlier tiles draw in front."/>
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <Button Content="Add" Click="OnAddTile" ToolTip.Tip="A new tile — a copy of the selected one, else at the cell"/>
-              <Button Content="Delete" Click="OnDeleteTile"/>
-              <Button Content="▲" Click="OnTileUp" ToolTip.Tip="Earlier: draws in front"/>
-              <Button Content="▼" Click="OnTileDown" ToolTip.Tip="Later: draws behind"/>
+          <ScrollViewer Grid.Column="2" Width="388">
+            <StackPanel Spacing="8">
+              <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" HorizontalAlignment="Left">
+                <ui:TileArrangeView x:Name="DisplayPreview"/>
+              </Border>
+              <TextBlock Classes="dim" TextWrapping="Wrap"
+                         Text="Drag tiles to move them. Shift-click to add to the selection. Arrow keys move 1 px, Shift+arrow moves 8 px."
+                         ToolTip.Tip="Drag empty space to select a group. The dashed box marks the placement cell. Earlier tiles draw in front."/>
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Button Content="Add" Click="OnAddTile" ToolTip.Tip="A new tile — a copy of the selected one, else at the cell"/>
+                <Button Classes="danger" Content="Delete" Click="OnDeleteTile"/>
+                <Button Content="▲" Click="OnTileUp" ToolTip.Tip="Earlier: draws in front"/>
+                <Button Content="▼" Click="OnTileDown" ToolTip.Tip="Later: draws behind"/>
+              </StackPanel>
+              <ListBox x:Name="DisplayTiles" Classes="mono panel" Height="90" SelectionMode="Multiple"/>
+              <Grid ColumnDefinitions="Auto,100,12,Auto,100" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="6">
+                <TextBlock Classes="dim" Text="X"/>
+                <NumericUpDown x:Name="TileX" Grid.Column="1" Minimum="-128" Maximum="127" FormatString="0"/>
+                <TextBlock Classes="dim" Grid.Column="3" Text="Y"/>
+                <NumericUpDown x:Name="TileY" Grid.Column="4" Minimum="-128" Maximum="127" FormatString="0"/>
+                <TextBlock Classes="dim" Grid.Row="1" Text="Tile"/>
+                <TextBox x:Name="TileNumber" Grid.Row="1" Grid.Column="1" Classes="mono" ToolTip.Tip="Sprite Map16 tile (hex): 000-2FF Lunar Magic's, 300-3FF the sprite's own"/>
+                <CheckBox x:Name="TileTranslucent" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" Content="Translucent"/>
+              </Grid>
             </StackPanel>
-            <ListBox x:Name="DisplayTiles" Classes="mono" Height="170" SelectionMode="Multiple"/>
-            <Grid ColumnDefinitions="Auto,100,12,Auto,100" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="6">
-              <TextBlock Classes="dim" Text="x"/>
-              <NumericUpDown x:Name="TileX" Grid.Column="1" Minimum="-128" Maximum="127" FormatString="0"/>
-              <TextBlock Classes="dim" Grid.Column="3" Text="y"/>
-              <NumericUpDown x:Name="TileY" Grid.Column="4" Minimum="-128" Maximum="127" FormatString="0"/>
-              <TextBlock Classes="dim" Grid.Row="1" Text="tile"/>
-              <TextBox x:Name="TileNumber" Grid.Row="1" Grid.Column="1" Classes="mono" ToolTip.Tip="Sprite Map16 tile (hex): 000-2FF Lunar Magic's, 300-3FF the sprite's own"/>
-              <CheckBox x:Name="TileTranslucent" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" Content="translucent"/>
-            </Grid>
-          </StackPanel>
+          </ScrollViewer>
 
           <DockPanel Grid.Column="4">
             <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,6">
-              <TextBlock Classes="dim" Text="Sprite Map16 — click to give the picked tile, or to add one"/>
+              <TextBlock Classes="dim" Text="Sprite Map16 · Click to replace or add a tile"/>
               <TextBlock x:Name="Map16Readout" Classes="dim"/>
             </StackPanel>
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
@@ -145,21 +143,21 @@
           <DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
               <Button Content="Add" Click="OnAddOwn" ToolTip.Tip="The next tile, a copy of the selected one"/>
-              <Button Content="Remove last" Click="OnRemoveOwn"/>
+              <Button Classes="danger" Content="Remove last" Click="OnRemoveOwn"/>
             </StackPanel>
-            <ListBox x:Name="OwnTiles" Classes="mono"/>
+            <ListBox x:Name="OwnTiles" Classes="mono panel"/>
           </DockPanel>
 
           <StackPanel Grid.Column="2" Spacing="8">
-            <TextBlock Classes="dim" TextWrapping="Wrap" Text="Pick a quarter, then click an 8x8 tile on the sheet to give it to that quarter."/>
-            <ListBox x:Name="Quarters" Classes="mono"/>
+            <TextBlock Classes="dim" TextWrapping="Wrap" Text="Select a quarter, then choose an 8×8 tile."/>
+            <ListBox x:Name="Quarters" Classes="mono panel"/>
             <Grid ColumnDefinitions="Auto,90,12,Auto,90" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="6">
-              <TextBlock Classes="dim" Text="tile"/>
+              <TextBlock Classes="dim" Text="Tile"/>
               <TextBox x:Name="QuarterTile" Grid.Column="1" Classes="mono" ToolTip.Tip="8x8 tile (hex): 000-1FF SP1-SP4, 200-2FF GFX33"/>
-              <TextBlock Classes="dim" Grid.Column="3" Text="palette"/>
+              <TextBlock Classes="dim" Grid.Column="3" Text="Palette"/>
               <NumericUpDown x:Name="QuarterPal" Grid.Column="4" Minimum="0" Maximum="7" FormatString="0"/>
-              <CheckBox x:Name="QuarterXFlip" Grid.Row="1" Grid.ColumnSpan="2" Content="x flip"/>
-              <CheckBox x:Name="QuarterYFlip" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" Content="y flip"/>
+              <CheckBox x:Name="QuarterXFlip" Grid.Row="1" Grid.ColumnSpan="2" Content="Flip X"/>
+              <CheckBox x:Name="QuarterYFlip" Grid.Row="1" Grid.Column="3" Grid.ColumnSpan="2" Content="Flip Y"/>
             </Grid>
           </StackPanel>
 
@@ -178,15 +176,15 @@
           <DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0">
               <Button Content="Add" Click="OnAddEntry" ToolTip.Tip="A new entry — a copy of the selected one"/>
-              <Button Content="Remove" Click="OnRemoveEntry"/>
+              <Button Classes="danger" Content="Remove" Click="OnRemoveEntry"/>
             </StackPanel>
-            <ListBox x:Name="Entries"/>
+            <ListBox x:Name="Entries" Classes="panel"/>
           </DockPanel>
           <StackPanel Grid.Column="2" Spacing="8" MaxWidth="520" HorizontalAlignment="Left">
             <TextBlock Classes="dim" TextWrapping="Wrap"
-                       Text="Each entry is one line in the Sprites catalog: a name, the extra bit, and the extra bytes a placement starts with — as many as the Sprite tab says for that extra bit."/>
+                       Text="Each entry sets the name and default bytes in the Sprites catalog. Set the byte count on the Sprite tab."/>
             <TextBox x:Name="EntryName" Watermark="name"/>
-            <CheckBox x:Name="EntryExtraBit" Content="extra bit set"/>
+            <CheckBox x:Name="EntryExtraBit" Content="Extra bit set"/>
             <TextBox x:Name="EntryBytes" Classes="mono" Watermark="extra bytes, hex: 00 01 02 …"/>
           </StackPanel>
         </Grid>

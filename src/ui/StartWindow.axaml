@@ -3,17 +3,16 @@
         x:Class="PipeDream.Ui.StartWindow"
         Title="pipe-dream" Width="520" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
+        Classes="dialog">
   <StackPanel Margin="20" Spacing="12">
-    <TextBlock Text="Open a project" FontSize="16"
-               Foreground="{DynamicResource TextBrush}"/>
-    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextDimBrush}"
-               Text="Editing happens inside a project — a folder holding your work and a private copy of its base ROM. Create one, or pick up where you left off."/>
-    <StackPanel x:Name="RecentList" Spacing="2"/>
-    <TextBlock x:Name="Problem" TextWrapping="Wrap" IsVisible="False" Foreground="{DynamicResource AccentBrush}"/>
+    <TextBlock x:Name="Heading" Classes="heading" Text="Open a project"/>
+    <ScrollViewer MaxHeight="320" IsVisible="{Binding !!#RecentList.Children.Count}">
+      <StackPanel x:Name="RecentList" Spacing="6"/>
+    </ScrollViewer>
+    <TextBlock x:Name="Problem" TextWrapping="Wrap" IsVisible="False" Foreground="{DynamicResource DangerBrush}"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Content="Open Project…" Click="OnOpen"/>
-      <Button Content="New Project…" Click="OnNew" IsDefault="True"/>
+      <Button Classes="footer" Content="Open Project…" Click="OnOpen"/>
+      <Button Classes="footer accent" Content="New Project…" Click="OnNew" IsDefault="True"/>
     </StackPanel>
   </StackPanel>
 </Window>

@@ -329,9 +329,6 @@
     <Style Selector="Border.bar TextBlock:disabled">
       <Setter Property="Foreground" Value="{DynamicResource TextFaintBrush}"/>
     </Style>
-    <Style Selector="Menu">
-      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
-    </Style>
     <!-- Invisible, straddles the seam: the drawer's own 1px border is the only line between
          drawer and canvas, and the grab handle overhangs it on both sides.
          MinWidth 0 is the load-bearing part — Fluent floors a GridSplitter several pixels wide,
@@ -375,7 +372,7 @@
         <!-- New Project takes the configured vanilla ROM without asking, once there is one; this
              is how an existing hack (an .smc you already have) becomes a project's base. -->
         <MenuItem x:Name="NewProjectFromRomItem" Header="New Project from _ROM…" Click="OnNewProjectFromRom"
-                  ToolTip.Tip="Start a project from an existing .smc — a hack in progress, or any ROM other than the vanilla one"/>
+                  ToolTip.Tip="Use an existing .smc as the project base"/>
         <MenuItem Header="_Open Project…" Click="OnOpenProject" HotKey="{OnPlatform Ctrl+O, macOS=Cmd+O}"/>
         <MenuItem x:Name="RecentMenu" Header="_Recent Projects"/>
         <Separator/>
@@ -387,7 +384,7 @@
         <MenuItem x:Name="UpgradePrepItem" Header="Upgrade base prep" Click="OnUpgradePrep"/>
         <MenuItem Header="Set vanilla ROM…" Click="OnSetVanilla"/>
         <MenuItem Header="_Preferences…" Click="OnPreferences"
-                  ToolTip.Tip="The text editor custom blocks open in, and the emulator for Run in emulator (F4)"/>
+                  ToolTip.Tip="Choose a text editor and emulator"/>
         <MenuItem Header="ROM _info…" Click="OnRomInfo"/>
         <Separator/>
         <MenuItem Header="E_xit" Click="OnExit"/>
@@ -412,12 +409,12 @@
         <!-- F3 is Lunar Magic's own key for this, and the one people already have in their
              fingers. No Ctrl/Cmd variant: a function key is the same on both platforms. -->
         <MenuItem x:Name="ViewCameraItem" Header="_Camera view" Click="OnToggleCamera" HotKey="F3"
-                  ToolTip.Tip="The SNES screen and the bands the scroll code holds the player in. Drag it by its frame, or from anywhere inside it with Alt (Cmd on a Mac) held; bare clicks inside still edit the level."/>
+                  ToolTip.Tip="Drag the frame or hold Alt (Cmd on Mac) to drag from inside it."/>
         <Separator/>
         <MenuItem x:Name="SpriteOverlayItem" Header="_Sprite overlay" Click="OnToggleSprites"/>
         <MenuItem x:Name="AnimateItem" Header="_Animate tiles" Click="OnToggleAnimate"/>
         <MenuItem x:Name="Layer3PreviewItem" Header="Layer _3 preview" Click="OnToggleLayer3Preview"
-                  ToolTip.Tip="Draw this level's layer 3 on the level canvas — behind the level, or in front when the header gives it priority"/>
+                  ToolTip.Tip="Show layer 3 using the level’s priority setting"/>
       </MenuItem>
       <!-- Assembly the build inserts into the ROM: custom blocks (reference/GPS_PORT.md) and
            patches (reference/PATCHES.md). -->
@@ -430,7 +427,7 @@
         <Separator/>
         <!-- A build switch (reference/SA1_PORT.md): the editor stays LoROM, the built ROM is SA-1. -->
         <MenuItem x:Name="Sa1Item" Header="SA-_1" Click="OnSa1"
-                  ToolTip.Tip="Build the ROM for the SA-1 chip, with Vitor Vilela's SA-1 Pack applied first"/>
+                  ToolTip.Tip="Apply the SA-1 Pack before building the ROM"/>
       </MenuItem>
       <!-- Only in a - -dev launch (the F5 profile): shortcuts for testing, never shipped UI. -->
       <MenuItem x:Name="DebugMenu" Header="De_bug" IsVisible="False">
@@ -1053,27 +1050,27 @@
               </Button>
               <!-- The level's own UberASM and its song, each a drop-down filled as it opens (MainWindow.LevelExtras.cs). -->
               <Button x:Name="LevelUberButton" MinWidth="34"
-                      ToolTip.Tip="UberASM — which of the project's level code this level runs">
+                      ToolTip.Tip="Choose UberASM code for this level">
                 <!-- Wider than tall (20×12 of Lucide's 24): a box its own shape, or the scaled icon sits at the top of a square. -->
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <Path Data="{StaticResource IconCode}" Height="8.4"/>
                   <TextBlock Text="Code"/>
                 </StackPanel>
                 <Button.Flyout>
-                  <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnLevelUberOpening">
+                  <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="level" Opening="OnLevelUberOpening">
                     <StackPanel Spacing="6" MinWidth="280"/>
                   </Flyout>
                 </Button.Flyout>
               </Button>
               <Button x:Name="LevelMusicButton" MinWidth="34"
-                      ToolTip.Tip="Music — the song this level plays">
+                      ToolTip.Tip="Choose music for this level">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <Path Data="{StaticResource IconMusic}"/>
                   <TextBlock Text="Music"/>
                 </StackPanel>
                 <Button.Flyout>
-                  <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnLevelMusicOpening">
-                    <StackPanel Spacing="4" MinWidth="280"/>
+                  <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="level" Opening="OnLevelMusicOpening">
+                    <StackPanel Spacing="6" MinWidth="280"/>
                   </Flyout>
                 </Button.Flyout>
               </Button>

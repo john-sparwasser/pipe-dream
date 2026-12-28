@@ -1,13 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="PipeDream.Ui.UpdateWindow"
-        Width="440" SizeToContent="Height" CanResize="False"
+        Width="460" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner"
         Title="Update Pipe Dream"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
-  <StackPanel Margin="16" Spacing="12">
-    <TextBlock x:Name="Headline" FontSize="15" FontWeight="SemiBold"
-               Foreground="{DynamicResource TextBrush}"/>
+        Classes="dialog">
+  <StackPanel Margin="20" Spacing="12">
+    <TextBlock x:Name="Headline" Classes="heading"/>
     <TextBlock x:Name="Detail" TextWrapping="Wrap" Foreground="{DynamicResource TextDimBrush}"/>
 
     <!-- Release notes, when the release has a body. Capped: this is a prompt, not a changelog
@@ -20,9 +19,9 @@
     <ProgressBar x:Name="Bar" IsVisible="False" Height="6" Minimum="0" Maximum="1"/>
 
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button x:Name="SkipButton" Content="Skip this version" Click="OnSkip"/>
-      <Button x:Name="LaterButton" Content="Later" Click="OnLater" IsCancel="True"/>
-      <Button x:Name="InstallButton" Content="Install and restart" Click="OnInstall" IsDefault="True"/>
+      <Button x:Name="SkipButton" Classes="footer" Content="Skip this version" Click="OnSkip"/>
+      <Button x:Name="LaterButton" Classes="footer" Content="Later" Click="OnLater" IsCancel="True"/>
+      <Button x:Name="InstallButton" Classes="footer accent" Content="Install and restart" Click="OnInstall" IsDefault="True"/>
     </StackPanel>
   </StackPanel>
 </Window>

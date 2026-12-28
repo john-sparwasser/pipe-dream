@@ -4,12 +4,12 @@
         x:Class="PipeDream.Ui.EventPieceWindow"
         Width="840" Height="640" CanResize="True"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
-  <DockPanel Margin="12">
+        Classes="dialog">
+  <DockPanel Margin="16">
     <TextBlock x:Name="Prompt" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"
                Foreground="{DynamicResource TextBrush}"/>
-    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
-      <Button Content="Cancel" Click="OnCancel" IsCancel="True"/>
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+      <Button Classes="footer" Content="Cancel" Click="OnCancel" IsCancel="True"/>
     </StackPanel>
     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
       <ui:TilemapView x:Name="Sheet" Margin="8"/>

@@ -77,7 +77,7 @@ public partial class LevelExitsWindow : Window
         entrance.IsVisible = e.Secondary && !e.LmForm;
         secondary.IsCheckedChanged += (_, _) => entrance.IsVisible = secondary.IsChecked == true && !e.LmForm;
 
-        var remove = new Button { Content = "Remove", Padding = new Thickness(8, 1) };
+        var remove = new Button { Content = "Remove", Classes = { "danger" } };
         remove.Click += (_, _) =>
         {
             rows.RemoveAll(r => ReferenceEquals(r.Exit, e));

@@ -17,7 +17,7 @@ public partial class LocateBaseWindow : Window
     public LocateBaseWindow(string projectName, string problem, string pinned) : this()
     {
         this.GetControl<TextBlock>("Problem").Text = $"'{projectName}': {problem}";
-        this.GetControl<TextBlock>("Pinned").Text = $"pinned base: {pinned}";
+        this.GetControl<TextBlock>("Pinned").Text = $"Expected ROM  {pinned}";
     }
 
     private async void OnBrowse(object? sender, RoutedEventArgs e)

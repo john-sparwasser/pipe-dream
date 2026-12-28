@@ -37,6 +37,22 @@ public class ShellTests(ITestOutputHelper log)
         => w.GetControl<T>(name);
 
     [AvaloniaFact]
+    public void recent_projects_show_the_folder_name_and_open_the_exact_file()
+    {
+        string first = Path.Combine("Hacks", "First", "project.pdp");
+        string second = Path.Combine("Hacks", "Second", "project.pdp");
+        var w = new StartWindow([first, second]);
+        w.Show();
+        Dispatcher.UIThread.RunJobs();
+
+        var rows = w.GetControl<StackPanel>("RecentList").Children.OfType<Button>().ToList();
+        Assert.Equal("First", Assert.IsType<RecentProject>(rows[0].Content).Name);
+        Assert.Equal("Second", Assert.IsType<RecentProject>(rows[1].Content).Name);
+        rows[1].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Assert.Equal(second, w.OpenRecent);
+    }
+
+    [AvaloniaFact]
     public void on_mac_the_file_menu_opens_beside_the_window_buttons()
     {
         if (!OperatingSystem.IsMacOS()) return;

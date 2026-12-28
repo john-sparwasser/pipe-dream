@@ -122,7 +122,7 @@ public partial class TilePickerWindow : Window
         if (px.Length == 0)
         {
             sheet.Source = null; sheet.Width = sheet.Height = 0; sheetTiles = 0;
-            hint.Text = s.Alt ? "empty — Edit… to paint it" : "not loaded";
+            hint.Text = s.Alt ? "Empty. Select Edit to paint tiles." : "not loaded";
             return;
         }
         sheetTiles = w / 8 * (h / 8); sheetCols = w / 8;
@@ -131,8 +131,8 @@ public partial class TilePickerWindow : Window
         sheet.Width = w * Scale; sheet.Height = h * Scale;
         this.GetControl<Panel>("SheetHost").Width = w * Scale;
         this.GetControl<Panel>("SheetHost").Height = h * Scale;
-        hint.Text = offsets.Length == 1 ? $"click a tile — {s.Base:X3}-{s.Base + limit - 1:X3}"
-                  : $"click where the first of {offsets.Length} tiles goes — {s.Base:X3}-{s.Base + limit - 1:X3}";
+        hint.Text = offsets.Length == 1 ? $"Pick a tile  {s.Base:X3}-{s.Base + limit - 1:X3}"
+                  : $"Pick the first of {offsets.Length} tiles  {s.Base:X3}-{s.Base + limit - 1:X3}";
     }
 
     /// <summary>The tile under the pointer, when the whole footprint from it fits the sheet.</summary>

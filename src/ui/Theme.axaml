@@ -42,6 +42,8 @@
   <SolidColorBrush x:Key="AccentHoverBrush" Color="{StaticResource AccentHoverColor}"/>
   <SolidColorBrush x:Key="SelectionBrush" Color="{StaticResource SelectionColor}"/>
 
+  <SolidColorBrush x:Key="SelectedRowBrush" Color="#302E7FD4"/>
+
   <!-- Text and glyphs ON the blue accent: white. -->
   <SolidColorBrush x:Key="OnAccentBrush" Color="White"/>
 
@@ -95,6 +97,8 @@
 
   <!-- Menus, flyouts and drop-downs sit on the panel colour behind a hairline, like the site's
        cards, rather than on Fluent's lighter chrome grey. -->
+  <Thickness x:Key="MenuFlyoutPresenterThemePadding">4</Thickness>
+  <Thickness x:Key="MenuFlyoutItemThemePaddingNarrow">10,7</Thickness>
   <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="{StaticResource PanelColor}"/>
   <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="{StaticResource BorderColor}"/>
   <SolidColorBrush x:Key="MenuFlyoutItemBackgroundPointerOver" Color="{StaticResource RaisedColor}"/>
