@@ -63,6 +63,22 @@ public sealed partial class EditorSession
         }
     }
 
+    /// <summary>The project's levels that play the song at <paramref name="path"/>, as their own or through their header. Only levels
+    /// the project has: most of the ROM's 512 are the same unused one, and would hide the rest.</summary>
+    public IReadOnlyList<int> SongLevels(string path)
+    {
+        if (Project is null || Rom is not { } rom) return [];
+        var numbers = Project.Data.Music.SongList.Where(s => s.Path == path).Select(s => s.Number).ToHashSet();
+        if (numbers.Count == 0) return [];
+        return [.. Project.Data.Levels.Where(l => RomBuilder.IsLevelKey(l.Key, out _)).Select(l => (Level: Convert.ToInt32(l.Key, 16), l.Value.Song))
+                       .Where(l => numbers.Contains(l.Song ?? LevelMusic.HeaderSong(rom, LevelParser.Parse(rom, l.Level).Header.Music)))
+                       .Select(l => l.Level).Order()];
+    }
+
+    /// <summary>The first number for a new song: past the ones SMW asks for, and no other song's. Null when all are taken.</summary>
+    public int? FreeSongNumber
+        => Enumerable.Range(0x29, 0xFF - 0x29).Select(n => (int?)n).FirstOrDefault(n => Project?.Data.Music.SongList.Any(s => s.Number == n) == false);
+
     /// <summary>Make the level play <paramref name="song"/>: through its header when that has it, else as the level's own.</summary>
     public void SetLevelSong(int song)
     {

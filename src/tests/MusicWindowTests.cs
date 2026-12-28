@@ -48,11 +48,12 @@ public class MusicWindowTests
         var rows = Rows<MusicWindow.SongRow>(songs);
         Assert.Equal(["bad.mml", "good.mml"], rows.Select(r => r.Path));
         Assert.Equal(["", "local 35"], rows.Select(r => r.Number));
+        Assert.Equal(["", ""], rows.Select(r => r.Levels));
         Assert.Equal("error", rows[0].Size);
         Assert.EndsWith(" bytes", rows[1].Size);
         Assert.Equal([new MusicWindow.SampleRow(sample!, "18 bytes")], Rows<MusicWindow.SampleRow>(w.GetControl<ListBox>("SampleList")));
 
-        string[] needsSong = ["EditButton", "NumberButton", "DeleteButton"];
+        string[] needsSong = ["PlayButton", "EditButton", "NumberButton", "DeleteButton"];
         Assert.All(needsSong, b => Assert.False(w.GetControl<Button>(b).IsEnabled));
         Assert.False(w.GetControl<Button>("DeleteSampleButton").IsEnabled);
         songs.SelectedIndex = 1;
@@ -63,6 +64,42 @@ public class MusicWindowTests
         Assert.Equal($"deleted {sample}", w.GetControl<TextBlock>("Hint").Text);
         Assert.False(w.GetControl<Button>("DeleteSampleButton").IsEnabled);
         w.Close();
+    }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public void a_song_shows_the_levels_that_play_it_and_a_new_one_is_offered_a_free_number()
+    {
+        if (!File.Exists(ReferenceRoms.Vanilla)) return;
+        var s = Project();
+        Assert.Equal(0x29, s.FreeSongNumber);
+        s.NewSong("header", out _);
+        s.NewSong("own", out _);
+        s.SetSongNumber("header.mml", 0x0B, global: false);       // the header's song in $105 and $106
+        s.SetSongNumber("own.mml", 0x29, global: false);
+        Assert.Equal(0x2A, s.FreeSongNumber);
+        s.ShowLevel(0x106);
+        s.ApplyHeader(s.Header!.Value with { Time = 1 });          // in the project, its music as it was
+        s.ShowLevel(0x105);
+        s.SetLevelSong(0x29);
+
+        var w = Open(s);
+        Assert.Equal(["106", "105"], Rows<MusicWindow.SongRow>(w.GetControl<ListBox>("SongList")).Select(r => r.Levels));
+        w.Close();
+
+        var ask = new SongNumberWindow(null, s.FreeSongNumber);
+        Assert.Equal("2A", ask.GetControl<TextBox>("Entry").Text);
+        Assert.False(ask.GetControl<Button>("ClearButton").IsEnabled);
+        Assert.Equal("0B", new SongNumberWindow((0x0B, false), 0x2A).GetControl<TextBox>("Entry").Text);
+    }
+
+    [AsarFact]
+    public async Task a_song_stopped_while_it_renders_does_not_play()
+    {
+        if (!File.Exists(ReferenceRoms.Vanilla)) return;
+        var s = Project();
+        var playing = s.PlaySong("tune.mml", "#amk 2\n#SPC\n{\n#length \"0:01\"\n}\n#0 t60 @0 o4 c4");
+        s.StopSong();
+        Assert.Equal("stopped", await playing);
     }
 
     [Avalonia.Headless.XUnit.AvaloniaFact]

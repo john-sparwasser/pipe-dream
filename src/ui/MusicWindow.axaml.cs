@@ -9,13 +9,13 @@ namespace PipeDream.Ui;
 
 /// <summary>
 /// The project's AddmusicK-style music (reference/AMK_PORT.md): its songs, with the number each plays
-/// under and what it compiles to, its sound effects, and its samples. New and Import add songs, Edit opens
+/// under, the levels that play it and what it compiles to, its sound effects, and its samples. Import adds songs, Play plays one, Edit opens
 /// <see cref="SongEditWindow"/>, Number sets the slot, and the folder buttons read and write an AddmusicK
 /// folder whole. Each button says what happened on the status line.
 /// </summary>
 public partial class MusicWindow : Window
 {
-    public sealed record SongRow(string Path, string Number, string Size);
+    public sealed record SongRow(string Path, string Number, string Levels, string Size);
     public sealed record SampleRow(string Path, string Size);
     public sealed record EffectRow(string Port, int Slot, string File, string Size)
     {
@@ -28,6 +28,7 @@ public partial class MusicWindow : Window
     private readonly EditorSession session = null!;
     private ListBox songs = null!, samples = null!, effects = null!;
     private Button editButton = null!, numberButton = null!, deleteButton = null!, deleteSampleButton = null!;
+    private Button playButton = null!;
     private Button editEffectButton = null!, deleteEffectButton = null!;
     private TextBlock hint = null!;
 
@@ -40,6 +41,7 @@ public partial class MusicWindow : Window
         songs = this.GetControl<ListBox>("SongList");
         samples = this.GetControl<ListBox>("SampleList");
         editButton = this.GetControl<Button>("EditButton");
+        playButton = this.GetControl<Button>("PlayButton");
         numberButton = this.GetControl<Button>("NumberButton");
         deleteButton = this.GetControl<Button>("DeleteButton");
         deleteSampleButton = this.GetControl<Button>("DeleteSampleButton");
@@ -47,6 +49,7 @@ public partial class MusicWindow : Window
         editEffectButton = this.GetControl<Button>("EditEffectButton");
         deleteEffectButton = this.GetControl<Button>("DeleteEffectButton");
         hint = this.GetControl<TextBlock>("Hint");
+        Closed += (_, _) => session.StopSong();
         Refresh();
     }
 
@@ -57,7 +60,7 @@ public partial class MusicWindow : Window
     /// <summary>Refill both lists, landing on <paramref name="song"/> and <paramref name="sample"/> if they are there.</summary>
     private void Refresh(string? song = null, string? sample = null)
     {
-        var songRows = session.MusicSongs.Select(s => new SongRow(s.Path, s.Number, SizeOf(s.Path))).ToList();
+        var songRows = session.MusicSongs.Select(s => new SongRow(s.Path, s.Number, LevelsOf(s.Path), SizeOf(s.Path))).ToList();
         songs.ItemsSource = songRows;
         songs.SelectedItem = songRows.FirstOrDefault(r => r.Path == song);
         var sampleRows = session.MusicSamples.Select(s => new SampleRow(s.Path, $"{s.Bytes:N0} bytes")).ToList();
@@ -68,6 +71,13 @@ public partial class MusicWindow : Window
         effects.ItemsSource = effectRows;
         effects.SelectedItem = effectRows.FirstOrDefault(r => r.Port == keep?.Port && r.Slot == keep.Slot);
         UpdateButtons();
+    }
+
+    /// <summary>The levels that play the song: "105, 106", and past three how many more.</summary>
+    private string LevelsOf(string path)
+    {
+        var levels = session.SongLevels(path);
+        return string.Join(", ", levels.Take(3).Select(l => l.ToString("X3"))) + (levels.Count > 3 ? $" +{levels.Count - 3}" : "");
     }
 
     /// <summary>What the song compiles to, or "error" when it does not compile.</summary>
@@ -83,18 +93,9 @@ public partial class MusicWindow : Window
 
     private void UpdateButtons()
     {
-        editButton.IsEnabled = numberButton.IsEnabled = deleteButton.IsEnabled = SelectedSong is not null;
+        editButton.IsEnabled = playButton.IsEnabled = numberButton.IsEnabled = deleteButton.IsEnabled = SelectedSong is not null;
         deleteSampleButton.IsEnabled = SelectedSample is not null;
         editEffectButton.IsEnabled = deleteEffectButton.IsEnabled = SelectedEffect is not null;
-    }
-
-    private async void OnNew(object? sender, RoutedEventArgs e)
-    {
-        var ask = new TextPromptWindow("Name for the new song", "");
-        await ask.ShowDialog(this);
-        if (ask.Result is not { } name) return;
-        hint.Text = session.NewSong(name, out var made);
-        Refresh(made ?? SelectedSong, SelectedSample);
     }
 
     private async void OnImportSong(object? sender, RoutedEventArgs e)
@@ -114,6 +115,19 @@ public partial class MusicWindow : Window
         Refresh(last ?? SelectedSong, SelectedSample);
     }
 
+    private async void OnPlay(object? sender, RoutedEventArgs e)
+    {
+        if (SelectedSong is not { } path) return;
+        hint.Text = "rendering…";
+        hint.Text = await session.PlaySong(path, session.SongText(path) ?? "");
+    }
+
+    private void OnStop(object? sender, RoutedEventArgs e)
+    {
+        session.StopSong();
+        hint.Text = "stopped";
+    }
+
     private async void OnEdit(object? sender, RoutedEventArgs e)
     {
         if (SelectedSong is not { } path) return;
@@ -125,7 +139,7 @@ public partial class MusicWindow : Window
     {
         if (SelectedSong is not { } path) return;
         var current = session.MusicSongs.First(s => s.Path == path).Number;
-        var ask = new SongNumberWindow(ParseNumber(current));
+        var ask = new SongNumberWindow(ParseNumber(current), session.FreeSongNumber);
         await ask.ShowDialog(this);
         if (ask.Result is { } r) hint.Text = session.SetSongNumber(path, r.Number, r.Global);
         else if (ask.Cleared) hint.Text = session.ClearSongNumber(path);

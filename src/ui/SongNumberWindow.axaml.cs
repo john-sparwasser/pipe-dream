@@ -17,13 +17,14 @@ public partial class SongNumberWindow : Window
 
     public SongNumberWindow() => AvaloniaXamlLoader.Load(this);
 
-    /// <summary>Opens on the song's current number; Clear is only there when it has one.</summary>
-    public SongNumberWindow((int Number, bool Global)? current) : this()
+    /// <summary>Opens on the song's current number, or <paramref name="free"/> for one that has none; Clear is only there when it has one.</summary>
+    public SongNumberWindow((int Number, bool Global)? current, int? free = null) : this()
     {
         entry = this.GetControl<TextBox>("Entry");
         globalButton = this.GetControl<RadioButton>("GlobalButton");
         this.GetControl<Button>("ClearButton").IsEnabled = current is not null;
         if (current is { } c) { entry.Text = c.Number.ToString("X2"); globalButton.IsChecked = c.Global; }
+        else entry.Text = free?.ToString("X2");
         Opened += (_, _) => { entry.Focus(); entry.SelectAll(); };
     }
 

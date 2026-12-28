@@ -49,7 +49,6 @@ public partial class MainWindow
     {
         if (sender is not Flyout { Content: StackPanel panel } flyout) return;
         panel.Children.Clear();
-        panel.Children.Add(Heading($"Music — level {session.LevelNum:X}"));
         if (session.LevelSong is { } now)
         {
             var choices = session.LevelSongChoices;

@@ -126,9 +126,11 @@
     <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*">
       <TextBlock Text="Songs" Classes="head"/>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-      <Button Classes="accent" Foreground="{DynamicResource OnAccentBrush}" Content="New…" Click="OnNew" ToolTip.Tip="Adds a song from the template"/>
-        <Button Content="Import song…" Click="OnImportSong"
+        <Button Classes="accent" Foreground="{DynamicResource OnAccentBrush}" Content="Import song…" Click="OnImportSong"
                 ToolTip.Tip="Adds .mml/.txt songs from disk, with the samples each names from beside it"/>
+        <Button x:Name="PlayButton" Content="▶ Play" Click="OnPlay" IsEnabled="False"
+                ToolTip.Tip="Plays the song as the game would (its #length, or two minutes)"/>
+        <Button x:Name="StopButton" Content="Stop" Click="OnStop"/>
         <Button x:Name="EditButton" Content="Edit…" Click="OnEdit" IsEnabled="False"/>
         <Button x:Name="NumberButton" Content="Set number…" Click="OnNumber" IsEnabled="False"
                 ToolTip.Tip="The number and section the song is inserted under"/>
@@ -136,32 +138,35 @@
       </StackPanel>
     </Grid>
 
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,80,80" ColumnSpacing="12" Margin="13,12,13,4">
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,120,80,80" ColumnSpacing="12" Margin="13,12,13,4">
       <TextBlock Text="Song" Classes="colhead"/>
-      <TextBlock Grid.Column="1" Text="Number" Classes="colhead" TextAlignment="Right"/>
-      <TextBlock Grid.Column="2" Text="Size" Classes="colhead" TextAlignment="Right"/>
+      <TextBlock Grid.Column="1" Text="Levels" Classes="colhead"/>
+      <TextBlock Grid.Column="2" Text="Number" Classes="colhead" TextAlignment="Right"/>
+      <TextBlock Grid.Column="3" Text="Size" Classes="colhead" TextAlignment="Right"/>
     </Grid>
 
     <Grid>
     <ListBox x:Name="SongList" Classes="panel" SelectionChanged="OnSelect" DoubleTapped="OnEdit">
       <ListBox.ItemTemplate>
         <DataTemplate>
-          <!-- path, number and section, compiled size -->
-          <Grid ColumnDefinitions="*,80,80" ColumnSpacing="12">
+          <!-- path, the levels that play it, number and section, compiled size -->
+          <Grid ColumnDefinitions="*,120,80,80" ColumnSpacing="12">
             <TextBlock Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        ToolTip.Tip="{Binding Path}"/>
-            <TextBlock Grid.Column="1" Text="{Binding Number}" Classes="mono" Foreground="{DynamicResource TextDimBrush}" HorizontalAlignment="Right" TextAlignment="Right"
+            <TextBlock Grid.Column="1" Text="{Binding Levels}" Classes="mono" Foreground="{DynamicResource TextDimBrush}" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="The project's levels that play it: pick a level's song under Music in its Level tab"/>
+            <TextBlock Grid.Column="2" Text="{Binding Number}" Classes="mono" Foreground="{DynamicResource TextDimBrush}" HorizontalAlignment="Right" TextAlignment="Right"
                        IsVisible="{Binding Number, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                        ToolTip.Tip="Insert number and section"/>
-            <TextBlock Grid.Column="1" Text="unassigned" Classes="mono" Foreground="{DynamicResource TextDimBrush}" HorizontalAlignment="Right" TextAlignment="Right"
+            <TextBlock Grid.Column="2" Text="unassigned" Classes="mono" Foreground="{DynamicResource TextDimBrush}" HorizontalAlignment="Right" TextAlignment="Right"
                        IsVisible="{Binding Number, Converter={x:Static StringConverters.IsNullOrEmpty}}"
-                       ToolTip.Tip="Insert number and section"/>
-            <TextBlock Grid.Column="2" Text="{Binding Size}" Classes="mono" Foreground="{DynamicResource TextDimBrush}" HorizontalAlignment="Right" TextAlignment="Right"/>
+                       ToolTip.Tip="A song needs a number to be in the ROM and in a level's Music list"/>
+            <TextBlock Grid.Column="3" Text="{Binding Size}" Classes="mono" Foreground="{DynamicResource TextDimBrush}" HorizontalAlignment="Right" TextAlignment="Right"/>
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <TextBlock Classes="dim" Text="No songs yet — use New… or Import song…" IsHitTestVisible="False"
+    <TextBlock Classes="dim" Text="No songs yet — use Import song…" IsHitTestVisible="False"
                HorizontalAlignment="Center" VerticalAlignment="Center"
                IsVisible="{Binding !#SongList.ItemCount}"/>
     </Grid>
