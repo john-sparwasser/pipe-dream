@@ -183,9 +183,11 @@ public static partial class UberInsert
                         int at = labels[c.File][label], extra = extras[(c.File, Convert.ToHexString(c.Bytes))];
                         bool dbr = label != "nmi" && !dbrOff.Contains(c.File);
                         code.Append($"    SEP #$30\n    REP #$20\n    LDA.w #${extra & 0xFFFF:X4}\n    STA $00\n    SEP #$20\n");
-                        if (dbr) code.Append($"    PHB\n    LDA.b #${at >> 16:X2}\n    PHA\n    PLB\n");
-                        code.Append($"    JSL ${at:X6}\n");
-                        if (dbr) code.Append("    PLB\n");
+                        // ;>dbr off leaves the incoming bank alone. The resource may still
+                        // change it, so restore SMW's bank before the next call.
+                        code.Append("    PHB\n");
+                        if (dbr) code.Append($"    LDA.b #${at >> 16:X2}\n    PHA\n    PLB\n");
+                        code.Append($"    JSL ${at:X6}\n    PLB\n");
                     }
                     lists[n] = code.ToString();
                 }
@@ -253,7 +255,9 @@ public static partial class UberInsert
         {
             string name = Regex.Replace(Path.ChangeExtension(path["library/".Length..], null), "[/ ]", "_");
             bool asm = path.EndsWith(".asm", StringComparison.OrdinalIgnoreCase);
-            string src = asm ? $"{head}namespace nested on\nnamespace {name}\nfreecode\nincsrc \"{path}\"\nnamespace off\n"
+            // Prefix exports after assembly. An outer namespace hides sibling namespaces
+            // from one another and leaves the library's global labels unprefixed.
+            string src = asm ? $"{head}namespace nested on\nfreecode\nincsrc \"{path}\"\n"
                              : $"{head}freedata\n{name}:\nincbin \"{path}\"\n";
             mem[Full("_library.asm")] = Encoding.UTF8.GetBytes(src);
             var r = Asar.Patch(rom, Full("_library.asm"), mem);
@@ -261,7 +265,8 @@ public static partial class UberInsert
             warnings.AddRange(Local(r.Warnings).Select(w => $"{path}: {w}"));
             written.AddRange(r.Blocks);
             foreach (var (label, at) in r.Labels)
-                if (asm ? label.StartsWith(name + "_") && !label.Contains('.') : label == name) labels[label] = at;
+                if (asm ? Regex.IsMatch(label, @"^[A-Za-z_]\w*$") : label == name)
+                    labels[asm ? $"{name}_{label}" : name] = at;
         }
         return null;
     }

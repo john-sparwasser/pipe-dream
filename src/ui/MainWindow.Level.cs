@@ -400,9 +400,8 @@ public partial class MainWindow
     private async Task EditLevelProperties()
     {
         if (session.Header is not { } header || session.MainEntrance is not { } entrance) return;
-        string uberLine = session.UberLine("level", session.LevelNum);
         var dlg = new LevelPropertiesWindow(header, entrance, session.HasHeaderOverride, session.LevelOptionChoices,
-            session.HasProject ? (uberLine, session.UberLine("level", UberEntry.All)) : null,
+            session.HasProject ? session : null,
             (session.Layer2Editable, session.Layer2Editable && !session.Layer2FromProject), session.LevelOwnSongLabel);
         await dlg.ShowDialog(this);
 
@@ -413,7 +412,7 @@ public partial class MainWindow
             if (session.HasHeaderOverride) await ConfirmWindow.Notice("Properties", session.Status).ShowDialog(this);
             return;
         }
-        if (dlg.AppliedUber is { } line && line != uberLine) session.SetUberLine("level", session.LevelNum, line);
+        if (dlg.AppliedUber is { } calls) session.SetUberCalls("level", session.LevelNum, calls);
         // An entrance change repaints too. Most of its fields are spawn bookkeeping the canvas
         // never draws, but the Layer 3 option is in there — without this, giving a level a
         // layer 3 wrote the byte and left the Background tab still saying it has none.

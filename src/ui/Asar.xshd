@@ -42,6 +42,7 @@
     </Keywords>
 
     <Keywords color="Directive">
+      <Word>asar</Word>
       <Word>org</Word><Word>base</Word><Word>freecode</Word><Word>freedata</Word><Word>freespace</Word>
       <Word>autoclean</Word><Word>prot</Word><Word>cleaned</Word><Word>align</Word><Word>incsrc</Word>
       <Word>incbin</Word><Word>includeonce</Word><Word>db</Word><Word>dw</Word><Word>dl</Word><Word>dd</Word>

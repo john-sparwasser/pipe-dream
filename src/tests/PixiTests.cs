@@ -257,7 +257,7 @@ public class PixiTests
         Assert.Contains("print \"MAIN \",pc", s.CustomSpriteSource("Hopper"));
         Assert.Equal("Hopper in slot 1A", s.SetSpriteSlot("1a", "Hopper"));
         Assert.Equal("slot C0 holds a shooter, and Hopper is a sprite", s.SetSpriteSlot("C0", "Hopper"));
-        Assert.Equal("\"E0\" is not a sprite slot (00-DF, level:B0-BF, or a kind and its list number: cluster 01, smoke 00…)", s.SetSpriteSlot("E0", "Hopper"));
+        Assert.Equal("\"E0\" is not a sprite slot (00-DF, level:B0-BF, or a type and its slot: cluster 01, smoke 00…)", s.SetSpriteSlot("E0", "Hopper"));
         var row = s.CustomSprites[0];
         Assert.Equal(("Hopper", "sprite", 0x36, "Hopper"), (row.Name, row.Kind, row.ActLike, row.Description));
         Assert.Equal(["1A"], row.Slots);
@@ -270,7 +270,7 @@ public class PixiTests
 
         Assert.StartsWith("imported 6 sprite(s) into 7 slot(s), 6 shared file(s); ", s.ImportPixiFolder(PixiFolder()));
         Assert.Equal(7, s.CustomSprites.Count);                              // Hopper and the folder's six
-        Assert.Equal("that folder has no list.txt — pick PIXI's own folder", s.ImportPixiFolder(dir));
+        Assert.Equal("Choose a PIXI folder or use Import for individual sprites.", s.ImportPixiFolder(dir));
 
         Assert.Equal("deleted thing", s.DeleteCustomSprite("thing"));
         Assert.DoesNotContain(s.CustomSprites, r => r.Slots.Contains("00"));        // its slots went with it
@@ -315,11 +315,11 @@ public class PixiTests
         var list = w.GetControl<ListBox>("List");
         var rows = ((System.Collections.IEnumerable)list.ItemsSource!).Cast<Ui.CustomSpritesWindow.Row>().ToList();
         Assert.Equal([new("bullets", "shooter", "C0", "bullets (extra bit clear)"),
-                      new("hammer", "extended", "extended 03", ""),
-                      new("puff", "smoke", "smoke 00", ""),
-                      new("sparkle", "cluster", "cluster 00", ""),
+                      new("hammer", "extended", "03", ""),
+                      new("puff", "smoke", "00", ""),
+                      new("sparkle", "cluster", "00", ""),
                       new("thing", "sprite", "00, 01", "Thing"),
-                      new("walker", "sprite", "105:B0", "walker (extra bit clear)")], rows);
+                      new("walker", "sprite", "Level 105 · B0", "walker (extra bit clear)")], rows);
         Assert.False(w.GetControl<Button>("SlotsButton").IsEnabled);
         list.SelectedIndex = 1;
         Assert.True(w.GetControl<Button>("SlotsButton").IsEnabled);

@@ -252,7 +252,7 @@ public partial class MainWindow
         UpdateTitle();                               // every change dirties the project
     }
 
-    /// <summary>ASM ▸ UberASM: the project's level, game mode and overworld code — files, the list, a whole UberASM Tool folder.</summary>
+    /// <summary>ASM ▸ UberASM: the project's level, game mode and overworld code — patches and assignments.</summary>
     private async void OnUberAsm(object? sender, RoutedEventArgs e)
     {
         if (!session.HasProject) return;

@@ -17,13 +17,15 @@ public static class AsmLint
     private static readonly HashSet<string> Implied = Words(
         "CLC CLD CLI CLV DEX DEY INX INY NOP PHA PHB PHD PHK PHP PHX PHY PLA PLB PLD PLP PLX PLY " +
         "RTI RTL RTS SEC SED SEI STP TAX TAY TCD TCS TDC TSC TSX TXA TXS TXY TYA TYX WAI XBA XCE");
+    // Asar accepts a repeat count on these implied instructions, e.g. NOP #3.
+    private static readonly HashSet<string> RepeatableImplied = Words("DEX DEY INX INY NOP");
     /// <summary>The operand may be left off: the accumulator forms, and the signature byte.</summary>
     private static readonly HashSet<string> OptionalOperand = Words("ASL LSR ROL ROR INC DEC BRK COP WDM");
     private static readonly HashSet<string> NeedsOperand = Words(
         "ADC AND BCC BCS BEQ BIT BMI BNE BPL BRA BRL BVC BVS CMP CPX CPY EOR JML JMP JSL JSR LDA LDX LDY " +
         "MVN MVP ORA PEA PEI PER REP SBC SEP STA STX STY STZ TRB TSB");
     private static readonly HashSet<string> Directives = Words(
-        "org base freecode freedata freespace autoclean prot cleaned align incsrc incbin includeonce " +
+        "asar org base freecode freedata freespace autoclean prot cleaned align incsrc incbin includeonce " +
         "include db dw dl dd fill fillbyte fillword filllong filldword pad padbyte padword padlong " +
         "paddword skip warnpc macro endmacro if elseif else endif while endwhile for endfor print " +
         "error warn assert namespace pushpc pullpc pushbase pullbase pushns popns lorom hirom exlorom " +
@@ -140,7 +142,7 @@ public static class AsmLint
         }
         if (suffix.Length > 0 && !Regex.IsMatch(suffix, @"^\.[bwl]$", RegexOptions.IgnoreCase))
             issues.Add(new(at + word.Groups[2].Index, suffix.Length, $"{suffix} is not a size: .b, .w or .l"));
-        if (implied && operand.Length > 0)
+        if (implied && operand.Length > 0 && !(operand.StartsWith('#') && RepeatableImplied.Contains(name)))
             issues.Add(new(at + body.IndexOf(operand, word.Length, StringComparison.Ordinal), operand.Length, $"{name.ToUpperInvariant()} takes no operand"));
         if (needs && operand.Length == 0)
             issues.Add(new(at, word.Groups[1].Length, $"{name.ToUpperInvariant()} needs an operand"));

@@ -331,10 +331,10 @@ public class GpsInsertTests
         Assert.Equal(["above.asm", "sub/x.asm", "wall.asm"], library.Keys.Order());
         Assert.Equal(Above, library["above.asm"]);
 
-        Assert.Equal("list.txt line 2: blocks/missing.asm not found",
+        Assert.Equal("Block assignments, line 2: blocks/missing.asm not found",
             GpsInsert.Import(Folder("200 above.asm\n201 missing.asm\n"), out list, out files, out library));
         Assert.Empty(list); Assert.Empty(files); Assert.Empty(library);
-        Assert.Equal("list.txt line 1: block id out of bounds", GpsInsert.Import(Folder("1FF above.asm\n"), out _, out _, out _));
+        Assert.Equal("Block assignments, line 1: block id out of bounds", GpsInsert.Import(Folder("1FF above.asm\n"), out _, out _, out _));
     }
 
     /// <summary>A project that read its gps/ folder before includes were carried has the blocks
@@ -608,6 +608,9 @@ public class GpsInsertTests
         var icons = w.GetControl<ListBox>("Icons");
         var rows = ((System.Collections.IEnumerable)icons.ItemsSource!).Cast<PipeDream.Ui.NewBlockWindow.IconRow>().ToList();
         Assert.Equal(PipeDream.Services.EditorSession.BlockIconTiles, rows.Select(r => r.Tile));
+        Assert.Equal(40, rows.Select(r => r.Tile).Distinct().Count());
+        Assert.Same(rows[0], icons.SelectedItem);
+        Assert.Equal(0x11E, rows[0].Tile);
         Assert.All(rows, r => Assert.NotNull(r.Image));
         w.GetControl<Button>("Okay").RaiseEvent(okay);
         Assert.Equal("a block name is letters, digits, _ and -", w.GetControl<TextBlock>("Hint").Text);
@@ -627,11 +630,31 @@ public class GpsInsertTests
         Assert.Null(s.BlockIcon("spin.asm"));
     }
 
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public void the_water_icon_survives_reopening_as_tile_zero_alongside_an_existing_icon()
+    {
+        if (!File.Exists(ReferenceRoms.Vanilla)) return;
+        string dir = Directory.CreateTempSubdirectory("pd-icons-").FullName;
+        var s = new PipeDream.Services.EditorSession();
+        Assert.True(s.NewProject(Path.Combine(dir, "proj"), ReferenceRoms.Vanilla), s.Status);
+        s.NewBlock("old", out _);
+        s.SetBlockIcon("old.asm", 0x130);
+        var w = new PipeDream.Ui.NewBlockWindow(s);
+        w.GetControl<TextBox>("BlockName").Text = "water";
+        var icons = w.GetControl<ListBox>("Icons");
+        icons.SelectedItem = icons.Items.Cast<PipeDream.Ui.NewBlockWindow.IconRow>().Single(r => r.Tile == 0);
+        w.GetControl<Button>("Okay").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        s.Save();
+        Assert.True(s.OpenProject(s.Project!.FilePath), s.Status);
+        Assert.Equal(0, s.BlockIcon("water.asm"));
+        Assert.Equal(0x130, s.BlockIcon("old.asm"));
+    }
+
     /// <summary>The block editor's colours pick out each kind of token in a block.</summary>
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public void asar_highlighting_colours_comments_labels_defines_macros_opcodes_and_numbers()
     {
-        var doc = new AvaloniaEdit.Document.TextDocument("Above: LDA !sprite_status,x : %glitter() ; hi\n.sub db $42, %0101, 3\n");
+        var doc = new AvaloniaEdit.Document.TextDocument("Above: LDA !sprite_status,x : %glitter() ; hi\n.sub db $42, %0101, 3\nasar 1.90\n");
         var h = new AvaloniaEdit.Highlighting.DocumentHighlighter(doc, PipeDream.Ui.BlockEditWindow.Highlighting);
         string? ColourAt(int line, string token)
         {
@@ -648,6 +671,7 @@ public class GpsInsertTests
         Assert.Equal("Directive", ColourAt(2, "db"));
         Assert.Equal("Number", ColourAt(2, "$42"));
         Assert.Equal("Number", ColourAt(2, "%0101"));
+        Assert.Equal("Directive", ColourAt(3, "asar"));
     }
 
     /// <summary>The linter is quiet on good code — the template, our driver, the test blocks — and

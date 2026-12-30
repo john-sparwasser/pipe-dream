@@ -10,6 +10,8 @@ namespace PipeDream.Ui;
 public partial class SongNumberWindow : Window
 {
     public (int Number, bool Global)? Result { get; private set; }
+    public (string Port, int Slot)? EffectSlot { get; private set; }
+    private readonly bool isEffect;
     public bool Cleared { get; private set; }
 
     private TextBox entry = null!;
@@ -28,16 +30,28 @@ public partial class SongNumberWindow : Window
         Opened += (_, _) => { entry.Focus(); entry.SelectAll(); };
     }
 
+    internal SongNumberWindow(string effectName) : this(null, null)
+    {
+        isEffect = true;
+        Title = "Assign sound effect";
+        this.GetControl<TextBlock>("Prompt").Text = $"{effectName} · Slot (hex 01–FF) and port";
+        this.GetControl<Button>("ClearButton").IsVisible = false;
+        globalButton.Content = "$1DF9";
+        this.GetControl<RadioButton>("LocalButton").Content = "$1DFC";
+        globalButton.IsChecked = true;
+    }
+
     private void OnOk(object? sender, RoutedEventArgs e)
     {
         if (!int.TryParse(entry.Text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int n) || n is < 1 or > 0xFF)
         {
             var problem = this.GetControl<TextBlock>("Problem");
-            problem.Text = "a song number is 01-FF";
+            problem.Text = "Enter a hex number from 01 to FF.";
             problem.IsVisible = true;
             return;
         }
-        Result = (n, globalButton.IsChecked == true);
+        if (isEffect) EffectSlot = (globalButton.IsChecked == true ? "1DF9" : "1DFC", n);
+        else Result = (n, globalButton.IsChecked == true);
         Close();
     }
 

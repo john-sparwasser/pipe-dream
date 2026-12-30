@@ -6,21 +6,15 @@ using PipeDream.Services;
 
 namespace PipeDream.Ui;
 
-/// <summary>
-/// The project's UberASM (reference/UBERASM_PORT.md): its files, with where the list runs each, and the list itself per kind —
-/// levels, game modes, overworld maps — as list.txt lines. New and Import add files, Edit opens <see cref="BlockEditWindow"/>
-/// (Asar colouring), and a line is added or edited in list.txt's own syntax. Level Properties edits the current level's line too.
-/// </summary>
+/// <summary>The project’s UberASM patches and their assignments by level, game mode and map.</summary>
 public partial class UberAsmWindow : Window
 {
-    /// <summary><paramref name="Sa1"/>: its SA-1 badge (reference/SA1_PORT.md, phase 4), <paramref name="Sa1Tip"/> why.</summary>
-    public sealed record FileRow(string Path, string RunsIn, string Size, string? Sa1 = null, string? Sa1Tip = null);
-    public sealed record LineRow(int Number, string Where, string Line);
+    public sealed record AssignmentRow(int Number, string Where, string Summary);
 
     private static readonly string[] Kinds = ["level", "gamemode", "overworld"];
 
     private readonly EditorSession session = null!;
-    private ListBox files = null!, lines = null!;
+    private ListBox assignments = null!;
     private ComboBox kind = null!;
     private TextBlock hint = null!;
 
@@ -29,39 +23,59 @@ public partial class UberAsmWindow : Window
     internal UberAsmWindow(EditorSession session) : this()
     {
         this.session = session;
-        files = this.GetControl<ListBox>("FileList");
-        lines = this.GetControl<ListBox>("LineList");
+        files = this.GetControl<TreeView>("FileList");
+        files.AddHandler(TreeViewItem.CollapsedEvent, OnCollapse);
+        assignments = this.GetControl<ListBox>("Assignments");
         kind = this.GetControl<ComboBox>("KindBox");
         hint = this.GetControl<TextBlock>("Hint");
         Refresh();
     }
 
     private string Kind => Kinds[Math.Max(0, kind.SelectedIndex)];
-    private string? SelectedFile => (files.SelectedItem as FileRow)?.Path;
-    private LineRow? SelectedLine => lines.SelectedItem as LineRow;
+    private AssignmentRow? SelectedAssignment => assignments.SelectedItem as AssignmentRow;
 
-    private void Refresh(string? file = null, int? line = null)
+    private void Refresh(string? addedPath = null, int? number = null, string? addedName = null)
     {
-        var fileRows = session.UberFiles.Select(f => new FileRow(f.Path, f.RunsIn, $"{f.Bytes:N0} bytes", f.Sa1, f.Sa1Tip)).ToList();
-        files.ItemsSource = fileRows;
-        files.SelectedItem = fileRows.FirstOrDefault(r => r.Path == (file ?? SelectedFile));
-        var lineRows = session.UberNumbers(Kind).Select(n => new LineRow(n, Where(n), session.UberLine(Kind, n))).ToList();
-        lines.ItemsSource = lineRows;
-        lines.SelectedItem = lineRows.FirstOrDefault(r => r.Number == line);
+        RefreshPatches(addedPath, addedName);
+        var names = session.UberResourceNames;
+        var rows = session.UberNumbers(Kind).Select(n => new AssignmentRow(n, UberAssignmentWindow.Target(Kind, n),
+            UberAssignmentWindow.Summary(names, session.UberCalls(Kind, n)))).ToList();
+        assignments.ItemsSource = rows;
+        assignments.SelectedItem = rows.FirstOrDefault(r => r.Number == number);
         UpdateButtons();
     }
 
-    private static string Where(int number) => number == UberEntry.All ? "*" : number.ToString("X");
-
     private void OnSelect(object? sender, SelectionChangedEventArgs e) => UpdateButtons();
-    private void OnKind(object? sender, SelectionChangedEventArgs e) { if (lines is not null) Refresh(); }
+    private void OnKind(object? sender, SelectionChangedEventArgs e) { if (assignments is not null) Refresh(); }
+
+    private BundledUber? SelectedPackage => SelectedPatch?.Package ??
+        (SelectedFile is { } path ? session.PackageForEntry(path) : null);
 
     private void UpdateButtons()
     {
-        this.GetControl<Button>("EditButton").IsEnabled = SelectedFile is { } f && f.EndsWith(".asm", StringComparison.OrdinalIgnoreCase);
-        this.GetControl<Button>("DeleteButton").IsEnabled = SelectedFile is not null;
-        this.GetControl<Button>("RunInButton").IsEnabled = SelectedFile?.Split('/')[0] is "level" or "gamemode" or "overworld";
-        this.GetControl<Button>("EditLineButton").IsEnabled = this.GetControl<Button>("RemoveLineButton").IsEnabled = SelectedLine is not null;
+        var edit = this.GetControl<Button>("EditButton");
+        edit.Content = SelectedPatch?.Package is null ? "Edit…" : "Settings…";
+        edit.IsEnabled = EditPath is { } f && f.EndsWith(".asm", StringComparison.OrdinalIgnoreCase);
+        var delete = this.GetControl<Button>("DeleteButton");
+        delete.IsEnabled = files.SelectedItem is not null;
+        delete.Content = SelectedPackage is not null ? "Remove package…"
+            : SelectedPatch is { Files.Count: > 1 } ? "Remove patch…" : "Delete";
+        this.GetControl<Button>("RunInButton").IsEnabled = RunPath is not null;
+        this.GetControl<Button>("EditAssignmentButton").IsEnabled = this.GetControl<Button>("RemoveAssignmentButton").IsEnabled = SelectedAssignment is not null;
+    }
+
+    private async void OnBrowse(object? sender, RoutedEventArgs e)
+    {
+        var browser = new BundledPatchesWindow(session.BundledUberPackages, "Included UberASM",
+            "Each package adds editable files and sets up its game modes.");
+        if (await browser.ShowDialog<string[]?>(this) is not { Length: > 0 } ids) return;
+        foreach (string id in ids)
+        {
+            hint.Text = session.AddBundledUber(id, out var settings);
+            if (settings is null) continue;
+            kind.SelectedIndex = Array.IndexOf(Kinds, "gamemode");
+            Refresh(settings, UberEntry.All);
+        }
     }
 
     private async void OnNew(object? sender, RoutedEventArgs e)
@@ -77,79 +91,104 @@ public partial class UberAsmWindow : Window
     {
         var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Add a file to the project's UberASM" });
         if (picked.Count == 0 || picked[0].TryGetLocalPath() is not { } file) return;
-        var ask = new UberFileWindow("Import as", Path.GetFileName(file));
+        var ask = new UberFileWindow("Import UberASM file", Path.GetFileName(file));
         await ask.ShowDialog(this);
         if (ask.Result is not { } path) return;
-        hint.Text = session.ImportUberFile(file, path.Split('/')[0], out var made);
+        hint.Text = session.ImportUberFile(file, path.Split('/')[0], out var made, ask.PatchName);
         Refresh(made);
     }
 
     private async void OnImportFolder(object? sender, RoutedEventArgs e)
     {
-        var dirs = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "UberASM Tool folder (the one with list.txt)" });
+        var dirs = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose an UberASM folder" });
         if (dirs.Count == 0 || dirs[0].TryGetLocalPath() is not { } dir) return;
-        hint.Text = session.ImportUberFolder(dir);
-        Refresh();
+        var ask = new TextPromptWindow("Patch name for all files in this folder", new DirectoryInfo(dir).Name)
+            { Title = "Import UberASM folder" };
+        await ask.ShowDialog(this);
+        if (ask.Result is null) return;
+        string name = ask.Result.Trim();
+        if (name.Length == 0) { hint.Text = "Enter a patch name to import a folder."; return; }
+        hint.Text = session.ImportUberFolder(dir, name);
+        Refresh(addedName: name);
     }
 
     private async void OnEdit(object? sender, RoutedEventArgs e)
     {
-        if (SelectedFile is not { } path || !path.EndsWith(".asm", StringComparison.OrdinalIgnoreCase)) return;
+        if (EditPath is not { } path || !path.EndsWith(".asm", StringComparison.OrdinalIgnoreCase)) return;
         await new BlockEditWindow(path, session.UberText(path) ?? "", text => session.SetUberText(path, text)).ShowDialog(this);
-        Refresh(path);
+        Refresh();
     }
 
-    /// <summary>A deleted file's source is gone from the project, and from every line that ran it, so it asks first.</summary>
+    /// <summary>A deleted file's source is gone from the project, and from every assignment, so it asks first.</summary>
     private async void OnDelete(object? sender, RoutedEventArgs e)
     {
+        if (SelectedPackage is { } pack)
+        {
+            var remove = new ConfirmWindow("Remove UberASM package",
+                $"Remove {pack.Title}? This deletes all {pack.Files.Count} package files, including your edits, and their assignments.", "Remove package");
+            await remove.ShowDialog(this);
+            if (remove.Confirmed)
+            {
+                hint.Text = session.RemoveBundledUber(pack);
+                Refresh();
+            }
+            return;
+        }
+        if (SelectedPatch is { Files.Count: > 1 } patch)
+        {
+            var remove = new ConfirmWindow("Remove UberASM patch",
+                $"Remove {patch.Name}? This deletes all {patch.Count}, including your edits, and their assignments.", "Remove patch");
+            await remove.ShowDialog(this);
+            if (remove.Confirmed)
+            {
+                hint.Text = session.RemoveUberPatch(patch.Name);
+                Refresh();
+            }
+            return;
+        }
         if (SelectedFile is not { } path) return;
-        var ask = new ConfirmWindow("Delete file", $"Delete {path} from the project? Lines that run it lose it.", "Delete");
+        var ask = new ConfirmWindow("Delete file", $"Delete {path} from the project? This also removes its assignments.", "Delete");
         await ask.ShowDialog(this);
         if (!ask.Confirmed) return;
         hint.Text = session.DeleteUberFile(path);
         Refresh();
     }
 
+    private string? RunPath => SelectedPatch?.Package?.Entry ??
+        (SelectedFile is { } file && file.EndsWith(".asm", StringComparison.OrdinalIgnoreCase)
+            && file.Split('/')[0] is "level" or "gamemode" or "overworld" ? file : null);
+
     private async void OnRunIn(object? sender, RoutedEventArgs e)
     {
-        if (SelectedFile is not { } path) return;
-        string kind = path.Split('/')[0] switch { "level" => "levels", "gamemode" => "game modes", _ => "maps" };
-        var ask = new TextPromptWindow($"Which {kind} run {path}? A number (hex), several (105 106), or * for all", "");
-        await ask.ShowDialog(this);
-        if (ask.Result is not { } numbers) return;
-        hint.Text = session.RunUberFileIn(path, numbers);
-        kind = path.Split('/')[0];
-        this.GetControl<ComboBox>("KindBox").SelectedIndex = Array.IndexOf(Kinds, kind);
-        Refresh(path);
+        if (RunPath is not { } path) return;
+        kind.SelectedIndex = Array.IndexOf(Kinds, path.Split('/')[0]);
+        int first = session.UberNumbers(Kind).FirstOrDefault(n =>
+            session.UberCalls(Kind, n).Any(c => !c.Skip && c.File == path), DefaultTarget);
+        await Assign(first, path);
     }
 
-    private async void OnAddLine(object? sender, RoutedEventArgs e)
+    private int DefaultTarget => Kind == "level" && session.LevelNum is >= 0 and <= 0x1FF ? session.LevelNum : 0;
+
+    private async void OnAssign(object? sender, RoutedEventArgs e) => await Assign(DefaultTarget);
+
+    private async void OnEditAssignment(object? sender, RoutedEventArgs e)
     {
-        var ask = new TextPromptWindow($"A {Kind} number (hex, or *) and what it runs, as list.txt has it", "* ");
-        await ask.ShowDialog(this);
-        if (ask.Result?.Trim() is not { Length: > 0 } text) return;
-        int space = text.IndexOfAny([' ', '\t']);
-        string number = space < 0 ? text : text[..space];
-        int? n = number == "*" ? UberEntry.All : int.TryParse(number, System.Globalization.NumberStyles.HexNumber, null, out int v) ? v : null;
-        if (n is null) { hint.Text = $"\"{number}\" is not a number or *"; return; }
-        if (space < 0) { hint.Text = $"{number} runs what? Put the file after the number: {number} test.asm (or select the file above and use Run in…)"; return; }
-        hint.Text = session.SetUberLine(Kind, n.Value, space < 0 ? "" : text[(space + 1)..]);
-        Refresh(line: n);
+        if (SelectedAssignment is { } row) await Assign(row.Number);
     }
 
-    private async void OnEditLine(object? sender, RoutedEventArgs e)
+    private async Task Assign(int number, string? file = null)
     {
-        if (SelectedLine is not { } row) return;
-        var ask = new TextPromptWindow($"What {Kind} {row.Where} runs, as list.txt has it", row.Line);
-        await ask.ShowDialog(this);
-        if (ask.Result is not { } text) return;
-        hint.Text = session.SetUberLine(Kind, row.Number, text);
-        Refresh(line: row.Number);
+        var editor = new UberAssignmentWindow(session, Kind, number, file);
+        await editor.ShowDialog(this);
+        if (editor.Changes is not { Count: > 0 } changes) return;
+        foreach (var (target, calls) in changes) hint.Text = session.SetUberCalls(Kind, target, calls);
+        if (changes.Count > 1) hint.Text = $"Updated {changes.Count} targets.";
+        Refresh(number: editor.Number);
     }
 
-    private void OnRemoveLine(object? sender, RoutedEventArgs e)
+    private void OnRemoveAssignment(object? sender, RoutedEventArgs e)
     {
-        if (SelectedLine is not { } row) return;
+        if (SelectedAssignment is not { } row) return;
         hint.Text = session.SetUberCalls(Kind, row.Number, []);
         Refresh();
     }

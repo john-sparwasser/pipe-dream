@@ -12,9 +12,9 @@ namespace PipeDream;
 /// </summary>
 internal static class UberImport
 {
-    public sealed record Folder(UberState Uber, List<string> Problems);
+    public sealed record Folder(UberState Uber, List<string> Problems, bool HasSettings);
 
-    public const string ListFile = "list.txt";
+    private const string ListFile = "list.txt";
 
     /// <summary>The folders UberASM Tool reads users' files from; <c>asm/</c> is the tool's own and is left behind.</summary>
     private static readonly string[] UserFolders = ["level", "gamemode", "overworld", "library", "routines", "other"];
@@ -23,15 +23,16 @@ internal static class UberImport
     {
         var problems = new List<string>();
         var uber = new UberState();
-        if (AmkImport.FindFile(dir, ListFile) is not { } list) throw new FileNotFoundException(ListFile);
+        string? list = AmkImport.FindFile(dir, ListFile);
         foreach (string folder in UserFolders)
             foreach (var (key, path) in AmkImport.Tree(dir, folder))
                 uber.Files[$"{folder}/{key}"] = File.ReadAllBytes(path);
-        ParseList(File.ReadAllText(list), uber, problems);
+        if (list is not null) ParseList(File.ReadAllText(list), uber, problems);
+        else if (uber.Files.Count == 0) throw new FileNotFoundException("No UberASM resources found.");
         foreach (var e in uber.Levels.Concat(uber.GameModes).Concat(uber.Overworlds))
             foreach (var c in e.Calls.Where(c => !uber.Files.ContainsKey(c.File)))
-                problems.Add($"{c.File} is in {ListFile} but not in the folder");
-        return new(uber, problems);
+                problems.Add($"Assigned file {c.File} is missing from the folder");
+        return new(uber, problems, list is not null);
     }
 
     /// <summary>Read <paramref name="text"/> into <paramref name="uber"/>'s list and settings.</summary>
@@ -62,14 +63,14 @@ internal static class UberImport
                     case "macrolib": uber.MacroLib = Path("", value); break;
                     case "freeram" or "sprite":                  // 1.x's sprite: is 2.x's freeram: (2.1 readme, Quick Start)
                         if (Number(value) is { } ram) uber.FreeRam = ram;
-                        else problems.Add($"{ListFile} line {n}: \"{value}\" is not a RAM address");
+                        else problems.Add($"UberASM assignments, line {n}: \"{value}\" is not a RAM address");
                         break;
                     case "sprite-sa1" or "rom" or "verbose" or "deprecations": break;
-                    default: problems.Add($"{ListFile} line {n}: unknown command \"{cmd}:\""); break;
+                    default: problems.Add($"UberASM assignments, line {n}: unknown command \"{cmd}:\""); break;
                 }
                 continue;
             }
-            if (section is null) { problems.Add($"{ListFile} line {n}: a resource before level:, gamemode: or overworld:"); continue; }
+            if (section is null) { problems.Add($"UberASM assignments, line {n}: a resource before level:, gamemode: or overworld:"); continue; }
 
             string rest = line;
             if (open is null)
@@ -80,7 +81,7 @@ internal static class UberImport
                 int max = folder switch { "level" => 0x1FF, "gamemode" => 0xFF, _ => 6 };
                 int? num = number == "*" ? UberEntry.All
                     : int.TryParse(number, NumberStyles.HexNumber, null, out int v) && v <= max ? v : null;
-                if (num is null) { problems.Add($"{ListFile} line {n}: \"{number}\" is not a {folder} number"); continue; }
+                if (num is null) { problems.Add($"UberASM assignments, line {n}: \"{number}\" is not a {folder} number"); continue; }
                 open = section.Find(e => e.Number == num) ?? new UberEntry { Number = num.Value };
                 if (!section.Contains(open)) section.Add(open);
             }
@@ -110,7 +111,7 @@ internal static class UberImport
         int colon = part.IndexOf(':');
         string file = (colon < 0 ? part : part[..colon]).Trim();
         call.File = Path(folder, file);
-        if (!AmkImport.SafePath(call.File)) { problems.Add($"{ListFile} line {n}: \"{file}\" is not a file inside the folder"); return null; }
+        if (!AmkImport.SafePath(call.File)) { problems.Add($"UberASM assignments, line {n}: \"{file}\" is not a file inside the folder"); return null; }
         if (colon >= 0)
         {
             var bytes = new List<byte>();
@@ -118,7 +119,7 @@ internal static class UberImport
             {
                 int width = token.StartsWith('(') && token.EndsWith(')') ? 2 : token.StartsWith('[') && token.EndsWith(']') ? 3 : 1;
                 string inner = width == 1 ? token : token[1..^1];
-                if (Value(inner) is not { } v) { problems.Add($"{ListFile} line {n}: \"{token}\" is not an extra byte"); return null; }
+                if (Value(inner) is not { } v) { problems.Add($"UberASM assignments, line {n}: \"{token}\" is not an extra byte"); return null; }
                 for (int i = 0; i < width; i++) bytes.Add((byte)(v >> (8 * i)));
             }
             call.Bytes = [.. bytes];

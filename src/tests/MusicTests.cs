@@ -236,6 +236,6 @@ public class MusicTests
         Assert.Equal("deleted Other.mml", s.DeleteSong("Other.mml"));
         Assert.Equal("deleted voice.brr", s.DeleteSample("voice.brr"));
         Assert.Equal("Other.mml is not in the project", s.DeleteSong("Other.mml"));
-        Assert.Equal("that folder has no Addmusic_list.txt — pick AddmusicK's own folder", s.ImportAmkFolder(Temp()));
+        Assert.Equal("Choose an AddmusicK folder or use Import song for individual tracks.", s.ImportAmkFolder(Temp()));
     }
 }

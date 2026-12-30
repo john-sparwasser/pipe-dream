@@ -13,6 +13,8 @@ public sealed partial class EditorSession
     public sealed record CustomSpriteInfo(string Name, string Kind, IReadOnlyList<string> Slots, int ActLike, string Description,
                                           string? Sa1 = null, string? Sa1Tip = null);
 
+    internal IReadOnlyDictionary<string, string> SpriteSlotOwners => Project?.Data.SpriteSlots ?? new();
+
     /// <summary>The project's custom sprites, by name.</summary>
     public IReadOnlyList<CustomSpriteInfo> CustomSprites
     {
@@ -100,21 +102,33 @@ public sealed partial class EditorSession
     }
 
     /// <summary>
-    /// Import a PIXI folder: every sprite list.txt names (replacing a library sprite of the same
+    /// Import a PIXI folder: each assigned sprite (replacing a library sprite of the same
     /// name), its slots, and the shared files. The status counts what came in and names what did not.
     /// </summary>
     public string ImportPixiFolder(string dir)
     {
         if (Project is null) return Report2("no project open");
-        if (!File.Exists(Path.Combine(dir, "list.txt"))) return Report2("that folder has no list.txt — pick PIXI's own folder");
         PixiImport.Folder? f = null;
         if (!Guard("read the PIXI folder", () => f = PixiImport.ReadFolder(dir), dir)) return Status;
+        if (f!.Sprites.Count == 0 && f.Files.Count == 0 && f.Problems.Count == 0)
+            return Report2("Choose a PIXI folder or use Import for individual sprites.");
         var d = Project.Data;
-        foreach (var (name, entry) in f!.Sprites) d.Sprites[name] = entry;
+        int imported = 0;
+        foreach (var (name, entry) in f.Sprites)
+        {
+            // Discovery without assignments must not change what an existing slot runs.
+            if (f.Slots.Count == 0 && d.Sprites.ContainsKey(name))
+            {
+                f.Problems.Add($"Skipped {name} because a sprite with that name is already in the project");
+                continue;
+            }
+            d.Sprites[name] = entry;
+            imported++;
+        }
         foreach (var (slot, name) in f.Slots) d.SpriteSlots[slot] = name;
         foreach (var (path, text) in f.Files) d.PixiFiles[path] = text;
         Dirty("");
-        string status = $"imported {f.Sprites.Count} sprite(s) into {f.Slots.Count} slot(s), {f.Files.Count} shared file(s)";
+        string status = $"imported {imported} sprite(s) into {f.Slots.Count} slot(s), {f.Files.Count} shared file(s)";
         if (f.Problems.Count > 0) status += "; " + string.Join("; ", f.Problems);
         return Report2(status);
     }
@@ -125,7 +139,7 @@ public sealed partial class EditorSession
     public string SetSpriteSlot(string slot, string? name)
     {
         if (Project is null) return Report2("no project open");
-        if (PixiImport.NormalSlot(slot) is not { } key) return Report2($"\"{slot}\" is not a sprite slot (00-DF, level:B0-BF, or a kind and its list number: cluster 01, smoke 00…)");
+        if (PixiImport.NormalSlot(slot) is not { } key) return Report2($"\"{slot}\" is not a sprite slot (00-DF, level:B0-BF, or a type and its slot: cluster 01, smoke 00…)");
         if (name is null)
             return Report2(Project.Data.SpriteSlots.Remove(key) ? Dirty($"slot {key} emptied") : $"slot {key} was empty");
         if (FindSprite(name) is not { } s) return Report2($"{name} is not in the project");
@@ -142,8 +156,6 @@ public sealed partial class EditorSession
     /// </summary>
     public string SetCustomSpriteSlots(string name, string list)
     {
-        if (Project is null) return Report2("no project open");
-        if (FindSprite(name) is not { } s) return Report2($"{name} is not in the project");
         var wanted = new List<string>();
         var tokens = list.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries);
         for (int i = 0; i < tokens.Length; i++)
@@ -152,7 +164,19 @@ public sealed partial class EditorSession
             // A kind's slot is two words ("overworld 05", "cluster 01"): the kind takes the number after it.
             if (PixiImport.NormalSlot(raw) is null && i + 1 < tokens.Length && PixiImport.NormalSlot($"{raw} {tokens[i + 1]}") is not null)
                 raw = $"{raw} {tokens[++i]}";
-            if (PixiImport.NormalSlot(raw) is not { } key) return Report2($"\"{raw}\" is not a sprite slot (00-DF, level:B0-BF, or a kind and its list number: cluster 01, smoke 00…)");
+            wanted.Add(raw);
+        }
+        return AssignSpriteSlots(name, wanted);
+    }
+
+    internal string AssignSpriteSlots(string name, IEnumerable<string> selections)
+    {
+        if (Project is null) return Report2("no project open");
+        if (FindSprite(name) is not { } s) return Report2($"{name} is not in the project");
+        var wanted = new List<string>();
+        foreach (string raw in selections)
+        {
+            if (PixiImport.NormalSlot(raw) is not { } key) return Report2($"Invalid sprite slot {raw}");
             if (PixiImport.SlotKind(key) != s.Kind) return Report2($"slot {key} holds a {PixiImport.SlotKind(key)}, and {name} is a {s.Kind}");
             wanted.Add(key);
         }
@@ -290,7 +314,7 @@ public sealed partial class EditorSession
         ; {name}
         ;
         ; A custom {kind} sprite. MAIN runs every frame with X (and Y) the slot and the data bank set
-        ; to its own, frozen or not ($9D), and ends in RTL. Its number is its list number plus
+        ; to its own, frozen or not ($9D), and ends in RTL. Its number is its assigned slot plus
         ; !{PixiImport.PixiName(kind)}Offset.{(kind == "extended" ? "\n; A CAPE entry, if printed, runs while the cape spins; without one the cape passes through it." : "")}
 
         print "MAIN ",pc

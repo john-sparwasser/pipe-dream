@@ -72,13 +72,13 @@ public partial class BlocksWindow : Window
     private void UpdateButtons()
         => removeButton.IsEnabled = editButton.IsEnabled = openButton.IsEnabled = Selected is not null && !Locked;
 
-    /// <summary>A GPS folder: driver, routines, blocks and list.txt, into the project. On a base GPS
+    /// <summary>A GPS folder: driver, routines, blocks and tile assignments, into the project. On a base GPS
     /// already put blocks on, this is what lets them be managed here.</summary>
     private async void OnImportGps(object? sender, RoutedEventArgs e)
     {
         var dirs = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Choose the GPS folder (the one with list.txt)", AllowMultiple = false,
+            Title = "Choose a GPS folder", AllowMultiple = false,
         });
         if (dirs.Count == 0 || dirs[0].TryGetLocalPath() is not { } folder) return;
         hint.Text = session.ImportGps(folder);

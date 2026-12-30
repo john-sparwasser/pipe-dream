@@ -32,6 +32,34 @@ public class PaletteTabTests(ITestOutputHelper log) : IDisposable
 
     private static bool HaveRom => File.Exists(Vanilla);
 
+    [AvaloniaTheory]
+    [InlineData(300)]
+    [InlineData(530)]
+    public void the_palette_gutters_are_inert_and_all_swatch_centers_keep_their_indices(int width)
+    {
+        var grid = new PaletteGridView { Headers = true, FitWidth = true, FitCols = 16, Gap = 2 };
+        var available = new Size(width, double.PositiveInfinity);
+        grid.Measure(available);
+        double cell = grid.Cell;
+        for (int i = 0; i < 256; i++)
+            Assert.Equal(i, grid.IndexAt(grid.CellBounds(i).Center));
+        double split = grid.HeaderSize + 8 * cell;
+        double first = grid.HeaderSize + cell / 2;
+        Assert.Null(grid.IndexAt(new Point(split + 3, first)));
+        Assert.Null(grid.IndexAt(new Point(first, split + 3)));
+        Assert.Equal(0x88, grid.IndexAt(new Point(split + 8, split + 8)));
+
+        grid.HideFirst = true;
+        grid.Cols = 4;
+        grid.Rows = 8;
+        grid.Measure(available);
+        Assert.Equal(cell, grid.Cell);
+        Assert.Null(grid.IndexAt(new Point(first, first)));
+        Assert.Null(grid.IndexAt(new Point(first, grid.HeaderSize + 4 * cell + 3)));
+        for (int i = 1; i < 32; i++)
+            Assert.Equal(i, grid.IndexAt(grid.CellBounds(i).Center));
+    }
+
     /// <summary>A colour that is definitely not what the ROM has there.</summary>
     private static ushort Different(ushort current) => (ushort)(current ^ 0x1F);
 
@@ -143,8 +171,7 @@ public class PaletteTabTests(ITestOutputHelper log) : IDisposable
 
         // Click swatch 0x42 (row 4, column 2) the way the user would. Picking it loads the
         // picker and must NOT count as an edit on its own.
-        var at = grid.TranslatePoint(new Point(grid.HeaderSize + 2 * grid.Cell + grid.Cell / 2,
-                                               grid.HeaderSize + 4 * grid.Cell + grid.Cell / 2), w)!.Value;
+        var at = grid.TranslatePoint(grid.CellBounds(0x42).Center, w)!.Value;
         w.MouseDown(at, MouseButton.Left);
         w.MouseUp(at, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
@@ -182,8 +209,7 @@ public class PaletteTabTests(ITestOutputHelper log) : IDisposable
         Dispatcher.UIThread.RunJobs();
 
         var grid = w.GetControl<PaletteGridView>("PaletteGrid");
-        var at = grid.TranslatePoint(new Point(grid.HeaderSize + 2 * grid.Cell + grid.Cell / 2,
-                                               grid.HeaderSize + 4 * grid.Cell + grid.Cell / 2), w)!.Value;
+        var at = grid.TranslatePoint(grid.CellBounds(0x42).Center, w)!.Value;
         w.MouseDown(at, MouseButton.Left);
         w.MouseUp(at, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
@@ -258,8 +284,7 @@ public class PaletteTabTests(ITestOutputHelper log) : IDisposable
         double cell = grid.Cell;
 
         ClickSwatch(w, grid, 0x42, MouseButton.Left, RawInputModifiers.Control);
-        Point Over(int i) => grid.TranslatePoint(new Point(grid.HeaderSize + i % grid.Cols * grid.Cell + grid.Cell / 2,
-                                                           grid.HeaderSize + i / grid.Cols * grid.Cell + grid.Cell / 2), w)!.Value;
+        Point Over(int i) => grid.TranslatePoint(grid.CellBounds(i).Center, w)!.Value;
         w.MouseMove(Over(0x17));
         Dispatcher.UIThread.RunJobs();
         Assert.StartsWith("0x17", index.Text);
@@ -277,8 +302,7 @@ public class PaletteTabTests(ITestOutputHelper log) : IDisposable
     private static void ClickSwatch(MainWindow w, PaletteGridView grid, int index, MouseButton button,
                                     RawInputModifiers mods = RawInputModifiers.None)
     {
-        var at = grid.TranslatePoint(new Point(grid.HeaderSize + index % grid.Cols * grid.Cell + grid.Cell / 2,
-                                               grid.HeaderSize + index / grid.Cols * grid.Cell + grid.Cell / 2), w)!.Value;
+        var at = grid.TranslatePoint(grid.CellBounds(index).Center, w)!.Value;
         w.MouseDown(at, button, mods);
         w.MouseUp(at, button, mods);
         Dispatcher.UIThread.RunJobs();

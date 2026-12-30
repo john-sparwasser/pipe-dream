@@ -5,12 +5,17 @@
         WindowStartupLocation="CenterOwner"
         Classes="dialog">
   <StackPanel Margin="20" Spacing="12">
-    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="8">
+    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
       <TextBlock Text="Kind" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
       <ComboBox x:Name="FolderBox" Grid.Column="1" HorizontalAlignment="Stretch" SelectionChanged="OnFolder"/>
-      <TextBlock Grid.Row="1" Text="Name" VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
+      <TextBlock Grid.Row="1" x:Name="NameLabel" Text="Name" VerticalAlignment="Center"/>
       <TextBox x:Name="NameBox" Grid.Row="1" Grid.Column="1" Watermark="waves"/>
+      <TextBlock Grid.Row="2" Text="Patch name" VerticalAlignment="Center" IsVisible="{Binding #PatchNameBox.IsVisible}"/>
+      <TextBox Grid.Row="2" Grid.Column="1" x:Name="PatchNameBox" IsVisible="False"
+               AutomationProperties.Name="Patch name" Watermark="Name this UberASM patch"/>
     </Grid>
+    <TextBlock Classes="note" IsVisible="{Binding #PatchNameBox.IsVisible}"
+               Text="Use the same patch name to group files together."/>
     <TextBlock x:Name="About" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextDimBrush}"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button Classes="footer" Content="Cancel" Click="OnCancel" IsCancel="True"/>

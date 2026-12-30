@@ -4,7 +4,7 @@
 
 ; Fail unless this is UberASM Tool major.minor or later: Pipe Dream does what 2.1 does.
 macro require_uber_ver(major, minor)
-    if <major> > 2 || (<major> == 2 && <minor> > 1)
+    if <major> > 2 || and(equal(<major>,2),greater(<minor>,1))
         error "this resource needs UberASM Tool <major>.<minor>; Pipe Dream does what 2.1 does"
     endif
 endmacro

@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Media;
 
 namespace PipeDream.Ui;
 
@@ -14,7 +13,7 @@ namespace PipeDream.Ui;
 /// step looks like the original, and "which of these did I change" is the question you ask
 /// immediately afterwards.
 /// </summary>
-public class PaletteGridView : Control
+public partial class PaletteGridView : Control
 {
     // Setting these RESHAPES the control, so they invalidate measure: a grid that switches
     // between sixteen wide and four keeps its old width otherwise, and the swatches spread out
@@ -36,21 +35,14 @@ public class PaletteGridView : Control
     /// swatches the size they were, rather than blowing four of them up to the drawer's width.</summary>
     public int FitCols { get; set; }
 
-    /// <summary>Number the rows and columns from 0, in a dark band above and to the left of the
-    /// swatches — the Palette drawer, where "row 4, column 2" is how a colour is named. Hex, the
-    /// way the indices are written everywhere else here (swatch 0x42 IS row 4, column 2).</summary>
+    /// <summary>The Palette drawer numbers both axes and separates the palette into quadrants.</summary>
     public bool Headers { get; set; }
 
-    /// <summary>Dark space left between neighbouring swatches, in layout units. The cell keeps
-    /// its size, so clicks, rings and indices are unchanged; only the paint is inset. 256
-    /// swatches edge to edge read as one blur, and a gap is what separates them.</summary>
+    /// <summary>Inset the drawer's swatches without shrinking the click targets.</summary>
     public double Gap { get; set; }
 
-    /// <summary>How much the header band takes, in layout units: a fraction of a swatch, so it
-    /// scales with the grid. 0 without <see cref="Headers"/>. Also where the swatches start.</summary>
-    public double HeaderSize => Headers ? Cell * HeaderScale : 0;
-    private const double HeaderScale = 0.8;
-    private static readonly IBrush HeaderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x3A, 0x3A));
+    private const double Frame = 6, Axis = 24, Gutter = 7;
+    public double HeaderSize => Headers ? Frame + Axis : 0;
 
     /// <summary>The colours to draw, RGBA, row-major.</summary>
     public uint[] Colors { get; set; } = new uint[256];
@@ -115,18 +107,41 @@ public class PaletteGridView : Control
 
     public int? IndexAt(Point p)
     {
-        double h = HeaderSize;
-        if (Lasso.CellAt(new Point(p.X - h, p.Y - h), Cell, Cols, Rows) is not { } c) return null;
-        int i = c.Y * Cols + c.X;
+        if (AxisIndex(p.X, Cols) is not int x || AxisIndex(p.Y, Rows) is not int y) return null;
+        int i = y * Cols + x;
         return HideFirst && i == 0 ? null : i;
+    }
+
+    // The four-column Layer 3 view splits its eight rows only. Paint, gestures and preview
+    // rings all use the same cell pitch and stop at the same central gutter.
+    private double Divider(int count) => Headers && count >= 8 ? Gutter : 0;
+    private double EndPadding => Headers ? Frame : 0;
+    private double Extent(int count) => HeaderSize + Cell * count + Divider(count) + EndPadding;
+
+    private int? AxisIndex(double position, int count)
+    {
+        double offset = position - HeaderSize;
+        double split = count / 2 * Cell;
+        if (offset >= split)
+        {
+            offset -= Divider(count);
+            if (offset < split) return null;
+        }
+        return offset >= 0 && offset < count * Cell ? (int)(offset / Cell) : null;
+    }
+
+    internal Rect CellBounds(int index)
+    {
+        double Start(int i, int count) => HeaderSize + i * Cell + (i >= count / 2 ? Divider(count) : 0);
+        return new Rect(Start(index % Cols, Cols), Start(index / Cols, Rows), Cell, Cell);
     }
 
     protected override Size MeasureOverride(Size available)
     {
-        // The header band is a fraction of a swatch, so a width fits Cols swatches plus that.
-        double units = (FitCols > 0 ? FitCols : Cols) + (Headers ? HeaderScale : 0);
-        if (FitWidth && Cols > 0 && double.IsFinite(available.Width)) Cell = available.Width / units;
-        return new(Cols * Cell + HeaderSize, Rows * Cell + HeaderSize);
+        int fit = FitCols > 0 ? FitCols : Cols;
+        if (FitWidth && fit > 0 && double.IsFinite(available.Width))
+            Cell = Math.Max(0, (available.Width - HeaderSize - Divider(fit) - EndPadding) / fit);
+        return new(Extent(Cols), Extent(Rows));
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -177,8 +192,6 @@ public class PaletteGridView : Control
         InvalidateVisual();
     }
 
-    private static readonly Pen HoverWhite = new(Brushes.White, 1), HoverBlack = new(Brushes.Black, 1);
-
     /// <summary>
     /// Runs of indices to PREVIEW as the survivors of a filter: each is ringed, and everything
     /// outside every run goes under the same veil a disabled swatch wears. For "here is what
@@ -202,80 +215,4 @@ public class PaletteGridView : Control
 
     private bool InPreview(int i)
         => preview is null || preview.Any(p => i >= p.Start && i < p.Start + p.Count);
-
-    private static readonly Pen GridPen = new(new SolidColorBrush(Color.FromArgb(0x30, 0, 0, 0)));
-    private static readonly IBrush Veil = new SolidColorBrush(Color.FromArgb(0xA8, 0x10, 0x12, 0x16));
-
-    public override void Render(DrawingContext ctx)
-    {
-        double c = Cell, h = HeaderSize;
-        if (Headers)
-        {
-            ctx.FillRectangle(HeaderBrush, new Rect(0, 0, Cols * c + h, h));
-            ctx.FillRectangle(HeaderBrush, new Rect(0, 0, h, Rows * c + h));
-            // Decimal, and sized so the widest label fits the band with a margin either side.
-            double size = Math.Min(h * 0.75, c * 0.5);
-            double widest = Overlay.Text($"{Math.Max(Cols, Rows) - 1}", size).Width;
-            if (widest > h * 0.8) size *= h * 0.8 / widest;
-            for (int x = 0; x < Cols; x++) Overlay.Label(ctx, $"{x}", size, new Point(h + x * c + c / 2, h / 2));
-            for (int y = 0; y < Rows; y++) Overlay.Label(ctx, $"{y}", size, new Point(h / 2, h + y * c + c / 2));
-        }
-        // Everything below is drawn in swatch space: the band, if any, is behind the origin.
-        using var _ = ctx.PushTransform(Matrix.CreateTranslation(h, h));
-        for (int i = 0; i < Count; i++)
-        {
-            if (HideFirst && i == 0) continue;
-            var r = new Rect(i % Cols * c, i / Cols * c, c, c).Deflate(Gap / 2);
-            uint v = i < Colors.Length ? Colors[i] : 0xFF000000u;
-            // Colours arrive as 0xAABBGGRR from the composer; Avalonia wants them named.
-            var swatch = UiColors.FromRgba(v);
-            ctx.FillRectangle(new SolidColorBrush(swatch), r);
-            bool off = IsDisabled?.Invoke(i) == true || !InPreview(i);
-            if (off) ctx.FillRectangle(Veil, r);
-            ctx.DrawRectangle(null, GridPen, r);
-            if (IsEdited?.Invoke(i) == true)
-                ctx.FillRectangle(UiColors.Selection, new Rect(r.Right - 5, r.Top + 2, 3, 3));
-            // The index, inside the swatch it names, in whichever of black/white the swatch
-            // itself does not drown — a fixed ink colour vanishes on half a palette.
-            if (ShowHoverIndex && i == hoverIndex)
-                Overlay.Label(ctx, $"{i}", c * 0.55, r.Center,
-                              off || Luminance(swatch) < 0.55 ? Brushes.White : Brushes.Black);
-        }
-        // The rings go over every swatch, so a run that wraps a row still reads as one run.
-        foreach (var (start, count, label) in preview ?? [])
-        {
-            for (int i = start; i < start + count; i += Cols - i % Cols)
-            {
-                int run = Math.Min(count - (i - start), Cols - i % Cols);
-                var box = new Rect(i % Cols * c, i / Cols * c, run * c, c);
-                Overlay.SelectionRing(ctx, box);
-            }
-            if (label.Length == 0) continue;
-            // Which run this is, in its first swatch. Ink chosen against that swatch, except on
-            // the hidden index 0 — nothing is painted there, so the panel behind it decides.
-            var first = new Rect(start % Cols * c, start / Cols * c, c, c);
-            bool blank = (HideFirst && start == 0) || start >= Colors.Length;
-            var over = blank ? Color.FromRgb(0x10, 0x12, 0x16)     // the panel shows through
-                             : UiColors.FromRgba(Colors[start]);
-            Overlay.Label(ctx, label, c * 0.5, first.Center, Luminance(over) < 0.55 ? Brushes.White : Brushes.Black);
-        }
-
-        if (Selected >= 0 && Selected < Count && !(HideFirst && Selected == 0))
-        {
-            Overlay.Ring(ctx, new Rect(Selected % Cols * c, Selected / Cols * c, c, c));
-        }
-        // A one-pixel ring on the swatch under the pointer, drawn on top so nothing moves. White,
-        // or black on a swatch light enough to drown white — a fixed ink vanishes on half a palette.
-        if (Selectable && hoverIndex >= 0 && hoverIndex < Count && !(HideFirst && hoverIndex == 0))
-        {
-            var r = new Rect(hoverIndex % Cols * c + 0.5, hoverIndex / Cols * c + 0.5, c - 1, c - 1);
-            bool light = hoverIndex < Colors.Length && Luminance(UiColors.FromRgba(Colors[hoverIndex])) >= 0.85;
-            ctx.DrawRectangle(null, light ? HoverBlack : HoverWhite, r);
-        }
-    }
-
-    /// <summary>Perceived brightness, 0-1. Rec.601 weights: cheap, and the question is only
-    /// "does black or white read on this", which it answers as well as anything costlier.</summary>
-    internal static double Luminance(Color c)
-        => (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255.0;
 }

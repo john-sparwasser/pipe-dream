@@ -121,13 +121,11 @@ internal static class PixiImport
         return entry;
     }
 
-    /// <summary>Read a PIXI folder: list.txt, the sprites it lists, and the shared files. A line
-    /// that cannot be read is a problem, not a failure, so one bad sprite does not lose the rest;
-    /// a missing list.txt throws <see cref="FileNotFoundException"/>.</summary>
+    /// <summary>Use a PIXI folder's existing assignments when present. Otherwise import the
+    /// resources by type and leave slot selection to the user.</summary>
     public static Folder ReadFolder(string dir)
     {
-        string list = Path.Combine(dir, "list.txt");
-        if (!File.Exists(list)) throw new FileNotFoundException("no list.txt in that folder", list);
+        if (AmkImport.FindFile(dir, "list.txt") is not { } list) return ReadUnassigned(dir);
         var result = new Folder([], [], [], []);
         // The same file in two slots is one sprite; keyed by where it lives, named by its file.
         var byPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -145,28 +143,50 @@ internal static class PixiImport
             // A trailing "display"/"nodisplay" (PIXI 1.43, .cfg only) is about LM's lists: dropped.
             string file = parts.Length > 1 ? parts[1].Split(' ')[0] : "";
             if (parts.Length < 2 || NormalSlot(asmKind is null ? parts[0] : $"{asmKind} {parts[0]}") is not { } slot)
-            { result.Problems.Add($"list.txt line {lineNo}: \"{line}\" is not a slot and a file"); continue; }
+            { result.Problems.Add($"Sprite assignments, line {lineNo}: \"{line}\" is not a slot and a file"); continue; }
             string kind = SlotKind(slot)!;
             string path = Path.Combine(dir, FolderOf(kind), file);
             if (!byPath.TryGetValue(path, out var name))
             {
                 if (asmKind is null && Path.GetExtension(file).ToLowerInvariant() is not (".json" or ".cfg"))
-                { result.Problems.Add($"list.txt line {lineNo}: {file} is not a .json or .cfg"); continue; }
-                ProjectFile.SpriteEntry entry;
-                List<string> missing;
-                try { entry = ReadSprite(path, kind, out missing); }
-                catch (Exception e) when (e is FormatException or IOException)
-                { result.Problems.Add($"{FolderOf(kind)}/{file}: {e.Message}"); continue; }
-                name = UniqueName(result.Sprites, Path.ChangeExtension(file, null).Replace('\\', '/'), kind);
-                result.Sprites[name] = entry;
+                { result.Problems.Add($"Sprite assignments, line {lineNo}: {file} is not a .json or .cfg"); continue; }
+                name = ReadEntry(result, path, file, kind);
+                if (name is null) continue;
                 byPath[path] = name;
-                if (missing.Count > 0) result.Problems.Add($"{name}: not found beside it: {string.Join(", ", missing)}");
             }
             result.Slots[slot] = name;
         }
         if (skipped > 0) result.Problems.Add($"{skipped} line(s) skipped under sections that are not PIXI's");
         ReadShared(dir, result.Files);
         return result;
+    }
+
+    private static Folder ReadUnassigned(string dir)
+    {
+        var result = new Folder([], [], [], []);
+        foreach (string kind in new[] { "sprite", "shooter", "generator" }.Concat(AsmOnlyKinds))
+            foreach (var (file, path) in AmkImport.Tree(dir, FolderOf(kind)))
+            {
+                string ext = Path.GetExtension(file).ToLowerInvariant();
+                if (HasConfig(kind) ? ext is not (".json" or ".cfg")
+                    : ext != ".asm" || Path.GetFileName(file).StartsWith('_')) continue;
+                ReadEntry(result, path, file, kind);
+            }
+        if (result.Sprites.Count > 0) ReadShared(dir, result.Files);
+        return result;
+    }
+
+    private static string? ReadEntry(Folder result, string path, string file, string kind)
+    {
+        ProjectFile.SpriteEntry entry;
+        List<string> missing;
+        try { entry = ReadSprite(path, kind, out missing); }
+        catch (Exception e) when (e is FormatException or IOException)
+        { result.Problems.Add($"{FolderOf(kind)}/{file}: {e.Message}"); return null; }
+        string name = UniqueName(result.Sprites, Path.ChangeExtension(file, null).Replace('\\', '/'), kind);
+        result.Sprites[name] = entry;
+        if (missing.Count > 0) result.Problems.Add($"{name}: not found beside it: {string.Join(", ", missing)}");
+        return name;
     }
 
     /// <summary>A file's name, unless a sprite of another kind already has it (a shooter and a

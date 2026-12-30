@@ -53,11 +53,14 @@ public partial class CustomSpritesWindow : Window
     private void Refresh(string? want = null)
     {
         var rows = session.CustomSprites.Select(s => new Row(s.Name, s.Kind,
-            s.Slots.Count == 0 ? "no slot" : string.Join(", ", s.Slots), s.Description, s.Sa1, s.Sa1Tip)).ToList();
+            s.Slots.Count == 0 ? "no slot" : string.Join(", ", s.Slots.Select(SlotLabel)), s.Description, s.Sa1, s.Sa1Tip)).ToList();
         list.ItemsSource = rows;
         list.SelectedItem = rows.FirstOrDefault(r => r.Name == want);
         UpdateButtons();
     }
+
+    private static string SlotLabel(string key) => key.Split(':') is [var level, var number]
+        ? $"Level {level} · {number}" : key.Split(' ')[^1];
 
     private void OnSelect(object? sender, SelectionChangedEventArgs e) => UpdateButtons();
 
@@ -97,7 +100,7 @@ public partial class CustomSpritesWindow : Window
 
     private async void OnImportFolder(object? sender, RoutedEventArgs e)
     {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Pick PIXI's folder (the one with list.txt)" });
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a PIXI folder" });
         if (folders.FirstOrDefault()?.TryGetLocalPath() is not { } dir) return;
         hint.Text = session.ImportPixiFolder(dir);
         Refresh(Selected);
@@ -117,10 +120,10 @@ public partial class CustomSpritesWindow : Window
     private async void OnSlots(object? sender, RoutedEventArgs e)
     {
         if (list.SelectedItem is not Row row) return;
-        var ask = new TextPromptWindow(!PixiImport.HasConfig(row.Kind) ? $"Slots for {row.Name} — e.g. {row.Kind} {(row.Kind == PixiImport.Overworld ? "05" : "01")} (empty: none)" : $"Slots for {row.Name} — e.g. 1A, 105:B0 (empty: none)", row.Slots == "no slot" ? "" : row.Slots);
+        var ask = new SpriteSlotsWindow(session, row);
         await ask.ShowDialog(this);
         if (ask.Result is not { } slots) return;
-        hint.Text = session.SetCustomSpriteSlots(row.Name, slots);
+        hint.Text = session.AssignSpriteSlots(row.Name, slots);
         Refresh(row.Name);
     }
 

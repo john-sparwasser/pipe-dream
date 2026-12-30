@@ -138,6 +138,9 @@ public sealed partial class EditorSession
         return Report2(status);
     }
 
+    internal (int Number, bool Global)? SongNumber(string path) =>
+        Project?.Data.Music.SongList.Find(s => s.Path == path) is { } slot ? (slot.Number, slot.Global) : null;
+
     /// <summary>Give a song a number and a section, replacing any it had. The number is hex 01-FF, the one
     /// Lunar Magic and the game use, and must not be another song's.</summary>
     public string SetSongNumber(string path, int number, bool global)
@@ -213,7 +216,7 @@ public sealed partial class EditorSession
         if (Project is null) return Report2("no project open");
         AmkImport.Folder? f = null;
         try { f = AmkImport.ReadFolder(dir); }
-        catch (FileNotFoundException) { return Report2("that folder has no Addmusic_list.txt — pick AddmusicK's own folder"); }
+        catch (FileNotFoundException) { return Report2("Choose an AddmusicK folder or use Import song for individual tracks."); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         { return Report2($"could not read the AddmusicK folder: {e.Message}"); }
         var (src, dst) = (f.Music, Project.Data.Music);

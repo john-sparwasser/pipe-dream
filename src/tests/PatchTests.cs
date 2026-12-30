@@ -87,6 +87,18 @@ public class PatchTests
     }
 
     [AsarFact]
+    public void automatic_checksums_do_not_hide_real_patch_conflicts()
+    {
+        var p = NewProject();
+        p.Data.Patches.Add(Patch("first.asm", "org $108000\ndb $AA\n"));
+        p.Data.Patches.Add(Patch("second.asm", "org $108000\ndb $BB\n"));
+        var (status, path) = RomBuilder.Build(p);
+        Assert.NotNull(path);
+        Assert.DoesNotContain("$00FFDC", status);
+        Assert.Contains("patch second.asm: writes $108000", status);
+    }
+
+    [AsarFact]
     public void a_patch_assembles_from_memory_with_its_files_and_an_error_names_the_file()
     {
         var rom = TestRom.Create(size: 0x100000);

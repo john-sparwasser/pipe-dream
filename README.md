@@ -22,6 +22,65 @@ Project site: **[pipedream.nexus](https://pipedream.nexus)**
 
 You supply your own copy of Super Mario World. No game data is distributed here.
 
+## Bundled ASM patches
+
+Open **ASM → Patches → Browse included patches**. Check the patches you want and choose **Add to project**.
+Pipe Dream saves editable copies in the `.pdp` and applies them on the next build.
+Uncheck a patch in the project list to build without it. Editor updates leave your copies unchanged.
+
+The [patch collection](src/data/patches) includes 24 individual tweaks for menus, lives, sprite
+behavior, collision timing and graphics. **Skip player selection** defaults to one player.
+**Give Fishbones a fixed start** uses 15 frames. The START palette fix skips bytes already
+corrected by Pipe Dream. Checking interactions or spawns every frame can increase CPU use.
+
+**[Cape spin turnaround](src/data/patches/cape-spin-turnaround.asm)** turns Mario once per spin
+started in flight. Extra X/Y presses do not restart the spin. Releasing run still lets Mario
+finish the turn in midair. Landing or taking damage cancels it. Horizontal momentum stays intact.
+This adaptation of Beta Logic’s patch reserves RAM byte `$140B` (`$740B` on SA-1).
+
+**[Prevent block duplication](src/data/patches/block-duplication-fix.asm)** keeps a block in its
+original position when a thrown sprite hits it from below or from the side.
+Version 1.6 uses one RAM byte at `$1929` (`$7929` on SA-1).
+
+**[Prevent wall clips](src/data/patches/prevent-wall-clips.asm)** fixes unintended wall jumps
+and deaths from clipping into a wall next to a note block. This is version 1.6 of
+lolcats439’s Walljump/Note Block Glitch Fix, with SA-1 and Super FX support by LDA.
+
+**[Sprite collision optimization](src/data/patches/sprite-collision.asm)** skips distant sprite pairs
+before the full collision test. It also optimizes sprite movement, terrain checks and Mario's hitbox tests.
+Savings depend on the level. The patch checks the original code at its hooks and stops the build
+if it finds an incompatible change.
+
+## UberASM patches
+
+In **ASM → UberASM**, each patch has one row. Select the arrow to see the files in the patch.
+**New…** uses the file name without `.asm` for the patch name.
+For **Import file…** or **Import folder…**, enter a patch name.
+To add files to the same group, use the same patch name.
+
+Select **Run in…** on a patch or file. Choose a level, game mode or map and select **Add**.
+You can switch targets before you select **Apply**. Each target keeps its own run order and extra bytes.
+Patches assigned to all targets run first. Clear a check box to skip one on the selected target.
+**Level properties → Assign patches…** edits the same assignments for the current level.
+
+Pipe Dream stores assignments in the project. It reads existing assignments when you import tool folders.
+UberASM, PIXI and AddmusicK can also import their standard resource folders without assignments.
+Use **Custom sprites → Slots…** to assign sprites and **Music → Set number…** to assign songs.
+
+### Bundled UberASM
+
+In **ASM → UberASM → Browse included…**, check **Retry System v2.2.0** and choose **Add to project**.
+Pipe Dream adds the files to the `.pdp` and adds `retry_gm.asm` to **All game modes**.
+The project builds offline. Existing assignments stay in order, and a file name conflict stops the import.
+
+[KevinM’s Retry System](https://github.com/kkevinm/retry-system/releases/tag/v2.2.0) defaults to a
+Retry or Exit prompt, infinite lives and SRAM saves. Select the **Retry System v2.2.0** row.
+Select **Settings…** to open `retry_config/settings_global.asm`.
+Set `!default_prompt_type = 2` for instant retry. Per-level settings are in `retry_config/settings_local.asm`.
+
+Package removal also removes your changes to the files.
+To remove the package, select the **Retry System v2.2.0** row. Then select **Remove package…**.
+
 ---
 
 ## Build and run

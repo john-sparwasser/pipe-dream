@@ -1,0 +1,110 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="PipeDream.Ui.BundledPatchesWindow"
+        Title="Add to project" Width="640" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" Classes="dialog">
+
+  <Window.Resources>
+    <DataTemplate x:Key="EntryDetails">
+      <StackPanel DataContext="{Binding $parent[CheckBox].DataContext}" Spacing="4" Margin="0,11">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <TextBlock Text="{Binding Title}" Classes="section" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+          <Border Grid.Column="1" CornerRadius="5" Padding="7,2" Background="{DynamicResource RaisedBrush}"
+                  IsVisible="{Binding InProject}" VerticalAlignment="Center">
+            <TextBlock FontSize="12" Foreground="{DynamicResource OkBrush}" Text="In project"/>
+          </Border>
+        </Grid>
+        <TextBlock Classes="description" Text="{Binding Description}"/>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,4,0,0"
+              IsVisible="{Binding Settings, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <TextBlock Text="Settings" Classes="dim"/>
+          <TextBlock Grid.Column="1" Text="{Binding Settings}" Classes="mono" TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextBrush}"/>
+        </Grid>
+      </StackPanel>
+    </DataTemplate>
+  </Window.Resources>
+
+  <Window.Styles>
+    <Style Selector="Border.entry:pointerover">
+      <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/>
+    </Style>
+    <Style Selector="Border.entry.chosen">
+      <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}"/>
+    </Style>
+    <Style Selector="Border.entry.installed">
+      <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.description">
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="Opacity" Value="0.74"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="LineHeight" Value="18"/>
+    </Style>
+  </Window.Styles>
+
+  <StackPanel Margin="20" Spacing="16">
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+      <Border Background="{DynamicResource SelectedRowBrush}" CornerRadius="10" Width="42" Height="42">
+        <Path HorizontalAlignment="Center" VerticalAlignment="Center" StrokeThickness="1.7"
+              Stroke="{DynamicResource SelectionBrush}" StrokeJoin="Round" StrokeLineCap="Round"
+              Data="M2 7 L12 2 22 7 12 12 Z M2 12 L12 17 22 12 M2 17 L12 22 22 17"/>
+      </Border>
+      <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+        <TextBlock x:Name="Heading" Classes="heading" FontSize="18" Text="Included patches"/>
+        <TextBlock x:Name="Instructions" Classes="description" Text="Each patch you select becomes an editable copy in this project."/>
+      </StackPanel>
+    </Grid>
+
+    <StackPanel Spacing="10">
+      <TextBox x:Name="Search" Watermark="Search by name or description" TextChanged="OnSearch"
+               MinHeight="36" VerticalContentAlignment="Center" AutomationProperties.Name="Search included items">
+        <TextBox.InnerLeftContent>
+          <Path Margin="12,0,2,0" VerticalAlignment="Center" Stroke="{DynamicResource TextDimBrush}"
+                StrokeThickness="1.6" StrokeLineCap="Round" Data="M12 6.5 A5.5 5.5 0 1 1 1 6.5 A5.5 5.5 0 1 1 12 6.5 M10.5 10.5 L15 15"/>
+        </TextBox.InnerLeftContent>
+        <TextBox.InnerRightContent>
+          <Button Click="OnClear" ToolTip.Tip="Clear search" AutomationProperties.Name="Clear search"
+                  Background="Transparent" BorderThickness="0" Width="32" Padding="0"
+                  IsVisible="{Binding #Search.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <Path Stroke="{DynamicResource TextBrush}" StrokeThickness="1.5" StrokeLineCap="Round"
+                  Data="M1 1 L11 11 M11 1 L1 11"/>
+          </Button>
+        </TextBox.InnerRightContent>
+      </TextBox>
+
+      <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
+              BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+        <Panel>
+          <ScrollViewer x:Name="Catalogue" MaxHeight="420" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="Patches" Margin="4">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Classes="entry" Classes.chosen="{Binding #Choice.IsChecked}" Classes.installed="{Binding InProject}"
+                          CornerRadius="5" Margin="0,1">
+                    <CheckBox x:Name="Choice" Background="Transparent" Content="{Binding Title}" Padding="12,0,0,0" Margin="12,0,16,0"
+                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              IsChecked="{Binding InProject, Mode=OneTime}" IsEnabled="{Binding !InProject}"
+                              IsCheckedChanged="OnCheck"
+                              ContentTemplate="{StaticResource EntryDetails}"/>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <StackPanel x:Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6" IsVisible="False">
+            <TextBlock Classes="section" HorizontalAlignment="Center" Text="No matches"/>
+            <Button HorizontalAlignment="Center" Content="Clear search" Click="OnClear"/>
+          </StackPanel>
+        </Panel>
+      </Border>
+    </StackPanel>
+
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <TextBlock x:Name="Summary" Classes="description" VerticalAlignment="Center"/>
+      <Button Grid.Column="1" x:Name="CancelButton" Classes="footer" Content="Cancel" IsCancel="True" Click="OnCancel"/>
+      <Button Grid.Column="2" x:Name="AddButton" Classes="footer accent" Content="Add to project" IsDefault="True"
+              IsEnabled="False" Click="OnAdd"/>
+    </Grid>
+  </StackPanel>
+</Window>

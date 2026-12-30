@@ -9,6 +9,25 @@ public sealed partial class EditorSession
     /// <summary>One patch as the Patches window lists it, with its SA-1 badge and why (EditorSession.Sa1).</summary>
     public sealed record PatchInfo(string Name, bool Enabled, string? Description, int Files, string? Sa1 = null, string? Sa1Tip = null);
 
+    public sealed record BundledPatchInfo(string Name, string Title, string Description, bool InProject, string? Settings = null);
+
+    /// <summary>Keep disabled or edited project copies in place until the user removes them.</summary>
+    public IReadOnlyList<BundledPatchInfo> BundledPatches => BundledPatch.All
+        .Select(p => new BundledPatchInfo(p.Name, p.Title, p.Description, ProjectCopy(p) is not null)).ToList();
+
+    private ProjectFile.PatchEntry? ProjectCopy(BundledPatch patch) => Project?.Data.Patches.Find(p =>
+        p.Name.Equals(patch.Name, StringComparison.OrdinalIgnoreCase) || p.Source == patch.Source);
+
+    /// <summary>Append an ordinary patch so builds never depend on the editor's current catalogue.</summary>
+    public string AddBundledPatch(string name, out string? made)
+    {
+        made = null;
+        if (BundledPatch.All.FirstOrDefault(p => p.Name == name) is not { } patch)
+            return Report2($"unknown bundled patch {name}");
+        if (ProjectCopy(patch) is { } copy) return Report2($"{copy.Name} is already in the project");
+        return AddPatch(name, patch.Source, [], out made);
+    }
+
     /// <summary>The project's patches, in build order.</summary>
     public IReadOnlyList<PatchInfo> Patches =>
         Project?.Data.Patches.Select(p =>

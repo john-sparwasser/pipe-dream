@@ -138,19 +138,12 @@ public partial class MusicWindow : Window
     private async void OnNumber(object? sender, RoutedEventArgs e)
     {
         if (SelectedSong is not { } path) return;
-        var current = session.MusicSongs.First(s => s.Path == path).Number;
-        var ask = new SongNumberWindow(ParseNumber(current), session.FreeSongNumber);
+        var current = session.SongNumber(path);
+        var ask = new SongNumberWindow(current, session.FreeSongNumber);
         await ask.ShowDialog(this);
         if (ask.Result is { } r) hint.Text = session.SetSongNumber(path, r.Number, r.Global);
         else if (ask.Cleared) hint.Text = session.ClearSongNumber(path);
         Refresh(path, SelectedSample);
-    }
-
-    /// <summary>The first slot of a <see cref="EditorSession.SongInfo.Number"/> ("global 01, local 35"), if any.</summary>
-    private static (int, bool)? ParseNumber(string slots)
-    {
-        var first = slots.Split(',')[0].Split(' ');
-        return first.Length == 2 ? (Convert.ToInt32(first[1], 16), first[0] == "global") : null;
     }
 
     /// <summary>A deleted song's MML is gone from the project, so it asks first.</summary>
@@ -166,7 +159,7 @@ public partial class MusicWindow : Window
 
     private async void OnImportFolder(object? sender, RoutedEventArgs e)
     {
-        var dirs = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "AddmusicK folder (the one with Addmusic_list.txt)" });
+        var dirs = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose an AddmusicK folder" });
         if (dirs.Count == 0 || dirs[0].TryGetLocalPath() is not { } dir) return;
         hint.Text = session.ImportAmkFolder(dir);
         Refresh(SelectedSong, SelectedSample);
@@ -210,12 +203,10 @@ public partial class MusicWindow : Window
             Title = "Add a sound effect", FileTypeFilter = [new FilePickerFileType("AddmusicK sound effect") { Patterns = ["*.txt"] }],
         });
         if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
-        var ask = new TextPromptWindow("Port and slot, e.g. 1DF9 22", "1DF9 ");
+        var ask = new SongNumberWindow(Path.GetFileName(path));
         await ask.ShowDialog(this);
-        if (ask.Result?.Split(' ', StringSplitOptions.RemoveEmptyEntries) is not [var port, var slot]
-            || !int.TryParse(slot, System.Globalization.NumberStyles.HexNumber, null, out int n))
-        { hint.Text = "a port (1DF9 or 1DFC) and a hex slot, e.g. 1DF9 22"; return; }
-        hint.Text = session.ImportEffectFile(path, port.ToUpperInvariant(), n);
+        if (ask.EffectSlot is not { } effect) return;
+        hint.Text = session.ImportEffectFile(path, effect.Port, effect.Slot);
         Refresh(SelectedSong, SelectedSample);
     }
 

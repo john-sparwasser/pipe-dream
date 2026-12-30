@@ -11,6 +11,9 @@ public sealed class UberState
     /// level/, gamemode/ and overworld/, library/, routines/, other/. Path → bytes (text is UTF-8).</summary>
     public Dictionary<string, byte[]> Files { get; set; } = new();
 
+    /// <summary>Project display names by file path. The assembler and list.txt still use the original paths.</summary>
+    public Dictionary<string, string> PatchNames { get; set; } = new();
+
     /// <summary>The list's sections: which resources run where, in list order.</summary>
     public List<UberEntry> Levels { get; set; } = new();
     public List<UberEntry> GameModes { get; set; } = new();

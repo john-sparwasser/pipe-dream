@@ -25,6 +25,11 @@
     <FluentTheme />
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml"/>
     <StyleInclude Source="avares://PipeDream/ui/DialogStyles.axaml"/>
+    <!-- With a 13px label, layout rounding can put bordered and borderless buttons
+         one pixel apart. An even line height centers both in the 28px and 32px rows. -->
+    <Style Selector="Button[FontSize=13], ToggleButton[FontSize=13]">
+      <Setter Property="TextBlock.LineHeight" Value="16"/>
+    </Style>
     <!-- Primary and destructive buttons, app-wide so every dialog's main action looks the same:
          Classes="accent" is the one filled accent action in a window (Apply, OK, Create);
          Classes="danger" is a ghost button that turns rose on hover (Remove, Delete). -->

@@ -45,6 +45,40 @@ public class ThemeTests
         Assert.IsAssignableFrom(expected, value);
     }
 
+    [AvaloniaFact]
+    public void standard_and_accent_button_labels_share_the_vertical_center()
+    {
+        var session = new EditorSession();
+        Check(new UberAsmWindow(session));
+        Check(new PatchesWindow(session));
+        Check(new UberFileWindow("New UberASM file"));
+        Check(new ConfirmWindow("Remove patch", "Remove this patch?", "Remove"));
+        Check(new MainWindow());
+
+        static void Check(Window window)
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var buttons = window.GetVisualDescendants().OfType<Button>()
+                .Where(b => b.IsEffectivelyVisible && b.FontSize == 13 &&
+                    (b.GetType() == typeof(Button) || b.GetType() == typeof(ToggleButton)));
+            int checkedLabels = 0;
+            foreach (var button in buttons)
+            {
+                var label = button.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault();
+                if (label is null || string.IsNullOrEmpty(label.Text)) continue;
+                var center = label.TranslatePoint(new Point(label.Bounds.Width / 2, label.Bounds.Height / 2), button)!.Value;
+                Assert.True(center.Y == button.Bounds.Height / 2, $"{window.Title} / {label.Text} is off center");
+                // A toolbar icon shares the horizontal space with its label.
+                if (button.Content is string)
+                    Assert.InRange(Math.Abs(center.X - button.Bounds.Width / 2), 0, 0.5);
+                checkedLabels++;
+            }
+            Assert.True(checkedLabels >= 2);
+            window.Close();
+        }
+    }
+
     /// <summary>Hover every interactive control in the shell. Pointer-over is when Fluent
     /// pulls its accent tokens, so this is the state that crashed.</summary>
     [AvaloniaFact]

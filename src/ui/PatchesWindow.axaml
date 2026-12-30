@@ -1,20 +1,31 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="PipeDream.Ui.PatchesWindow"
-        Title="Patches" Width="620" Height="520" MinWidth="620" MinHeight="360"
+        Title="Patches" Width="700" Height="580" MinWidth="620" MinHeight="440"
         WindowStartupLocation="CenterOwner"
         Classes="dialog">
 
   <DockPanel Margin="16">
-    <!-- The Custom blocks window's bar, plus the order: patches apply top to bottom, so where one
-         sits in the list is part of what it does. -->
-    <!-- one toolbar; with no patches the empty state below carries New/Import instead -->
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8"
-          IsVisible="{Binding !!#List.ItemCount}">
-      <Button Content="New…" Classes="accent" Click="OnNew" ToolTip.Tip="Adds a patch from the template"/>
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+      <Button Content="New…" Click="OnNew" ToolTip.Tip="Adds a patch from the template"/>
       <Button Grid.Column="1" Content="Import…" Click="OnImport"
               ToolTip.Tip="Adds .asm patches from disk, with every file each one includes from beside it"/>
-      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="8,0,0,0">
+      <Button Grid.Column="3" x:Name="BrowseButton" Classes="accent" Content="Browse included patches…" Click="OnBrowse"/>
+    </Grid>
+
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,16,0,0">
+      <StackPanel VerticalAlignment="Center" Spacing="2">
+        <TextBlock x:Name="Hint" Classes="dim" IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" HorizontalAlignment="Left"/>
+        <TextBlock Classes="dim" TextWrapping="Wrap" HorizontalAlignment="Left" Foreground="{DynamicResource TextDimBrush}"
+                   Text="The build applies checked patches from top to bottom."
+                   IsVisible="{Binding !!#List.ItemCount}"/>
+      </StackPanel>
+      <Button Grid.Column="1" Classes="footer" Content="Close" Click="OnClose" IsCancel="True" Margin="8,0,0,0"/>
+    </Grid>
+
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,8,0,0"
+          IsVisible="{Binding !!#List.ItemCount}">
+      <StackPanel Orientation="Horizontal" Spacing="8">
         <Button x:Name="EditButton" Content="Edit…" Click="OnEdit" IsEnabled="False"/>
         <Button x:Name="OpenButton" Click="OnOpen" IsEnabled="False"
                 ToolTip.Tip="Open the patch in your text editor (File ▸ Preferences); saving there updates the project"/>
@@ -29,20 +40,10 @@
           </Button>
         </StackPanel>
       </StackPanel>
-      <Button x:Name="RemoveButton" Grid.Column="4" Classes="danger" Content="Remove" Click="OnRemove" IsEnabled="False"/>
+      <Button x:Name="RemoveButton" Grid.Column="1" Classes="danger" Content="Remove" Click="OnRemove" IsEnabled="False"/>
     </Grid>
 
-    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,16,0,0">
-      <StackPanel VerticalAlignment="Center" Spacing="2">
-        <TextBlock x:Name="Hint" Classes="dim" IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" HorizontalAlignment="Left"/>
-        <TextBlock Classes="dim" TextWrapping="Wrap" HorizontalAlignment="Left" Foreground="{DynamicResource TextDimBrush}"
-                   Text="The build applies checked patches from top to bottom."
-                   IsVisible="{Binding !!#List.ItemCount}"/>
-      </StackPanel>
-      <Button Grid.Column="1" Classes="footer" Content="Close" Click="OnClose" IsCancel="True" Margin="8,0,0,0"/>
-    </Grid>
-
-    <Grid Margin="0,16,0,0">
+    <Grid Margin="0,12,0,0">
     <ListBox Classes="panel" x:Name="List" SelectionChanged="OnSelect" DoubleTapped="OnEdit">
       <ListBox.ItemTemplate>
         <DataTemplate>
@@ -61,16 +62,8 @@
       </ListBox.ItemTemplate>
     </ListBox>
     <!-- empty state, over the list while it has no rows -->
-    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4"
-                IsVisible="{Binding !#List.ItemCount}">
-      <TextBlock Text="No patches yet" Foreground="{DynamicResource TextBrush}" FontSize="14"
-                 FontWeight="Medium" HorizontalAlignment="Center"/>
-      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,8,0,0">
-        <Button Content="New…" Classes="accent" Click="OnNew" ToolTip.Tip="Adds a patch from the template"/>
-        <Button Content="Import…" Click="OnImport"
-                ToolTip.Tip="Adds .asm patches from disk, with every file each one includes from beside it"/>
-      </StackPanel>
-    </StackPanel>
+    <TextBlock Text="No patches in this project" Classes="dim" HorizontalAlignment="Center"
+               IsHitTestVisible="False" IsVisible="{Binding !#List.ItemCount}"/>
     </Grid>
   </DockPanel>
 </Window>

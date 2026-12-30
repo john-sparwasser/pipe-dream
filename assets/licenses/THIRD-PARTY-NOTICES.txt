@@ -39,6 +39,13 @@ system (originally by Lui37, Medic et al., with changes by JackTheSpades and Ari
 its shared routines, one line of maxtile_defines.asm changed. Licence text: BOWSIE-LICENSE.txt.
 
 
+Retry System v2.2.0 — The Unlicense
+-----------------------------------
+The included UberASM package is by KevinM and contributors
+(https://github.com/kkevinm/retry-system/releases/tag/v2.2.0). Pipe Dream adapts the include
+paths and the prepared ROM check. See Retry-System-UNLICENSE.txt.
+
+
 Downloaded, not shipped
 -----------------------
 These are not part of Pipe Dream. When a project switches one on, Pipe Dream downloads it from

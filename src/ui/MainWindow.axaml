@@ -742,9 +742,14 @@
               <!-- Colour 0 is the back area colour, broken out on its own: in the grid it reads
                    as just another swatch, and it is the one people hunt for. The level's only:
                    the overworld does not set colour 0, so its tab has nothing to show here. -->
-              <StackPanel x:Name="PaletteBgRow" DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="8,8,8,0">
-                <ui:PaletteGridView x:Name="PaletteBg" Cols="1" Rows="1"/>
-                <TextBlock Classes="dim" Text="Background color" VerticalAlignment="Center"/>
+              <StackPanel x:Name="PaletteBgRow" DockPanel.Dock="Top" Orientation="Horizontal">
+                <Border Background="{DynamicResource RaisedBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1" CornerRadius="7" Padding="2,2,10,2">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ui:PaletteGridView x:Name="PaletteBg" Cols="1" Rows="1"/>
+                    <TextBlock FontSize="12" Text="Background color" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Border>
               </StackPanel>
               <!-- The selected swatch's readout and how many colours are edited, at the foot of the
                    pane. The line is kept whether or not either has anything to say: at the top,

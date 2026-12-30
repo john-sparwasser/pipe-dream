@@ -81,11 +81,11 @@ public class UberTests
         var problems = new List<string>();
         Parse("105 early.asm\nlevel:\n200 a.asm\n105 a.asm : zz\nwhat: ever\noverworld:\n7 b.asm", problems);
         Assert.Equal([
-            "list.txt line 1: a resource before level:, gamemode: or overworld:",
-            "list.txt line 3: \"200\" is not a level number",
-            "list.txt line 4: \"zz\" is not an extra byte",
-            "list.txt line 5: unknown command \"what:\"",
-            "list.txt line 7: \"7\" is not a overworld number",
+            "UberASM assignments, line 1: a resource before level:, gamemode: or overworld:",
+            "UberASM assignments, line 3: \"200\" is not a level number",
+            "UberASM assignments, line 4: \"zz\" is not an extra byte",
+            "UberASM assignments, line 5: unknown command \"what:\"",
+            "UberASM assignments, line 7: \"7\" is not a overworld number",
         ], problems);
     }
 
@@ -104,15 +104,15 @@ public class UberTests
 
         var s = new Services.EditorSession();
         Assert.True(s.NewProject(Path.Combine(Directory.CreateTempSubdirectory("pd-proj-").FullName, "p"), ReferenceRoms.Vanilla), s.Status);
-        Assert.Equal("imported 2 file(s) and 2 list entries", s.ImportUberFolder(dir));
-        Assert.Equal([("level/waves.asm", "level *, level 105"), ("library/table.bin", "")], s.UberFiles.Select(f => (f.Path, f.RunsIn)));
+        Assert.Equal("imported 2 file(s) and 2 assignments", s.ImportUberFolder(dir));
+        Assert.Equal([("level/waves.asm", "All levels, level 105"), ("library/table.bin", "")], s.UberFiles.Select(f => (f.Path, f.RunsIn)));
         Assert.Equal("main:\n    RTL\n", s.UberText("level/waves.asm"));
 
-        Assert.Equal("level 106 runs level/waves.asm", s.SetUberCalls("level", 0x106, [new UberCall { File = "level/waves.asm" }]));
+        Assert.Equal("Updated assignments for level 106", s.SetUberCalls("level", 0x106, [new UberCall { File = "level/waves.asm" }]));
         Assert.Equal("level/gone.asm is not in the project", s.SetUberCalls("level", 0x107, [new UberCall { File = "level/gone.asm" }]));
         Assert.Equal("deleted level/waves.asm", s.DeleteUberFile("level/waves.asm"));
         Assert.Empty(s.UberCalls("level", 0x105));                                       // gone from every entry that ran it
-        Assert.Equal("that folder has no list.txt — pick UberASM Tool's own folder", s.ImportUberFolder(Path.Combine(dir, "level")));
+        Assert.Equal("Choose an UberASM folder or use Import file for individual patches.", s.ImportUberFolder(Path.Combine(dir, "level")));
     }
 
     [Fact]

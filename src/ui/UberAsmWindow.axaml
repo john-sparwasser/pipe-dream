@@ -1,7 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="using:PipeDream.Ui"
         x:Class="PipeDream.Ui.UberAsmWindow"
-        Title="UberASM" Width="760" Height="680" MinWidth="760" MinHeight="520"
+        Title="UberASM" Width="860" Height="680" MinWidth="760" MinHeight="520"
         WindowStartupLocation="CenterOwner"
         Classes="dialog">
 
@@ -18,82 +19,112 @@
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
             <Button x:Name="EditButton" Content="Edit…" Click="OnEdit" IsEnabled="False"/>
             <Button x:Name="RunInButton" Content="Run in…" Click="OnRunIn" IsEnabled="False"
-                    ToolTip.Tip="Which levels (game modes, maps) run this file: 105, several, or * for all"/>
+                    ToolTip.Tip="Choose where this patch runs"/>
             <Button x:Name="DeleteButton" Classes="danger" Content="Delete" Click="OnDelete" IsEnabled="False"/>
           </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock Text="Files" Classes="section" VerticalAlignment="Center"/>
-            <Button Classes="accent" Content="New…" Click="OnNew" ToolTip.Tip="A new file: level, game mode or overworld code, a library file, a shared routine"/>
+          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+            <Button x:Name="BrowseButton" Classes="accent" Content="Browse included…" Click="OnBrowse"
+                    ToolTip.Tip="Add an included UberASM package to this project"/>
+            <Button Content="New…" Click="OnNew" ToolTip.Tip="A new file: level, game mode or overworld code, a library file, a shared routine"/>
             <Button Content="Import file…" Click="OnImportFile"/>
             <Button Content="Import folder…" Click="OnImportFolder"
-                    ToolTip.Tip="Import an UberASM Tool folder: reads its resources, library, routines, other/ files and list.txt"/>
-          </StackPanel>
+                    ToolTip.Tip="Import code, shared files and assignments from an UberASM folder"/>
+          </WrapPanel>
         </DockPanel>
-        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,160,40,80" ColumnSpacing="12" Margin="17,0,15,4">
-          <TextBlock Text="Path" Classes="dim"/>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,150,40,108" ColumnSpacing="12" Margin="17,0,16,4">
+          <TextBlock Text="Patch / file" Classes="dim"/>
           <TextBlock Grid.Column="1" Text="Runs in" Classes="dim"/>
           <TextBlock Grid.Column="2" Text="SA-1" Classes="dim"/>
           <TextBlock Grid.Column="3" Text="Size" Classes="dim" TextAlignment="Right"/>
         </Grid>
 
-
         <Panel>
-        <ListBox Classes="panel" x:Name="FileList" SelectionChanged="OnSelect" DoubleTapped="OnEdit">
-      <ListBox.ItemTemplate>
-        <DataTemplate>
-          <!-- path, where the list runs it, size -->
-          <Grid ColumnDefinitions="*,160,40,80" ColumnSpacing="12">
-            <TextBlock Text="{Binding Path}" Classes="mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}"/>
-            <TextBlock Grid.Column="1" Text="{Binding RunsIn}" Classes="dim mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RunsIn}"/>
-            <!-- How it fares on SA-1 (reference/SA1_PORT.md, phase 4); the lines behind it on hover. -->
-            <TextBlock Grid.Column="2" Text="{Binding Sa1, TargetNullValue='—'}" Classes="dim" Foreground="{DynamicResource TextFaintBrush}" ToolTip.Tip="{Binding Sa1Tip}"/>
-            <TextBlock Grid.Column="3" Text="{Binding Size}" Classes="dim mono" TextAlignment="Right"/>
-          </Grid>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
+          <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                  BorderThickness="1" CornerRadius="6" ClipToBounds="True">
+            <TreeView x:Name="FileList" Margin="4" SelectionChanged="OnSelect" AutoScrollToSelectedItem="True"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <TreeView.Styles>
+                <Style Selector="TreeViewItem">
+                  <Setter Property="Padding" Value="4,6,10,6"/>
+                </Style>
+                <Style Selector="TreeViewItem /template/ Border#PART_LayoutRoot">
+                  <Setter Property="CornerRadius" Value="5"/>
+                </Style>
+                <Style Selector="TreeViewItem:selected /template/ Border#PART_LayoutRoot">
+                  <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}"/>
+                </Style>
+                <Style Selector="TreeViewItem:selected /template/ Grid#PART_Header TextBlock.dim">
+                  <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                </Style>
+                <Style Selector="TreeView > TreeViewItem">
+                  <Setter Property="IsExpanded" Value="{Binding Expanded, Mode=TwoWay}"/>
+                </Style>
+              </TreeView.Styles>
+              <TreeView.DataTemplates>
+                <TreeDataTemplate DataType="{x:Type ui:UberAsmWindow+PatchRow}" ItemsSource="{Binding Files}">
+                  <Grid ColumnDefinitions="*,150,40,108" ColumnSpacing="12">
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Right" Classes="dim" Margin="10,0,12,0" Text="{Binding Count}"/>
+                      <TextBlock Text="{Binding Name}" Classes="section" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+                    </DockPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding RunsIn}" Classes="dim mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RunsIn}"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Sa1}" Classes="dim" ToolTip.Tip="{Binding Sa1Tip}"/>
+                    <TextBlock Grid.Column="3" Text="{Binding Size}" Classes="dim mono" TextAlignment="Right"/>
+                  </Grid>
+                </TreeDataTemplate>
+                <DataTemplate DataType="{x:Type ui:UberAsmWindow+FileRow}">
+                  <Grid ColumnDefinitions="*,150,40,108" ColumnSpacing="12" DoubleTapped="OnEdit" Background="Transparent">
+                    <TextBlock Text="{Binding Path}" Classes="mono" FontWeight="Normal" Foreground="{DynamicResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding RunsIn}" Classes="dim mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RunsIn}"/>
+                    <!-- The SA-1 badge explains its findings on hover (reference/SA1_PORT.md, phase 4). -->
+                    <TextBlock Grid.Column="2" Text="{Binding Sa1, TargetNullValue='—'}" Classes="dim" ToolTip.Tip="{Binding Sa1Tip}"/>
+                    <TextBlock Grid.Column="3" Text="{Binding Size}" Classes="dim mono" TextAlignment="Right"/>
+                  </Grid>
+                </DataTemplate>
+              </TreeView.DataTemplates>
+            </TreeView>
+          </Border>
         <TextBlock Classes="dim" Foreground="{DynamicResource TextFaintBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Text="No files"
+                   Text="No UberASM patches"
                    IsVisible="{Binding !#FileList.ItemCount}" IsHitTestVisible="False"/>
         </Panel>
       </DockPanel>
-    <!-- The list: what each level, game mode or map runs, as list.txt lines (* runs everywhere, before a number's own). -->
     <DockPanel Grid.Row="2">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-          <Button x:Name="EditLineButton" Content="Edit…" Click="OnEditLine" IsEnabled="False"/>
-          <Button x:Name="RemoveLineButton" Classes="danger" Content="Remove" Click="OnRemoveLine" IsEnabled="False"/>
+          <Button x:Name="EditAssignmentButton" Content="Edit…" Click="OnEditAssignment" IsEnabled="False"/>
+          <Button x:Name="RemoveAssignmentButton" Classes="danger" Content="Remove" Click="OnRemoveAssignment" IsEnabled="False"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="8">
           <TextBlock Text="Assignments" Classes="section" VerticalAlignment="Center"
-                     ToolTip.Tip="UberASM Tool's list.txt: each line is a number (or * for all) and the files it runs, in order"/>
+                     ToolTip.Tip="Choose which patches run for each target and in what order"/>
           <ComboBox x:Name="KindBox" SelectedIndex="0" SelectionChanged="OnKind" MinWidth="140">
             <ComboBoxItem Content="Levels"/>
             <ComboBoxItem Content="Game modes"/>
             <ComboBoxItem Content="Overworld maps"/>
           </ComboBox>
-          <Button Content="Add…" Click="OnAddLine"
-                  ToolTip.Tip="A number (or *) and its resources as list.txt has them: 105 waves.asm : 02, gradient.asm"/>
+          <Button Content="Assign…" Click="OnAssign"
+                  ToolTip.Tip="Choose a target and add patches in run order"/>
         </StackPanel>
       </DockPanel>
-      <Grid DockPanel.Dock="Top" ColumnDefinitions="72,*" ColumnSpacing="12" Margin="17,0,15,4">
-        <TextBlock Text="Number" Classes="dim"/>
-        <TextBlock Grid.Column="1" Text="Files" Classes="dim"/>
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="140,*" ColumnSpacing="12" Margin="17,0,15,4">
+        <TextBlock Text="Target" Classes="dim"/>
+        <TextBlock Grid.Column="1" Text="Patch order" Classes="dim"/>
       </Grid>
       <Panel>
-      <ListBox Classes="panel" x:Name="LineList" SelectionChanged="OnSelect" DoubleTapped="OnEditLine">
+      <ListBox Classes="panel" x:Name="Assignments" SelectionChanged="OnSelect" DoubleTapped="OnEditAssignment">
         <ListBox.ItemTemplate>
           <DataTemplate>
-            <Grid ColumnDefinitions="72,*" ColumnSpacing="12">
-              <TextBlock Text="{Binding Where}" Classes="mono"/>
-              <TextBlock Grid.Column="1" Text="{Binding Line}" Classes="mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Line}"/>
+            <Grid ColumnDefinitions="140,*" ColumnSpacing="12">
+              <TextBlock Text="{Binding Where}" VerticalAlignment="Center" Classes="mono"/>
+              <TextBlock Grid.Column="1" Text="{Binding Summary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Summary}"/>
             </Grid>
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
         <TextBlock Classes="dim" Foreground="{DynamicResource TextFaintBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
                    Text="No assignments"
-                   IsVisible="{Binding !#LineList.ItemCount}" IsHitTestVisible="False"/>
+                   IsVisible="{Binding !#Assignments.ItemCount}" IsHitTestVisible="False"/>
       </Panel>
     </DockPanel>
 

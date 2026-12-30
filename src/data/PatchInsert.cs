@@ -109,6 +109,9 @@ public static class PatchInsert
         foreach (var w in written)
         {
             int start = map.SnesToPc(w.Snes), end = start + w.Length;
+            // Asar reports its own checksum update after each assembly. RatsWriter
+            // replaces these four bytes on save. Keep warnings for adjacent hooks.
+            if (start == 0x7FDC && w.Length == 4) continue;
             foreach (var g in owned.Where(o => o.Pc < end && start < o.Pc + o.Length).GroupBy(o => o.Owner))
                 lines.Add($"writes ${map.PcToSnes(g.Min(o => Math.Max(o.Pc, start))):X6}, which {g.Key} also writes");
         }

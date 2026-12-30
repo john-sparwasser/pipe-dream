@@ -39,7 +39,7 @@ internal static class AmkImport
             if (line.Equals("Globals:", StringComparison.OrdinalIgnoreCase)) { global = true; continue; }
             if (line.Equals("Locals:", StringComparison.OrdinalIgnoreCase)) { global = false; continue; }
             var m = ListLine.Match(line);
-            if (!m.Success || global is null) { problems.Add($"{ListFile} line {n}: \"{line}\" is not a song"); continue; }
+            if (!m.Success || global is null) { problems.Add($"Song assignments, line {n}: \"{line}\" is not a song"); continue; }
             slots.Add(new MusicState.SongSlot { Number = Convert.ToInt32(m.Groups[1].Value, 16), Path = m.Groups[2].Value, Global = global.Value });
         }
         return slots;
@@ -119,16 +119,14 @@ internal static class AmkImport
     // ---- a folder ----
 
     /// <summary>Read an AMK folder: its manifests, options and every song, sample and effect file in it
-    /// (not only the ones the manifests name, so a folder of songs imports whole). Throws when there is no
-    /// Addmusic_list.txt. Anything that does not read, and every name a manifest gives that has no file,
+    /// (not only the ones the manifests name, so a folder of songs imports whole). A music folder without assignments adds unnumbered songs. Anything that does not read, and every name a manifest gives that has no file,
     /// goes in the problems.</summary>
     public static Folder ReadFolder(string dir)
     {
         var problems = new List<string>();
         var music = new MusicState();
         string? list = FindFile(dir, ListFile);
-        if (list is null) throw new FileNotFoundException($"no {ListFile} in {dir}");
-        music.SongList = ParseList(File.ReadAllText(list), problems);
+        if (list is not null) music.SongList = ParseList(File.ReadAllText(list), problems);
         if (FindFile(dir, GroupsFile) is { } g) music.Groups = ParseGroups(File.ReadAllText(g), problems);
         if (FindFile(dir, SfxFile) is { } f) (music.Sfx1DF9, music.Sfx1DFC) = ParseSfx(File.ReadAllText(f), problems);
         if (FindFile(dir, OptionsFile) is { } o)
@@ -137,6 +135,7 @@ internal static class AmkImport
         foreach (var (key, path) in Tree(dir, "music"))
             if (key.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) || key.EndsWith(".mml", StringComparison.OrdinalIgnoreCase))
                 music.Songs[key] = File.ReadAllText(path);
+        if (list is null && music.Songs.Count == 0) throw new FileNotFoundException("No songs found.");
         foreach (var (key, path) in Tree(dir, "samples")) music.Samples[key] = File.ReadAllBytes(path);
         foreach (string port in new[] { "1DF9", "1DFC" })
             foreach (var (key, path) in Tree(dir, port)) music.SfxSources[$"{port}/{key}"] = File.ReadAllText(path);

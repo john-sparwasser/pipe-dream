@@ -1,0 +1,56 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="PipeDream.Ui.UberAssignmentWindow" Classes="dialog"
+        Title="Assign UberASM" Width="640" Height="470" MinWidth="560" MinHeight="380"
+        WindowStartupLocation="CenterOwner">
+  <Grid Margin="18" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" RowSpacing="12">
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+      <TextBlock Text="Run in" VerticalAlignment="Center" Classes="section"/>
+      <ComboBox x:Name="TargetBox" HorizontalAlignment="Stretch" Grid.Column="1"
+                AutomationProperties.Name="Run in" MaxDropDownHeight="310"/>
+      <TextBlock x:Name="FixedTarget" Grid.Column="1" Classes="section" VerticalAlignment="Center"/>
+      <TextBlock Grid.Column="2" Classes="dim" VerticalAlignment="Center" x:Name="Pending"/>
+    </Grid>
+    <StackPanel Grid.Row="1" x:Name="Inherited" Spacing="3" MaxHeight="114">
+      <TextBlock x:Name="InheritedHeading" Classes="dim"/>
+      <ScrollViewer MaxHeight="90"><StackPanel x:Name="Defaults"/></ScrollViewer>
+    </StackPanel>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <ComboBox x:Name="PatchBox" HorizontalAlignment="Stretch" MaxDropDownHeight="250"
+                PlaceholderText="Choose a patch" AutomationProperties.Name="Patch"/>
+      <Button Grid.Column="1" x:Name="AddButton" Content="Add" Click="OnAdd"/>
+    </Grid>
+    <Grid Grid.Row="3" ColumnDefinitions="*,150" Margin="12,0,14,0">
+      <TextBlock Text="Run order" Classes="dim"/>
+      <TextBlock Grid.Column="1" Text="Extra bytes (hex)" Classes="dim"/>
+    </Grid>
+    <Panel Grid.Row="4">
+      <ListBox x:Name="Order" Classes="panel" SelectionChanged="OnSelection"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <Grid ColumnDefinitions="*,150" ColumnSpacing="8" Margin="0,3">
+              <TextBlock Text="{Binding Name}" ToolTip.Tip="{Binding File}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="1" Text="{Binding Extra, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                       Watermark="Optional" AutomationProperties.Name="Extra bytes in hex"/>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock x:Name="Empty" Classes="dim" VerticalAlignment="Center" HorizontalAlignment="Center"
+                 IsHitTestVisible="False" IsVisible="{Binding !#Order.ItemCount}"/>
+    </Panel>
+    <TextBlock Grid.Row="5" x:Name="Problem" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}"/>
+    <DockPanel Grid.Row="6">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <Button Classes="footer" Content="Cancel" Click="OnCancel" IsCancel="True"/>
+        <Button Classes="footer accent" x:Name="ApplyButton" Content="Apply" Click="OnApply" IsDefault="True"/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <Button Content="Move up" x:Name="UpButton" Click="OnUp"/>
+        <Button Content="Move down" x:Name="DownButton" Click="OnDown"/>
+        <Button Content="Remove" Classes="danger" x:Name="RemoveButton" Click="OnRemove"/>
+      </StackPanel>
+    </DockPanel>
+  </Grid>
+</Window>

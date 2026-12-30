@@ -7,7 +7,7 @@ public sealed partial class EditorSession
 {
     /// <summary>Import a GPS folder: its driver and routines into the project (replacing the
     /// last import's), its blocks into the library (a block of the same name is replaced), and
-    /// its list.txt over the project's tiles — each tile's block into <see cref="ProjectFile.Blocks"/>,
+    /// its block assignments over the project's tiles — each tile's block into <see cref="ProjectFile.Blocks"/>,
     /// and each acts-like the list gives into the Map16 editor, where it is an ordinary acts-as
     /// edit (one undo step per value). Returns the status.</summary>
     public string ImportGps(string folder)
@@ -162,11 +162,15 @@ public sealed partial class EditorSession
 
     // ---- icons ----
 
-    /// <summary>The icons a block can have: vanilla Map16 tiles, drawn in the open level's
-    /// graphics — turn, ?, cement, used, throw, note, on/off, star blocks, the four switch
-    /// blocks, coin, vine, translucent block and donut block.</summary>
+    /// <summary>Vanilla Map16 tiles drawn in the open level's graphics. The first tile is the default.</summary>
     public static readonly int[] BlockIconTiles =
-        [0x11E, 0x124, 0x130, 0x132, 0x12E, 0x113, 0x112, 0x12D, 0x16A, 0x16B, 0x16C, 0x16D, 0x02B, 0x006, 0x12C, 0x144];
+    [
+        0x11E, 0x124, 0x130, 0x132, 0x12E, 0x113, 0x112, 0x12D,
+        0x16A, 0x16B, 0x16C, 0x16D, 0x02B, 0x006, 0x12C, 0x144,
+        0x06A, 0x06B, 0x06C, 0x06D, 0x029, 0x048, 0x06F, 0x12F,
+        0x045, 0x046, 0x047, 0x02C, 0x06E, 0x106, 0x01F, 0x000,
+        0x100, 0x105, 0x107, 0x133, 0x131, 0x142, 0x1B4, 0x1B5,
+    ];
 
     public int? BlockIcon(string name) => Project?.Data.BlockIcons.TryGetValue(name, out int t) == true ? t : null;
 

@@ -30,8 +30,8 @@ public partial class LevelPropertiesWindow : Window
 
     /// <summary>Set on Apply: the staged header (null = unchanged) and entry settings.</summary>
     public LevelHeader? AppliedHeader { get; private set; }
-    /// <summary>Set on Apply when the level's UberASM line was offered: what it runs, as list.txt has it.</summary>
-    public string? AppliedUber { get; private set; }
+    /// <summary>The edited assignments, returned only when the user applies the level properties.</summary>
+    public IReadOnlyList<UberCall>? AppliedUber { get; private set; }
     public MainEntrance? AppliedEntry { get; private set; }
     public bool RevertRequested { get; private set; }
     /// <summary>Set on Apply: whether layer 2 should be an object layer.</summary>
@@ -44,11 +44,11 @@ public partial class LevelPropertiesWindow : Window
 
     /// <summary>The choice lists come in already resolved: several are read out of the ROM's
     /// own tables, and this layer holds no ROM (see EditorSession.LevelOptionChoices).</summary>
-    /// <param name="uber">The level's UberASM line and what <c>*</c> runs before it (null: not offered, no project).</param>
+    /// <param name="uber">The session that supplies level assignments when a project is open.</param>
     /// <param name="ownSong">The song the level plays instead of its header's, as a list shows it, or null.</param>
     /// <param name="layer2">Whether layer 2 is objects, and whether that is the ROM's own (so it cannot be dropped).</param>
     public LevelPropertiesWindow(LevelHeader h, MainEntrance e, bool headerOverridden,
-                                 Services.LevelChoices c, (string Line, string Star)? uber = null,
+                                 Services.LevelChoices c, Services.EditorSession? uber = null,
                                  (bool Objects, bool Locked) layer2 = default, string? ownSong = null) : this()
     {
         header = h;
@@ -85,8 +85,8 @@ public partial class LevelPropertiesWindow : Window
         return text;
     }
 
-    private readonly (string Line, string Star)? uber;
-    private TextBox? uberBox;
+    private readonly Services.EditorSession? uber;
+    private IReadOnlyList<UberCall>? editedCalls;
 
     // Avalonia's name generator also emits HeaderBytes/EntryBytes, but those are backed by
     // fields that only InitializeComponent() assigns — this window loads its XAML directly, so
@@ -208,20 +208,30 @@ public partial class LevelPropertiesWindow : Window
     /// <summary>The level's UberASM, when the project has it.</summary>
     private void UberFields()
     {
-        // The level's line in the UberASM list (ASM ▸ UberASM… has the files and every other line), in list.txt's own syntax.
-        if (uber is { } u)
+        if (uber is null) return;
+        H(Section("UberASM"));
+        var names = uber.UberResourceNames;
+        var summary = new TextBlock { Width = 370, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var assign = new Button { Content = "Assign patches…" };
+        H(Row("Run order", summary));
+        H(Row("", assign));
+        IReadOnlyList<UberCall> Calls() => editedCalls ?? uber.UberCalls("level", uber.LevelNum);
+        void Refresh()
         {
-            H(Section("UberASM"));
-            uberBox = new TextBox { Text = u.Line, MinWidth = 420, Watermark = "waves.asm : 02, gradient.asm",
-                                    FontFamily = new Avalonia.Media.FontFamily("Cascadia Mono,Consolas,DejaVu Sans Mono,monospace") };
-            H(Row("Runs", uberBox));
-            if (u.Star.Length > 0)
-            {
-                var star = new TextBlock { Text = "and before it, as every level: " + u.Star, Margin = new Thickness(LabelWidth + 6, 0, 0, 0) };
-                star.Classes.Add("label");
-                H(star);
-            }
+            var skipped = Calls().Where(c => c.Skip).Select(c => c.File).ToHashSet();
+            var inherited = uber.UberCalls("level", UberEntry.All).Where(c => !c.Skip && !skipped.Contains(c.File));
+            string text = UberAssignmentWindow.Summary(names, inherited.Concat(Calls().Where(c => !c.Skip)));
+            summary.Text = text.Length == 0 ? "None" : text;
         }
+        Refresh();
+        assign.Click += async (_, _) =>
+        {
+            var editor = new UberAssignmentWindow(uber, "level", uber.LevelNum, fixedCalls: Calls());
+            await editor.ShowDialog(this);
+            if (editor.Changes?.GetValueOrDefault(uber.LevelNum) is not { } calls) return;
+            editedCalls = calls;
+            Refresh();
+        };
     }
 
     /// <summary>How sprites spawn.</summary>
@@ -304,7 +314,7 @@ public partial class LevelPropertiesWindow : Window
     {
         AppliedHeader = header;
         AppliedEntry = entry;
-        AppliedUber = uberBox?.Text?.Trim();
+        AppliedUber = editedCalls;
         AppliedLayer2Objects = layer2Objects;
         Close();
     }

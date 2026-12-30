@@ -20,6 +20,7 @@ public partial class UberFileWindow : Window
     ];
 
     public string? Result { get; private set; }
+    public string? PatchName { get; private set; }
 
     private ComboBox folder = null!;
     private TextBox name = null!;
@@ -34,8 +35,18 @@ public partial class UberFileWindow : Window
         name = this.GetControl<TextBox>("NameBox");
         folder.ItemsSource = Kinds.Select(k => k.Label).ToList();
         folder.SelectedIndex = 0;
-        if (fileName is not null) { name.Text = fileName; name.IsReadOnly = true; }
-        Opened += (_, _) => (fileName is null ? (Control)name : folder).Focus();
+        if (fileName is null)
+        {
+            Opened += (_, _) => name.Focus();
+            return;
+        }
+        this.GetControl<TextBlock>("NameLabel").Text = "File";
+        name.Text = fileName;
+        name.IsReadOnly = true;
+        var patch = this.GetControl<TextBox>("PatchNameBox");
+        patch.IsVisible = true;
+        patch.Text = Path.GetFileNameWithoutExtension(fileName);
+        Opened += (_, _) => { patch.Focus(); patch.SelectAll(); };
     }
 
     private void OnFolder(object? sender, SelectionChangedEventArgs e)
@@ -47,6 +58,12 @@ public partial class UberFileWindow : Window
     {
         string n = (name.Text ?? "").Trim().Replace('\\', '/').TrimStart('/');
         if (n.Length == 0) { name.Focus(); return; }
+        var patch = this.GetControl<TextBox>("PatchNameBox");
+        if (patch.IsVisible)
+        {
+            if (string.IsNullOrWhiteSpace(patch.Text)) { patch.Focus(); return; }
+            PatchName = patch.Text.Trim();
+        }
         Result = $"{Kinds[Math.Max(0, folder.SelectedIndex)].Folder}/{n}";
         Close();
     }

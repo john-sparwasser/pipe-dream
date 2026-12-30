@@ -40,12 +40,12 @@
         <Button Content="Import…" Click="OnImport"
                 ToolTip.Tip="Import .json or .cfg with its ASM and includes. For ASM-only sprites, select the .asm in its type folder."/>
         <Button Content="Import PIXI folder…" Click="OnImportFolder"
-                ToolTip.Tip="Import slots from PIXI’s list.txt, including routines and ExtraDefines"/>
+                ToolTip.Tip="Import sprites, slot assignments, routines and ExtraDefines"/>
       </StackPanel>
       <DockPanel LastChildFill="False">
       <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="8">
         <Button x:Name="SlotsButton" Content="Slots…" Click="OnSlots" IsEnabled="False"
-                ToolTip.Tip="Only assigned sprites appear in the ROM. Use 1A for all levels or 105:B0 for one level."/>
+                ToolTip.Tip="Only assigned sprites appear in the ROM. Choose a slot for all levels or for one level."/>
         <Button x:Name="EditButton" Content="Edit ASM…" Click="OnEdit" IsEnabled="False"/>
         <Button x:Name="ConfigButton" Content="Edit config…" Click="OnConfig" IsEnabled="False"
                 ToolTip.Tip="Edit the PIXI JSON settings. ASM-only sprites have no config."/>

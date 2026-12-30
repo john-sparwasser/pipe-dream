@@ -9,7 +9,7 @@
     <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,16,0,0">
       <StackPanel Orientation="Horizontal" Spacing="8">
         <Button Content="Import music folder…" Click="OnImportFolder"
-                ToolTip.Tip="Reads AddmusicK's own folder: its songs, samples, sound effects, groups and list"/>
+                ToolTip.Tip="Import songs, samples, sound effects, sample groups and song numbers"/>
         <Button Content="Export music folder…" Click="OnExportFolder"
                 ToolTip.Tip="Writes the project's music as a folder AddmusicK itself can use"/>
       </StackPanel>
@@ -119,7 +119,7 @@
                        ToolTip.Tip="Insert number and section"/>
             <TextBlock Grid.Column="2" Text="unassigned" Classes="mono" Foreground="{DynamicResource TextDimBrush}" HorizontalAlignment="Right" TextAlignment="Right"
                        IsVisible="{Binding Number, Converter={x:Static StringConverters.IsNullOrEmpty}}"
-                       ToolTip.Tip="A song needs a number to be in the ROM and in a level's Music list"/>
+                       ToolTip.Tip="Assign a number to use the song in a level"/>
             <TextBlock Grid.Column="3" Text="{Binding Size}" Classes="mono" Foreground="{DynamicResource TextDimBrush}" HorizontalAlignment="Right" TextAlignment="Right"/>
           </Grid>
         </DataTemplate>

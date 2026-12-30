@@ -5,7 +5,7 @@
         WindowStartupLocation="CenterOwner"
         Classes="dialog">
   <StackPanel Margin="20" Spacing="12">
-    <TextBlock Text="Song number (hex 01–FF)"
+    <TextBlock x:Name="Prompt" Text="Song number (hex 01–FF)"
                TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
     <StackPanel Orientation="Horizontal" Spacing="12">
       <TextBox x:Name="Entry" Width="70" MaxLength="2"/>
@@ -14,7 +14,7 @@
     </StackPanel>
     <TextBlock x:Name="Problem" Foreground="{DynamicResource DangerBrush}" FontSize="12" IsVisible="False"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button x:Name="ClearButton" Classes="footer danger" Content="Clear" Click="OnClear" ToolTip.Tip="Take the song out of the numbered list"/>
+      <Button x:Name="ClearButton" Classes="footer danger" Content="Clear" Click="OnClear" ToolTip.Tip="Unassign this song number"/>
       <Button Classes="footer" Content="Cancel" Click="OnCancel" IsCancel="True"/>
       <Button Classes="footer accent" Content="Apply" Click="OnOk" IsDefault="True"/>
     </StackPanel>

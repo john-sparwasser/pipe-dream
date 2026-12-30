@@ -148,14 +148,14 @@ public static class GpsInsert
                                  out Dictionary<string, string> gpsFiles, out Dictionary<string, string> library)
     {
         list = new(); gpsFiles = new(); library = new();
-        if (!File.Exists(Path.Combine(source, "list.txt"))) return "not a GPS folder: no list.txt";
+        if (!File.Exists(Path.Combine(source, "list.txt"))) return "Choose a GPS folder or import individual block files.";
         if (!File.Exists(Path.Combine(source, "main.asm"))) return "not a GPS folder: no main.asm";
         Dictionary<int, Entry> parsed;
         try { parsed = ParseList(File.ReadAllText(Path.Combine(source, "list.txt"))); }
         catch (FormatException e) { return e.Message; }
         var (files, blocks) = ReadFolder(source);
         foreach (var e in parsed.Values.DistinctBy(e => e.File).OrderBy(e => e.Line))
-            if (!blocks.ContainsKey(e.File)) return $"list.txt line {e.Line}: blocks/{e.File} not found";
+            if (!blocks.ContainsKey(e.File)) return $"Block assignments, line {e.Line}: blocks/{e.File} not found";
         (list, gpsFiles, library) = (parsed, files, blocks);
         return null;
     }
@@ -226,13 +226,13 @@ public static class GpsInsert
             if (line.Length == 0 || line[0] == ';') continue;
             if (line == "@dsc") break;
             int split = line.IndexOfAny([' ', '\t']);
-            if (split < 0) throw new FormatException($"list.txt line {n + 1}: missing space before the file name");
+            if (split < 0) throw new FormatException($"Block assignments, line {n + 1}: missing space before the file name");
             string spec = line[..split], file = line[split..].Trim();
             int acts = -1;
             if (spec.IndexOf(':') is var colon and >= 0)
             {
                 acts = Hex(spec[(colon + 1)..], n);
-                if (acts >= 0x8000) throw new FormatException($"list.txt line {n + 1}: acts-like out of bounds");
+                if (acts >= 0x8000) throw new FormatException($"Block assignments, line {n + 1}: acts-like out of bounds");
                 spec = spec[..colon];
             }
             foreach (int tile in Tiles(spec, n))
@@ -252,12 +252,12 @@ public static class GpsInsert
               from col in Enumerable.Range(Math.Min(a & 0xF, b & 0xF), Math.Abs((b & 0xF) - (a & 0xF)) + 1)
               select row << 4 | col;
         var list = tiles.ToList();
-        if (list.Any(t => t is < 0x200 or >= 0x8000)) throw new FormatException($"list.txt line {n + 1}: block id out of bounds");
+        if (list.Any(t => t is < 0x200 or >= 0x8000)) throw new FormatException($"Block assignments, line {n + 1}: block id out of bounds");
         return list;
     }
 
     private static int Hex(string s, int n) => int.TryParse(s, NumberStyles.HexNumber, null, out int v) ? v
-        : throw new FormatException($"list.txt line {n + 1}: '{s}' is not hex");
+        : throw new FormatException($"Block assignments, line {n + 1}: '{s}' is not hex");
 
     // ---- the patch ----
 

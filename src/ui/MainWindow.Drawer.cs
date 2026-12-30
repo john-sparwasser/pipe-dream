@@ -132,8 +132,11 @@ public partial class MainWindow
         // like every drawer sheet); the lone background swatch above it keeps the same cell size.
         paletteGrid.FitWidth = true;
         paletteGrid.Headers = true;
-        paletteGrid.Gap = 2;
+        paletteBg.Gap = paletteGrid.Gap = 2;
         paletteGrid.FitCols = 16;
+        // Line up the background chip with column zero, allowing for its border and padding.
+        this.GetControl<StackPanel>("PaletteBgRow").Margin =
+            new Thickness(paletteGrid.Margin.Left + paletteGrid.HeaderSize - 3, 8, 8, 0);
         paletteGrid.SizeChanged += (_, _) => { paletteBg.Cell = paletteGrid.Cell; paletteBg.InvalidateMeasure(); };
         paletteBg.SelectionChanged += (_, _) => { paletteGrid.Select(0); ShowPaletteColor(0); OpenPicker(); };
         // Ctrl/Alt/Cmd+click picks a colour up without opening the picker; right-click lays it

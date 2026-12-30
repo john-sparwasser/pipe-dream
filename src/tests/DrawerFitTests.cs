@@ -198,8 +198,8 @@ public class DrawerFitTests(ITestOutputHelper log)
         var bg = w.GetControl<PaletteGridView>("PaletteBg");
         var col = w.GetControl<Grid>("Split").ColumnDefinitions[0];
 
-        // Sixteen swatches plus the numbered header band span the drawer exactly.
-        Assert.Equal(grid.Cols * grid.Cell + grid.HeaderSize, grid.Bounds.Width, 1);
+        // The last chip ends one frame width inside the drawer, even after zooming.
+        Assert.Equal(grid.Bounds.Width - 6, grid.CellBounds(15).Right, 1);
         Assert.True(grid.HeaderSize > 0);
         Assert.Equal(grid.Cell, bg.Cell, 1);
         double cell = grid.Cell, width = col.Width.Value;
@@ -207,8 +207,8 @@ public class DrawerFitTests(ITestOutputHelper log)
         w.MouseWheel(at, new Vector(0, 1), RawInputModifiers.Alt);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(width + 128, col.Width.Value, 1);
-        Assert.Equal(cell + 128.0 / (grid.Cols + 0.8), grid.Cell, 1);
-        Assert.Equal(grid.Cols * grid.Cell + grid.HeaderSize, grid.Bounds.Width, 1);
+        Assert.Equal(cell + 128.0 / grid.Cols, grid.Cell, 1);
+        Assert.Equal(grid.Bounds.Width - 6, grid.CellBounds(15).Right, 1);
         // The header is not a swatch: a click in it picks nothing, one past it picks (row 0, col 0).
         Assert.Null(grid.IndexAt(new Point(grid.HeaderSize / 2, grid.HeaderSize + cell)));
         Assert.Equal(0x10, grid.IndexAt(new Point(grid.HeaderSize + 1, grid.HeaderSize + grid.Cell + 1)));

@@ -55,6 +55,26 @@ public partial class PatchesWindow : Window
         UpdateButtons();
     }
 
+    private async void OnBrowse(object? sender, RoutedEventArgs e)
+    {
+        var browser = new BundledPatchesWindow(session.BundledPatches);
+        var names = await browser.ShowDialog<string[]?>(this);
+        if (names is not { Length: > 0 }) return;
+
+        string? last = null;
+        int added = 0;
+        foreach (string name in names)
+        {
+            hint.Text = session.AddBundledPatch(name, out var made);
+            if (made is null) continue;
+            last = made;
+            added++;
+        }
+        if (added > 1) hint.Text = $"Added {added} patches";
+        Refresh(last ?? Selected);
+        if (last is not null) list.ScrollIntoView(list.SelectedIndex);
+    }
+
     private void OnSelect(object? sender, SelectionChangedEventArgs e) => UpdateButtons();
 
     private void UpdateButtons()
