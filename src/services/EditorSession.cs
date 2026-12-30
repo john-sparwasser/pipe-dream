@@ -235,19 +235,42 @@ public sealed partial class EditorSession
         return OpenProject(p.FilePath);
     }
 
-    public bool NewProject(string folder, string baseRomSource)
+    public static string? ProjectNameProblem(string parent, string name)
     {
-        bool fresh = !Directory.Exists(folder);
+        if (!Directory.Exists(parent)) return "The projects folder is unavailable. Choose another in Preferences.";
+        if (string.IsNullOrWhiteSpace(name)) return "Enter a project name.";
+        if (name is "." or ".." || name.EndsWith('.') || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+            || name.IndexOfAny(['/', '\\', ':']) >= 0)
+            return "Enter a single folder name without a path or trailing period.";
+        return Path.Exists(Path.Combine(parent, name)) ? "That name is already in use. Choose another name." : null;
+    }
+
+    public bool NewNamedProject(string name, string baseRomSource)
+    {
+        name = name.Trim();
+        string parent = ProjectsFolder ?? "";
+        if (ProjectNameProblem(parent, name) is { } problem) { Report(problem); return false; }
+        return CreateProject(Path.Combine(parent, name), baseRomSource, requireNew: true);
+    }
+
+    // Explicit paths are used by the developer launch and headless callers.
+    public bool NewProject(string folder, string baseRomSource) => CreateProject(folder, baseRomSource, requireNew: false);
+
+    private bool CreateProject(string folder, string baseRomSource, bool requireNew)
+    {
+        // Another editor can choose the same name while the ROM is being prepared.
+        // Move the finished project into place without replacing a competing folder.
+        string work = requireNew ? Path.Combine(Path.GetDirectoryName(folder)!, Path.GetRandomFileName()) : folder;
+        bool fresh = !Directory.Exists(work);
         try
         {
-            var p = Project.Create(folder, baseRomSource);
-            return OpenProject(p.FilePath);
+            Project.Create(work, baseRomSource);
+            if (requireNew) Directory.Move(work, folder);
+            return OpenProject(Path.Combine(folder, Project.FileName));
         }
         catch (Exception ex)
         {
-            // A folder with base.smc and no project.pdp is a puzzle to find later, and blocks the
-            // name for the retry (ProjectFolderFor steps to "-2"). Take back only what we made.
-            if (fresh) try { Directory.Delete(folder, recursive: true); } catch { }
+            if (fresh) try { Directory.Delete(work, recursive: true); } catch { }
             if (FileProblem.IsFile(ex)) Fail(FileProblem.From(ex, "create the project", folder));
             else Report($"could not create project: {ex.Message} ({ex.GetType().Name})");
             return false;
@@ -302,7 +325,7 @@ public sealed partial class EditorSession
     {
         string stem = Path.GetFileNameWithoutExtension(baseRomPath) + "-project";
         string target = Path.Combine(parent, stem);
-        for (int n = 2; Directory.Exists(target); n++) target = Path.Combine(parent, $"{stem}-{n}");
+        for (int n = 2; Path.Exists(target); n++) target = Path.Combine(parent, $"{stem}-{n}");
         return target;
     }
 

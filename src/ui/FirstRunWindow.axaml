@@ -1,20 +1,31 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="PipeDream.Ui.FirstRunWindow"
-        Title="Welcome to pipe-dream" Width="480" SizeToContent="Height" CanResize="False"
+        Title="Welcome to Pipe Dream" Width="520" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner"
         Classes="dialog">
-  <StackPanel Margin="20" Spacing="12">
-    <TextBlock Classes="heading" Text="Choose an unedited Super Mario World ROM"/>
-    <TextBlock Classes="note" Text="New projects use a private copy. Keep the ROM out of files you share."/>
-    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-      <Button Content="Browse…" Click="OnBrowse"/>
-      <TextBlock x:Name="ChosenFile" Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                 Foreground="{DynamicResource TextBrush}"/>
-    </Grid>
-    <TextBlock x:Name="Verdict" Classes="note" IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+  <StackPanel Margin="20" Spacing="18">
+    <StackPanel x:Name="FolderSection" Spacing="8">
+      <TextBlock Classes="heading" Text="Where should Pipe Dream save your projects?"/>
+      <TextBlock Classes="note" Text="Each new project gets its own folder here. You can change this location in File → Preferences."/>
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+        <Button Content="Choose folder…" Click="OnBrowseFolder"/>
+        <TextBlock x:Name="ChosenFolder" Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center"
+                   Foreground="{DynamicResource TextBrush}"/>
+      </Grid>
+    </StackPanel>
+    <StackPanel x:Name="RomSection" Spacing="8">
+      <TextBlock Classes="heading" Text="Choose an unedited Super Mario World ROM"/>
+      <TextBlock Classes="note" Text="New projects use a private copy. Keep the ROM out of files you share."/>
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+        <Button Content="Choose ROM…" Click="OnBrowse"/>
+        <TextBlock x:Name="ChosenFile" Grid.Column="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                   Foreground="{DynamicResource TextBrush}"/>
+      </Grid>
+      <TextBlock x:Name="Verdict" Classes="note" IsVisible="{Binding $self.Text, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+    </StackPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-      <Button Classes="footer" Content="Skip for now" Click="OnSkip"/>
+      <Button Classes="footer" Content="Skip for now" Click="OnSkip" IsCancel="True"/>
       <Button x:Name="SaveButton" Classes="footer accent" Content="Save and continue" Click="OnSave"
               IsEnabled="False" IsDefault="True"/>
     </StackPanel>

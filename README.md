@@ -22,6 +22,13 @@ Project site: **[pipedream.nexus](https://pipedream.nexus)**
 
 You supply your own copy of Super Mario World. No game data is distributed here.
 
+## Projects folder
+
+At startup, choose where to save new projects. **New Project** and **New Project from ROM**
+create a separate folder for each project. Confirm the suggested name or enter your own.
+To change the location for future projects, open **File → Preferences → Projects folder**.
+Existing projects stay where they are. You can open a `.pdp` file from any folder.
+
 ## Bundled ASM patches
 
 Open **ASM → Patches → Browse included patches**. Check the patches you want and choose **Add to project**.

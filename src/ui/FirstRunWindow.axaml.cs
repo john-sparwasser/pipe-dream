@@ -5,22 +5,16 @@ using Avalonia.Platform.Storage;
 
 namespace PipeDream.Ui;
 
-/// <summary>
-/// First run: until the config knows where an unedited SMW ROM lives, ask for one. The pick is
-/// hash-checked and the verdict shown before anything is saved — a mismatch is allowed, since an
-/// LM-prepared base works fully, but it is worth knowing which one you picked.
-///
-/// Skippable. The editor opens ROMs and projects perfectly well without a configured vanilla
-/// image; what it cannot do is PREPARE a new project's base, and the places that need it say so.
-/// </summary>
+/// <summary>Ask only for missing settings. Browsing changes nothing until Save.</summary>
 public partial class FirstRunWindow : Window
 {
     /// <summary>The chosen path, or null when skipped.</summary>
-    public string? Chosen { get; private set; }
+    public string? VanillaRom { get; private set; }
+    public string? ProjectsFolder { get; private set; }
 
     private TextBlock chosenLabel = null!, verdict = null!;
     private Button save = null!;
-    private string? picked;
+    private string? picked, folder;
 
     public FirstRunWindow()
     {
@@ -30,6 +24,29 @@ public partial class FirstRunWindow : Window
         chosenLabel = this.GetControl<TextBlock>("ChosenFile");
         verdict = this.GetControl<TextBlock>("Verdict");
         save = this.GetControl<Button>("SaveButton");
+    }
+
+    internal FirstRunWindow(bool needsFolder, bool needsRom) : this()
+    {
+        this.GetControl<StackPanel>("FolderSection").IsVisible = needsFolder;
+        this.GetControl<StackPanel>("RomSection").IsVisible = needsRom;
+    }
+
+    internal static async Task<string?> PickProjectsFolder(Window owner)
+    {
+        var folders = await owner.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Choose where to save new Pipe Dream projects", AllowMultiple = false,
+        });
+        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+    }
+
+    private async void OnBrowseFolder(object? sender, RoutedEventArgs e)
+    {
+        if (await PickProjectsFolder(this) is not { } path) return;
+        folder = path;
+        this.GetControl<TextBlock>("ChosenFolder").Text = path;
+        save.IsEnabled = true;
     }
 
     private async void OnBrowse(object? sender, RoutedEventArgs e)
@@ -49,7 +66,8 @@ public partial class FirstRunWindow : Window
 
     private void OnSave(object? sender, RoutedEventArgs e)
     {
-        Chosen = picked;
+        VanillaRom = picked;
+        ProjectsFolder = folder;
         Close();
     }
 

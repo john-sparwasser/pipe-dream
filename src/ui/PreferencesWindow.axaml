@@ -19,6 +19,12 @@
   </Window.Styles>
   <!-- Each choice is saved as it is made; Use default goes back to what the app does unset. -->
   <StackPanel Margin="20" Spacing="12">
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+      <TextBlock Grid.ColumnSpan="2" Text="Projects folder" Classes="section"/>
+      <TextBox x:Name="ProjectsPath" Grid.Row="1" Classes="path" IsReadOnly="True" MinHeight="32"/>
+      <Button Grid.Row="1" Grid.Column="1" Content="Browse…" Click="OnBrowseProjects"/>
+      <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="dim" Text="Changing this folder leaves existing projects in place."/>
+    </Grid>
     <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto,8,Auto,Auto"
           ColumnSpacing="8" RowSpacing="8">
       <TextBlock Grid.Row="0" Grid.ColumnSpan="3" Text="Text editor for .asm files" Classes="section"/>

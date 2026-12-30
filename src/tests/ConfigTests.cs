@@ -23,10 +23,12 @@ public class ConfigTests
         {
             var a = Config.Load(p);
             var b = Config.Load(p);                                  // loaded before a writes anything
+            a.ProjectsFolder = "/projects";
             a.VanillaRomPath = "/roms/smw.smc"; a.Save(p);
             b.EmulatorPath = "/bin/mesen";      b.Save(p);           // b never saw a's ROM
 
             var disk = Config.Load(p);
+            Assert.Equal("/projects", disk.ProjectsFolder);
             Assert.Equal("/roms/smw.smc", disk.VanillaRomPath);     // used to come back null: b's stale copy won
             Assert.Equal("/bin/mesen", disk.EmulatorPath);
 

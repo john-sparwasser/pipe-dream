@@ -5,6 +5,28 @@ namespace PipeDream.Services;
 // class: EditorSession.cs and the other EditorSession.*.cs files.
 public sealed partial class EditorSession
 {
+    // A disconnected drive needs a fresh choice. Keep the saved path in case it comes back.
+    public string? ProjectsFolder => Config.ProjectsFolder is { } path && Path.IsPathFullyQualified(path)
+        && Directory.Exists(path) ? path : null;
+
+    public bool SetProjectsFolder(string path)
+    {
+        if (!Guard("use the projects folder", () =>
+        {
+            if (!Path.IsPathFullyQualified(path) || !Directory.Exists(path))
+                throw new DirectoryNotFoundException();
+            // Opening a folder in the picker only proves that we can read it.
+            using var probe = new FileStream(Path.Combine(path, Path.GetRandomFileName()),
+                FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }, path)) return false;
+
+        string? previous = Config.ProjectsFolder;
+        Config.ProjectsFolder = Path.GetFullPath(path);
+        if (Guard("save your settings", Config.Save, Config.FilePath)) return true;
+        Config.ProjectsFolder = previous;
+        return false;
+    }
+
     // ---- vanilla ROM ----
     /// <summary>Remember the user's verified vanilla ROM (used to prep new project bases).</summary>
     public void SetVanillaRom(string path)

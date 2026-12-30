@@ -80,7 +80,7 @@ public partial class MainWindow
 
     private async Task OpenProjectFlow()
     {
-        if (await PickFile("Open project", ProjectType) is not { } p) return;
+        if (await PickFile("Open project", ProjectType, session.ProjectsFolder) is not { } p) return;
         await OpenProjectPath(p);
     }
 
@@ -118,22 +118,23 @@ public partial class MainWindow
     /// fresh hack, and no way at all to bring in an .smc you already have.</summary>
     private async void OnNewProjectFromRom(object? sender, RoutedEventArgs e) => await NewProjectFlow(pickRom: true);
 
-    /// <summary>New project: pick the folder to create it in, then the base ROM. A verified
-    /// vanilla base is prepped automatically, which is why no "prep?" question is asked.</summary>
+    /// <summary>Both New commands use the same projects folder. Ask for it here
+    /// only if setup was skipped or the saved location is no longer available.</summary>
     private async Task NewProjectFlow(bool pickRom = false)
     {
-        await SettleBeforeNativeDialog();
-        var dirs = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        if (session.ProjectsFolder is null)
         {
-            Title = "Choose a folder for the new project", AllowMultiple = false,
-        });
-        if (dirs.Count == 0 || dirs[0].TryGetLocalPath() is not { } folder) return;
+            await SettleBeforeNativeDialog();
+            if (await FirstRunWindow.PickProjectsFolder(this) is not { } folder || !session.SetProjectsFolder(folder)) return;
+        }
 
         string? baseRom = !pickRom && EditorSession.FileExists(session.VanillaRomPath)
             ? session.VanillaRomPath : await PickFile("Choose the base ROM", RomType);
-        if (baseRom is null) return;
+        if (baseRom is null || session.ProjectsFolder is not { } parent) return;
 
-        session.NewProject(EditorSession.ProjectFolderFor(folder, baseRom), baseRom);
+        var dlg = new NewProjectWindow(parent, baseRom);
+        await dlg.ShowDialog(this);
+        if (dlg.ProjectName is not { } name || !session.NewNamedProject(name, baseRom)) return;
         AdoptSession();
         levelBox.SelectedIndex = session.LevelNum;
     }
@@ -365,12 +366,13 @@ public partial class MainWindow
     private static FilePickerFileType RomType => new("SNES ROM") { Patterns = ["*.smc", "*.sfc"] };
     private static FilePickerFileType ProjectType => new("pipe-dream project") { Patterns = ["*.pdp"] };
 
-    private async Task<string?> PickFile(string title, FilePickerFileType type)
+    private async Task<string?> PickFile(string title, FilePickerFileType type, string? start = null)
     {
         await SettleBeforeNativeDialog();
+        using var location = start is null ? null : await StorageProvider.TryGetFolderFromPathAsync(start);
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = title, AllowMultiple = false, FileTypeFilter = [type],
+            Title = title, AllowMultiple = false, FileTypeFilter = [type], SuggestedStartLocation = location,
         });
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }

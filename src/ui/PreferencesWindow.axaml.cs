@@ -6,7 +6,7 @@ using PipeDream.Services;
 
 namespace PipeDream.Ui;
 
-/// <summary>File ▸ Preferences: the per-user programs the editor hands things to — the text editor
+/// <summary>File ▸ Preferences: the projects folder and external programs — the text editor
 /// custom blocks open in, and the emulator for Run in emulator (F4). Saved as they are picked.</summary>
 public partial class PreferencesWindow : Window
 {
@@ -26,12 +26,23 @@ public partial class PreferencesWindow : Window
     /// <summary>Put the current choices in the boxes; unset reads as what happens instead.</summary>
     private void ShowChoices()
     {
+        var projects = this.GetControl<TextBox>("ProjectsPath");
+        var folder = session.ProjectsFolder;
+        projects.Text = folder ?? "Choose a folder when creating a project";
+        projects.Classes.Set("unset", folder is null);
         editorPath.Text = session.TextEditorPath ?? "System default for .asm files";
         emulatorPath.Text = session.EmulatorPath ?? "Mesen, found automatically";
         editorPath.Classes.Set("unset", session.TextEditorPath == null);
         emulatorPath.Classes.Set("unset", session.EmulatorPath == null);
         this.GetControl<Button>("DefaultEditorButton").IsEnabled = session.TextEditorPath != null;
         this.GetControl<Button>("DefaultEmulatorButton").IsEnabled = session.EmulatorPath != null;
+    }
+
+    private async void OnBrowseProjects(object? sender, RoutedEventArgs e)
+    {
+        if (await FirstRunWindow.PickProjectsFolder(this) is not { } folder) return;
+        session.SetProjectsFolder(folder);
+        ShowChoices();
     }
 
     private async Task<string?> PickProgram(string title)

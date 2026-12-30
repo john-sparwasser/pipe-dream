@@ -3,12 +3,13 @@ using System.Text.Json;
 namespace PipeDream;
 
 /// <summary>
-/// Global per-user editor state: config.json holding the location of an unedited SMW ROM
-/// (set by the first-run prompt) and the recent-projects list. Lives in the platform's
+/// Global per-user editor state includes the projects folder, vanilla ROM and recent projects.
+/// The settings live in config.json in the platform's
 /// per-user config area so it survives wherever the exe sits; the app itself stays portable.
 /// </summary>
 internal sealed class Config
 {
+    public string? ProjectsFolder { get; set; }
     public string? VanillaRomPath { get; set; }
     public List<string> RecentProjects { get; set; } = new();
 
@@ -130,6 +131,7 @@ internal sealed class Config
         // on a transient read error: at save time the file reads fine, and the defaults yield.
         if (loaded is { } was && Read(path) is { } disk)
         {
+            if (ProjectsFolder == was.ProjectsFolder) ProjectsFolder = disk.ProjectsFolder;
             if (VanillaRomPath == was.VanillaRomPath) VanillaRomPath = disk.VanillaRomPath;
             if (RecentProjects.SequenceEqual(was.RecentProjects)) RecentProjects = disk.RecentProjects;
             if (EmulatorPath == was.EmulatorPath) EmulatorPath = disk.EmulatorPath;

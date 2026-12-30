@@ -171,7 +171,7 @@ public partial class MainWindow : Window
     private static bool IsProjectPath(string p) => p.EndsWith(".pdp", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The startup sequence, one modal at a time so they never stack: first run's vanilla-ROM
+    /// The startup sequence, one modal at a time so they never stack: first run's projects folder and ROM
     /// prompt, then the last project reopened (or the chooser when there is none), then the
     /// once-a-day update check. The check is fired and forgotten — nothing is shown unless there
     /// really is a newer release: a startup that says "you are up to date" every morning is
@@ -189,14 +189,14 @@ public partial class MainWindow : Window
         // path on every F5. A saved path that has since gone missing is still repaired.
         if (!EditorSession.FileExists(session.VanillaRomPath)
             && Program.VanillaPath is { } van && EditorSession.FileExists(van)) session.SetVanillaRom(van);
-        if (session.NeedsVanillaRom)
+        // The F5 launch supplies its own project path and must stay unattended.
+        bool needsFolder = session.ProjectsFolder is null && !(Program.DevMode && Program.RomPath is not null);
+        if (needsFolder || session.NeedsVanillaRom)
         {
-            var dlg = new FirstRunWindow();
+            var dlg = new FirstRunWindow(needsFolder, session.NeedsVanillaRom);
             await dlg.ShowDialog(this);
-            if (dlg.Chosen is { } rom)
-            {
-                session.SetVanillaRom(rom);
-            }
+            if (dlg.ProjectsFolder is { } folder) session.SetProjectsFolder(folder);
+            if (dlg.VanillaRom is { } rom) session.SetVanillaRom(rom);
         }
 
         // A .pdp argument opens that project — and in dev mode one that does not exist yet is

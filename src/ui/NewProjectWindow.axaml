@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="PipeDream.Ui.NewProjectWindow"
+        Title="New project" Width="480" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner" Classes="dialog">
+  <StackPanel Margin="20" Spacing="12">
+    <TextBlock Text="Project name" Classes="heading"/>
+    <TextBox x:Name="ProjectEntry" Watermark="Project name"/>
+    <TextBlock x:Name="Destination" Classes="note" TextWrapping="Wrap"/>
+    <TextBlock x:Name="Problem" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Classes="footer" Content="Cancel" Click="OnCancel" IsCancel="True"/>
+      <Button x:Name="CreateButton" Classes="footer accent" Content="Create" Click="OnCreate" IsDefault="True"/>
+    </StackPanel>
+  </StackPanel>
+</Window>
