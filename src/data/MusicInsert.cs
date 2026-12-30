@@ -106,7 +106,7 @@ public static class MusicInsert
         }
         var globals = slots.Where(s => s.Global && songs.ContainsKey(s.Number)).Select(s => (s.Number, songs[s.Number])).ToList();
         var group = Groups(m, stock);
-        var image = MusicLayout.Base(engine, Effects(rom, m, warnings), globals, group, Resident(m, stock));
+        var image = MusicLayout.Base(engine, Effects(rom, m, warnings), globals, group, Resident(m, stock), name => m.Samples.GetValueOrDefault(name));
         return (image, group, name => m.Samples.GetValueOrDefault(name), songs, globals, [.. image.Problems.Select(p => p.ToString())]);
     }
 

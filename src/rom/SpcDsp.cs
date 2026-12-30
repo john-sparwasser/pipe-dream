@@ -52,9 +52,12 @@ public sealed class SpcDsp
         for (int i = 0; i < samples; i++)
         {
             due += 32;
-            cpu.Run(due - cpu.Cycles);
+            // Step applies writes at instruction start. Allow four cycles for the driver's
+            // MOV $F3,A to complete before the DSP latches KON at this sample boundary.
+            cpu.Run(due - 4 - cpu.Cycles);
             (pcm[2 * i], pcm[2 * i + 1]) = dsp.Sample();
         }
+        cpu.Run(due - cpu.Cycles);
         return pcm;
     }
 

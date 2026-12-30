@@ -17,6 +17,56 @@ public class MusicLayoutTests
         return (ram[start..(end + 9)], loop - start);
     }
 
+    [AsarFact]
+    public void global_songs_keep_their_own_sample_directory_after_a_local_upload()
+    {
+        var (engine, labels) = Engine();
+        var global = MmlParser.Parse("#amk 4\n#samples { \"a.brr\" }\n#0 @0 r4");
+        var local = MmlParser.Parse("#amk 4\n#samples { \"b.brr\" }\n#0 @0 r4");
+        byte[] sample = [0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+        var globals = Enumerable.Range(1, 45).Select(i => (i, global)).ToList();
+        var b = MusicLayout.Base(engine, null, globals, _ => [], sample: name => name == "a.brr" ? sample : null);
+        Assert.True(b.Ok, string.Join(", ", b.Problems));
+        var image = MusicLayout.Local(b, local, _ => [], _ => [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+        Assert.True(image.Ok, string.Join(", ", image.Problems));
+        int table = image.Ram[MusicLayout.GlobalInfo] | image.Ram[MusicLayout.GlobalInfo + 1] << 8;
+        int page = image.Ram[table + 6];
+        Assert.Equal(page, image.Ram[table + 6 * 45]);
+        Assert.NotEqual(image.DirPage, page);
+        Assert.Equal(sample[2..], SampleAt(image.Ram, page, 0).Data);
+
+        var cpu = new Spc700 { Pc = labels["Start"], Sp = 0xEF };
+        image.Ram.CopyTo(cpu.Ram, 0);
+        cpu.Run(40000);
+        cpu.FromCpu[2] = 45; // The final six-byte record crosses the first 256 bytes.
+        cpu.Run(100000);
+        Assert.Equal(page, cpu.Dsp[0x5D]);
+    }
+
+    [Fact]
+    public void the_last_page_is_available_only_when_every_song_disables_echo()
+    {
+        const string dry = "#amk 4\n#option amk109hotpatch\n";
+        var local = MmlParser.Parse(dry + "#pad FB00\n#0 r4");
+        var image = MusicLayout.Build([], local, _ => [], _ => null);
+        Assert.True(image.Ok);
+        Assert.Equal(65536, image.SamplesEnd);
+        var shared = MusicLayout.Base([], null, [(1, MmlParser.Parse("#amk 2\n#0 r4"))], _ => []);
+        Assert.True(shared.Ok);
+        var padded = MmlParser.Parse(dry + $"#pad {65536 - shared.LocalBase:X4}\n#0 r4");
+        var unsafeImage = MusicLayout.Local(shared, padded, _ => [], _ => null);
+        Assert.False(unsafeImage.Ok);
+        Assert.Contains("echo buffer", unsafeImage.Problems[0].Message);
+    }
+
+    [Fact]
+    public void echo_disable_does_not_mask_a_later_delay_or_raw_dsp_write()
+    {
+        var song = MmlParser.Parse("#amk 4\n#0 $FA $04 $80 $F1 $03 $00 $01 $F6 $7D $06 r4");
+        Assert.Empty(song.Diagnostics);
+        Assert.Equal(6, MusicLayout.EchoDelay(song));
+    }
+
     [Fact]
     public void a_group_sample_neither_important_nor_named_is_left_out_as_addmusick_leaves_it()
     {

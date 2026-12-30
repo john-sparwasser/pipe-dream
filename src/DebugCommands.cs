@@ -9,6 +9,7 @@ static class DebugCommands
     private static readonly (string Flag, Func<string[], int, int> Run)[] Commands =
     {
         ("--selfcheck",         (_, _) => SelfCheck()),
+        ("--pulsarcheck",       (_, _) => PulsarCheck()),
         ("--asarcheck",         (_, _) => AsarCheck()),
         // --asarpatch <rom> <patch.asm> : apply a patch from disk with our Asar, in place, and print
         // every block it wrote (PC and SNES) — how a bundled patch's footprint is measured (reference/SA1_PORT.md).
@@ -188,6 +189,18 @@ static class DebugCommands
 
     // --selfcheck : run the ROM self-check suite (exit code = failures).
     public static int SelfCheck() => RomSelfCheck.Run();
+
+    // Check the packaged compiler directly so managed fallback cannot mask a missing library.
+    private static int PulsarCheck()
+    {
+        var song = Music.MmlParser.Parse("#amk 4\n#option amk109hotpatch\n#0 r4");
+        var result = Music.PulsarCompiler.TryCompile(song, 0x238D, []);
+        bool ok = result is { InstrumentTable: 0x2393, Bytes.Length: 35 }
+            && result.Bytes.AsSpan(22, 9) is [0xFA, 4, 0x80, 0xFA, 6, 1, 0xFA, 0x7F, 1]
+            && Music.PulsarCompiler.TryEffect("r4", false) is [48, 0xC7, 0];
+        Console.WriteLine(ok ? "Pulsar: ok" : "Pulsar: native compiler missing or incompatible");
+        return ok ? 0 : 1;
+    }
 
     // --asarcheck : load Asar and assemble one byte, so CI knows the published app can build
     // custom blocks (exit 0 = it can).

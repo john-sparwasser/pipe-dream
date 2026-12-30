@@ -15,7 +15,7 @@ namespace PipeDream.Ui;
 /// </summary>
 public partial class MusicWindow : Window
 {
-    public sealed record SongRow(string Path, string Number, string Levels, string Size);
+    public sealed record SongRow(string Path, string Number, string Levels, string Size, string? Problem);
     public sealed record SampleRow(string Path, string Size);
     public sealed record EffectRow(string Port, int Slot, string File, string Size)
     {
@@ -38,6 +38,7 @@ public partial class MusicWindow : Window
     internal MusicWindow(EditorSession session) : this()
     {
         this.session = session;
+        if (PulsarCompiler.Available) Title = "Music — Pulsar";
         songs = this.GetControl<ListBox>("SongList");
         samples = this.GetControl<ListBox>("SampleList");
         editButton = this.GetControl<Button>("EditButton");
@@ -60,7 +61,7 @@ public partial class MusicWindow : Window
     /// <summary>Refill both lists, landing on <paramref name="song"/> and <paramref name="sample"/> if they are there.</summary>
     private void Refresh(string? song = null, string? sample = null)
     {
-        var songRows = session.MusicSongs.Select(s => new SongRow(s.Path, s.Number, LevelsOf(s.Path), SizeOf(s.Path))).ToList();
+        var songRows = session.MusicSongs.Select(DescribeSong).ToList();
         songs.ItemsSource = songRows;
         songs.SelectedItem = songRows.FirstOrDefault(r => r.Path == song);
         var sampleRows = session.MusicSamples.Select(s => new SampleRow(s.Path, $"{s.Bytes:N0} bytes")).ToList();
@@ -80,14 +81,12 @@ public partial class MusicWindow : Window
         return string.Join(", ", levels.Take(3).Select(l => l.ToString("X3"))) + (levels.Count > 3 ? $" +{levels.Count - 3}" : "");
     }
 
-    /// <summary>What the song compiles to, or "error" when it does not compile.</summary>
-    internal static string SizeOf(EditorSession session, string path)
+    private SongRow DescribeSong(EditorSession.SongInfo song)
     {
-        var compiled = MmlCompiler.Compile(MmlParser.Parse(session.SongText(path) ?? ""), SizeBase);
-        return compiled.Ok ? $"{compiled.Bytes.Length:N0} bytes" : "error";
+        var compiled = MmlCompiler.Compile(MmlParser.Parse(session.SongText(song.Path) ?? ""), SizeBase);
+        string size = compiled.Ok ? $"{compiled.Bytes.Length:N0} bytes" : "error";
+        return new SongRow(song.Path, song.Number, LevelsOf(song.Path), size, compiled.Diagnostics.FirstOrDefault()?.ToString());
     }
-
-    private string SizeOf(string path) => SizeOf(session, path);
 
     private void OnSelect(object? sender, SelectionChangedEventArgs e) => UpdateButtons();
 

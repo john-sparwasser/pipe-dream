@@ -92,16 +92,34 @@ To remove the package, select the **Retry System v2.2.0** row. Then select **Rem
 
 ## Build and run
 
-Requires the **.NET 10 SDK**. Nothing else — Avalonia and its natives come from NuGet.
+Requires the **.NET 10 SDK**. Avalonia and its native libraries come from NuGet.
+To include Pulsar, install CMake 3.25+, a C++23 compiler and the GitHub CLI.
+Run the shell command below in Git Bash on Windows.
 
 ```bash
 git clone https://github.com/john-sparwasser/pipe-dream
 cd pipe-dream
+sh tools/pulsar/build.sh                          # build the pinned music compiler
 
 dotnet build src/PipeDream.csproj                  # compile
 dotnet run   --project src/PipeDream.csproj        # launch the editor
 dotnet test  src/tests/PipeDream.Tests.csproj      # 63 test files, headless
 ```
+
+[Pulsar](https://github.com/john-sparwasser/pulsar) compiles songs and sound effects in
+process for the editor, SPC previews and ROM builds. The build checks that the embedded
+sound drivers match the pinned Pulsar source. Pipe Dream handles samples and ROM layout. Existing AddmusicK project folders work without installing
+AddmusicK. Pipe Dream uses its C# compiler when Pulsar rejects a source or the library is absent.
+
+Pulsar supports `#amk 4` with `#option amk109hotpatch`. In sound effects it applies
+volume, octave and transposition commands and reads noise values as hexadecimal.
+The C# fallback retains AddmusicK 1.0.5 behaviour for those commands.
+
+Hover over the byte count in the song editor to see which compiler handled the song.
+
+The script builds for the current machine. Use `PULSAR_SRC=../pulsar sh tools/pulsar/build.sh`
+to test a local checkout. Run `dotnet run --project src/PipeDream.csproj -- --pulsarcheck`
+to check the native compiler. Build on the target platform to include it in a published app.
 
 Pass a ROM or project straight through, plus an optional level in hex:
 
@@ -295,7 +313,7 @@ hack currently has to chain together by hand:
 | **Blocks**      | Custom block behaviour and Map16 wiring — the GPS step |
 | **Sprites**     | Custom sprites, their tables and per-level assignment — the PIXI step |
 | **UberASM**     | Per-level, per-gamemode and global custom ASM — the UberASMTool step |
-| **Music**       | Custom songs, sample groups and track slots — the AddmusicK step |
+| **Music**       | Pulsar songs, sample groups, sound effects and track slots |
 | **Backgrounds** | The ExGFX-and-Map16 shuffle a custom background takes today |
 
 Each with the same shape: browse and install from the community, record in the `.pdp` what the

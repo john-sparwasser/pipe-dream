@@ -50,6 +50,8 @@ public class MusicWindowTests
         Assert.Equal(["", "local 35"], rows.Select(r => r.Number));
         Assert.Equal(["", ""], rows.Select(r => r.Levels));
         Assert.Equal("error", rows[0].Size);
+        Assert.StartsWith("line 1:", rows[0].Problem);
+        Assert.Null(rows[1].Problem);
         Assert.EndsWith(" bytes", rows[1].Size);
         Assert.Equal([new MusicWindow.SampleRow(sample!, "18 bytes")], Rows<MusicWindow.SampleRow>(w.GetControl<ListBox>("SampleList")));
 

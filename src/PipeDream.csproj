@@ -90,4 +90,9 @@
     <None Include="$(AsarLib)" Link="%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- tools/pulsar/build.sh builds the compiler for the host platform. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == '$(NETCoreSdkRuntimeIdentifier)'">
+    <None Include="../bin/pulsar/*pipe_pulsar.*" Link="%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

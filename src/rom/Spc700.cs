@@ -81,7 +81,13 @@ public sealed class Spc700
         {
             case 0xF1:
                 for (int t = 0; t < 3; t++)
-                    if ((b & (1 << t)) != 0 && (control & (1 << t)) == 0) { stage1[t] = 0; stage2[t] = 0; output[t] = 0; }
+                    if ((b & (1 << t)) != 0 && (control & (1 << t)) == 0)
+                    {
+                        // The divider keeps running while disabled. Only the target and output counters restart.
+                        stage1[t] = (int)(Cycles % TimerPeriod[t]);
+                        stage2[t] = 0;
+                        output[t] = 0;
+                    }
                 if ((b & 0x10) != 0) { FromCpu[0] = FromCpu[1] = 0; }
                 if ((b & 0x20) != 0) { FromCpu[2] = FromCpu[3] = 0; }
                 control = b;

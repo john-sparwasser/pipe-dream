@@ -11,7 +11,7 @@
         <Button Content="Import music folder…" Click="OnImportFolder"
                 ToolTip.Tip="Import songs, samples, sound effects, sample groups and song numbers"/>
         <Button Content="Export music folder…" Click="OnExportFolder"
-                ToolTip.Tip="Writes the project's music as a folder AddmusicK itself can use"/>
+                ToolTip.Tip="Exports an AddmusicK-format folder for Pulsar or AddmusicK"/>
       </StackPanel>
       <TextBlock x:Name="Hint" Grid.Column="1" Classes="dim" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxLines="2" TextAlignment="Right" Margin="8,0"/>
       <Button Grid.Column="2" Classes="footer" Content="Close" Click="OnClose" IsCancel="True"/>
@@ -109,7 +109,7 @@
       <ListBox.ItemTemplate>
         <DataTemplate>
           <!-- path, the levels that play it, number and section, compiled size -->
-          <Grid ColumnDefinitions="*,120,80,80" ColumnSpacing="12">
+          <Grid ColumnDefinitions="*,120,80,80" RowDefinitions="Auto,Auto" ColumnSpacing="12">
             <TextBlock Text="{Binding Path}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                        ToolTip.Tip="{Binding Path}"/>
             <TextBlock Grid.Column="1" Text="{Binding Levels}" Classes="mono" Foreground="{DynamicResource TextDimBrush}" TextTrimming="CharacterEllipsis"
@@ -121,6 +121,9 @@
                        IsVisible="{Binding Number, Converter={x:Static StringConverters.IsNullOrEmpty}}"
                        ToolTip.Tip="Assign a number to use the song in a level"/>
             <TextBlock Grid.Column="3" Text="{Binding Size}" Classes="mono" Foreground="{DynamicResource TextDimBrush}" HorizontalAlignment="Right" TextAlignment="Right"/>
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Text="{Binding Problem}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource DangerBrush}" Margin="0,4,0,0"
+                       IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>

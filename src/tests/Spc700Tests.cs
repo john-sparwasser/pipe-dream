@@ -145,6 +145,19 @@ public class Spc700Tests
         Assert.Equal(0x01, s.Dsp[0x4C]);
     }
 
+    [Fact]
+    public void enabling_a_timer_preserves_the_divider_phase()
+    {
+        var cpu = new Spc700 { Pc = 0x200 };
+        cpu.Run(120); // NOPs, eight cycles before the next timer 0 tick
+        cpu.Write(0xFA, 1);
+        cpu.Write(0xF1, 1);
+        cpu.Run(6);
+        Assert.Equal(0, cpu.Read(0xFD));
+        cpu.Run(2);
+        Assert.Equal(1, cpu.Read(0xFD));
+    }
+
     [AsarFact]
     public void ports_and_timers()
     {

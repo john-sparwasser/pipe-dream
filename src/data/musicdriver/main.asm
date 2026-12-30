@@ -20,7 +20,7 @@ base $0400
                                   ; the sample directory's page
 !SfxInfo = $03F5                  ; the sound effects: instruments (word), the $1DF9 table (word), the $1DFC table (word), how many
                                   ; of each table there are (two bytes)
-!GlobalInfo = $03FD               ; the global songs' table (word): a count, then number, song (word), instrument table (word)
+!GlobalInfo = $03FD               ; the global songs' table (word): a count, then number, song (word), instrument table (word), directory page
 
 ; ---- sound-effect channels: two-byte arrays, index 0 = voice 6 ($1DF9), 1 = voice 7 ($1DFC and $1DFA)
 !s_ptrL = $0100                   ; (the bottom of the stack page: the stack itself stays near $01EF)
@@ -43,6 +43,8 @@ base $0400
 !s_lastL = $0122                  ; where the last note byte was, for $FF
 !s_lastH = $0124
 !s_claim = $0126                  ; set when an effect has been asked for but not yet taken its voice
+
+!c_bendAge = $0128                ; eight channels, ticks since bend start (a tie can start a new bend)
 
 ; ---- direct page ----
 !t0 = $00
@@ -109,6 +111,9 @@ base $0400
 !paused = $E0                           ; $1DF9 $11 (pause): the song stands still, every voice off, until $12
 !drums = $E1                            ; $1DFA $02/$03: Yoshi's drums heard (channels marked with $F4 $00 or $F4 $06)
 !hurry = $E2                            ; $1DF9 $FF: added to the tempo from then on (10), until the engine starts again
+!hotpatch = $E3                         ; $FA $7F $01: look through calls and subloops, write GAIN first
+!immune = $E4                           ; $F4 $07: ignore the timer's tempo increase for this song
+!lookLeft = $E5                         ; bound lookahead even for cyclic command-only loops
 !c_yoshi = $E8                          ; per channel (eight bytes): this channel is Yoshi's drums
 !c_offL = $40                           ; per channel (eight bytes each, in the direct page): the pitch effects' offset last sent
 !c_offH = $48
@@ -205,6 +210,15 @@ macro dspi(reg, value)
     mov $F3,#<value>
 endmacro
 
+; FLG bits 0-4 belong to the noise generator, including when used by an effect.
+macro echoFlags(flags)
+    mov $F2,#$6C
+    mov a,$F3
+    and a,#$1F
+    or a,#<flags>
+    mov $F3,a
+endmacro
+
 ; ---------------------------------------------------------------- start
 Start:
     mov x,#$EF
@@ -233,6 +247,8 @@ Start:
 InitDsp:
     %dspi($6C,$E0)                      ; reset, mute, echo writes off
     %dspi($5C,$FF)                      ; every voice off
+    mov a,!SongInfo+4                   ; effects can play before the first song
+    %dsp($5D)
     %dspi($0C,$7F)                      ; main volume
     %dspi($1C,$7F)
     %dspi($2C,$00)                      ; no echo
@@ -287,9 +303,7 @@ Tick:
     beq .done
     mov a,!paused
     bne .done
-    mov a,!tempo
-    clrc
-    adc a,!hurry
+    call EffectiveTempo
     setc
     adc a,!tickAcc                      ; + tempo + 1
     mov !tickAcc,a
@@ -397,6 +411,16 @@ Hurry:
     mov x,#$01
     jmp SfxStart
 
+EffectiveTempo:                         ; shared by the tick clock, bend and pan interpolation
+    mov a,!immune
+    bne +
+    mov a,!hurry
+    clrc
+    adc a,!tempo
+    ret
++   mov a,!tempo
+    ret
+
 ; ---------------------------------------------------------------- songs
 ; A = the song asked for on port 2: a global one (always in ARAM) by its number, else the local one the main CPU uploaded.
 StartSong:
@@ -415,11 +439,14 @@ StartSong:
     mov a,(!t2)+y
     cmp a,!t0
     beq .global
-    mov a,y
+    ; The table can span several pages. Keep Y at 1 and advance the full pointer.
+    mov a,!t2
     clrc
-    adc a,#$05
-    mov y,a
-    dbnz !t1,.find
+    adc a,#$06
+    mov !t2,a
+    bcc +
+    inc !t3
++   dbnz !t1,.find
 .local:
     mov a,!SongInfo+1
     bne +
@@ -430,6 +457,7 @@ StartSong:
     mov a,!SongInfo+2
     mov y,!SongInfo+3
     movw !instr,ya
+    mov a,!SongInfo+4
     bra .start
 .global:
     inc y
@@ -444,9 +472,19 @@ StartSong:
     inc y
     mov a,(!t2)+y
     mov !instr+1,a
+    inc y
+    mov a,(!t2)+y
 .start:
-    mov a,!SongInfo+4                   ; the sample directory (a global song plays the local one's samples)
     %dsp($5D)
+    mov a,!sfxBusy                      ; release voices omitted by the new song
+    eor a,#$FF
+    %dsp($5C)
+    %dspi($2C,$00)
+    %dspi($3C,$00)
+    %dspi($4D,$00)
+    %dspi($2D,$00)
+    mov a,!sfxNon
+    %dsp($3D)
     mov a,#$35
     mov !tempo,a                        ; until the song sets one: 53, as measured
     mov a,#$00
@@ -454,6 +492,8 @@ StartSong:
     mov a,#$C0
     mov !master,a
     mov a,#$00
+    mov !hotpatch,a
+    mov !immune,a
     mov !nspcVel,a
     mov !lstacc,a
     mov !inRemote,a
@@ -498,7 +538,7 @@ NextPhrase:
     beq .end
     cmp a,#$FF
     bne .end                            ; only the jump is understood
-    call EchoReset                      ; AddmusicK's empties the echo buffer each time round
+    ; The intro may be the only place that configured echo. Keep that state across the jump.
     mov y,#$00
     mov a,(!phrase)+y                   ; the address to carry on from
     mov !t2,a
@@ -572,6 +612,11 @@ ResetChannel:                           ; X = channel
     mov !c_len+x,a
     mov !c_trans+x,a
     mov !c_fine+x,a
+    mov !c_bendLen+x,a
+    mov !c_age+x,a
+    mov !c_bendAge+x,a
+    mov !c_offL+x,a
+    mov !c_offH+x,a
     mov !c_amp+x,a
     mov !c_vdirty+x,a
     mov !c_vibDepth+x,a
@@ -580,6 +625,9 @@ ResetChannel:                           ; X = channel
     mov !c_envType+x,a
     mov !c_legato+x,a
     mov !c_yoshi+x,a
+    mov !c_arpType+x,a
+    mov !c_arpWait+x,a
+    mov !c_arpKoff+x,a
     mov !c_remKonH+x,a
     mov !c_remType+x,a
     mov !c_remWait+x,a
@@ -608,6 +656,7 @@ SongTick:
     mov x,!cur
     mov a,!c_act+x
     beq .skip
+    call SendInstrument                 ; remote and tied envelope changes need no new key-on
     mov a,!c_vdirty+x                   ; a volume, pan or amplification change takes effect on its tick, mid-note too
     beq .skip
     mov a,#$00
@@ -661,12 +710,14 @@ FlushDsp:
 +   mov a,!sfxBusy
     eor a,#$FF
     and a,!konMask
-    beq .done
+    bne KeyOn
+    ret
+
+KeyOn:                                  ; effects must also work when no music tick clears KOFF
     mov $F2,#$5C
     mov $F3,#$00
     mov $F2,#$4C
     mov $F3,a
-.done:
     ret
 
 ; ---------------------------------------------------------------- a channel tick (X = channel)
@@ -699,6 +750,10 @@ ChannelTick:
     inc a
     beq +
     mov !c_age+x,a
++   mov a,!c_bendAge+x
+    inc a
+    beq +
+    mov !c_bendAge+x,a
 +   mov a,!c_koff+x                     ; the note is cut short by quantisation
     beq .dur
     dec a
@@ -745,23 +800,48 @@ CutIfNoTie:                             ; a tie carries the note on: no key-off
 .ret:
     ret
 
-; Z clear when the channel's next data is a tie. Durations, quantisation and commands before it are stepped over; a call, a loop,
-; an arpeggio or the end of the data is taken as no tie.
+; Z clear if the next note is a tie. With the 1.0.9 patch, follow the same control flow as
+; EndOfData, CmdCall and CmdSubloop on scratch pointers. Never consume a real repeat.
+; t0:t1 = cursor, t2:t3 = return, t4 = calls left, t5:t6 = subloop start, t7 = repeats.
 TieFollows:
     mov a,!c_ptrl+x
     mov !t0,a
     mov a,!c_ptrh+x
     mov !t1,a
-    mov y,#$00
+    mov !lookLeft,#$80
+    mov a,!hotpatch
+    beq .next
+    mov a,!c_retl+x
+    mov !t2,a
+    mov a,!c_reth+x
+    mov !t3,a
+    mov a,!c_rcnt+x
+    mov !t4,a
+    mov a,!c_lpl+x
+    mov !t5,a
+    mov a,!c_lph+x
+    mov !t6,a
+    mov a,!c_lcnt+x
+    mov !t7,a
 .next:
+    dec !lookLeft
+    beq .no
+    mov y,#$00
     mov a,(!t0)+y
+    incw !t0
     cmp a,#$C6
     beq .yes
     cmp a,#$00
-    beq .no
-    bpl .skip1                          ; a duration or quantisation byte
+    beq .end
+    bpl .next                           ; duration or quantisation
     cmp a,#$DA
-    bcc .no                             ; a note, rest or percussion
+    bcc .no                             ; note, rest or percussion
+    cmp a,#$E9
+    beq .call
+    cmp a,#$E6
+    beq .subloop
+    cmp a,#$FD
+    bcs .no
     push x
     setc
     sbc a,#$DA
@@ -770,15 +850,11 @@ TieFollows:
     pop x
     cmp a,#$FF
     beq .no
-    inc a                               ; the command and its parameters
     clrc
     adc a,!t0
     mov !t0,a
     bcc .next
     inc !t1
-    bra .next
-.skip1:
-    incw !t0
     bra .next
 .yes:
     mov a,#$01
@@ -786,6 +862,62 @@ TieFollows:
 .no:
     mov a,#$00
     ret
+.end:
+    mov a,!hotpatch
+    beq .no
+    mov a,!t4
+    beq .no
+    dec !t4
+    beq .return
+    mov a,!c_cal+x
+    mov !t0,a
+    mov a,!c_cah+x
+    mov !t1,a
+    bra .next
+.return:
+    movw ya,!t2
+    movw !t0,ya
+    bra .next
+.call:
+    mov a,!hotpatch
+    beq .no
+    movw ya,!t0
+    movw !t2,ya
+    incw !t2
+    incw !t2
+    incw !t2
+    mov !t4,#$01                        ; one pass suffices even for a command-only body
+    mov y,#$01
+    mov a,(!t0)+y
+    push a
+    dec y
+    mov a,(!t0)+y
+    mov !t0,a
+    pop a
+    mov !t1,a
+    jmp .next
+.subloop:
+    mov a,!hotpatch
+    beq .no
+    mov a,(!t0)+y
+    incw !t0
+    cmp a,#$00
+    beq .start
+    cmp !t7,#$FF
+    beq +
+    mov a,!t7
+    dec a
+    beq .done
++   mov !t7,a
+    movw ya,!t5
+    movw !t0,ya
+    jmp .next
+.start:
+    movw ya,!t0
+    movw !t5,ya
+.done:
+    mov !t7,#$FF
+    jmp .next
 
 KeyOffVoice:                            ; X = channel: add its voice to this tick's key-off mask
     call VoiceBit
@@ -846,13 +978,7 @@ ReadData:
     bra .next
 .note:
     call NoteOn
-    mov y,#$00
-    mov a,(!ptr)+y
-    cmp a,#$DD                          ; a pitch bend is read with the note it bends
-    bne .armNote
-    incw !ptr
     call ReadBend
-.armNote:
     mov a,!c_len+x
     mov !c_dur+x,a
     call ArmKeyOff
@@ -867,14 +993,24 @@ ReadData:
     mov !c_remWait+x,a
 +   ret
 .tie:
+    call ReadBend
     bra .arm
 .rest:
     mov a,#$00
     mov !c_arpWait+x,a                  ; no arpeggio steps through a rest
     mov !c_arpKoff+x,a
-    mov a,!c_legato+x
+    mov a,!c_arpType+x                  ; a rest also ends a one-note glissando
+    cmp a,#$03
+    bne +
+    mov a,#$00
+    mov !c_arpType+x,a
++   mov a,!c_legato+x
     and a,#$01
     mov !c_legato+x,a                   ; a rest ends a run of legato notes
+    call VoiceBit                       ; an arpeggio step on this tick already queued a key-on
+    eor a,#$FF
+    and a,!konMask
+    mov !konMask,a
     call KeyOffVoice                    ; a rest is released and re-released like a note
     bra .arm
 .percussion:
@@ -951,7 +1087,11 @@ EndOfData:
 .finished:                              ; the first channel to finish ends the phrase for all of them
     mov a,#$00
     mov !c_act+x,a
-    mov !active,a
+    mov a,!c_len+x                      ; legacy songs can put only options in channel 0
+    bne +
+    dec !active
+    ret
++   mov !active,#$00
     ret
 
 ; ---------------------------------------------------------------- notes
@@ -971,6 +1111,7 @@ NoteOn:
 +   mov a,!c_note+x
     mov a,#$00
     mov !c_age+x,a
+    mov !c_bendAge+x,a
     mov !c_offL+x,a                     ; keyed at the plain note: no offset sent yet
     mov !c_offH+x,a
     mov !c_bendLen+x,a
@@ -1055,12 +1196,25 @@ SendInstrument:                         ; X = channel
     mov a,!c_srcn+x
     bmi +                               ; a noise instrument leaves the sample as it was (measured)
     mov $F3,a
-+   inc $F2
++   mov a,!hotpatch
+    beq .adsr
+    mov a,!t5                           ; write GAIN before switching envelope mode
+    or a,#$07
+    mov $F2,a
+    mov a,!c_gain+x
+    mov $F3,a
+    mov a,!t5
+    or a,#$04
+    mov $F2,a
+.adsr:
+    inc $F2
     mov a,!c_ad1+x
     mov $F3,a
     inc $F2
     mov a,!c_ad2+x
     mov $F3,a
+    mov a,!hotpatch
+    bne .done
     inc $F2
     mov a,!c_gain+x
     mov $F3,a
@@ -1227,15 +1381,15 @@ PitchEffects:                           ; X = channel
 
 ; The bend's offset so far: step x (t - delay), one timer tick ahead (measured), held at the whole difference once done.
 Bend:                                   ; X = channel -> adds to !t6/!t7
-    mov a,!tempo                        ; t + one timer tick - delay: !t1 whole ticks, !t0 the fraction
-    clrc
-    adc a,!hurry
+    call EffectiveTempo                 ; t + one timer tick - delay: !t1 whole ticks, !t0 the fraction
     setc
     adc a,!tickAcc
     mov !t0,a
-    mov a,!c_age+x
+    mov a,!c_bendAge+x
     adc a,#$00
-    setc
+    bcc +
+    dec a                               ; saturate rather than restarting a completed bend
++   setc
     sbc a,!c_bendDelay+x
     bcc .ret                            ; not yet
     mov !t1,a
@@ -1312,7 +1466,15 @@ Bend:                                   ; X = channel -> adds to !t6/!t7
     ret
 
 ; $DD delay length note, just after a note: bend from that note to this one. The step is the difference over the length.
-ReadBend:                               ; X = channel, !ptr at the delay
+ReadBend:                               ; after a note or its tie, without resetting vibrato age
+    mov y,#$00
+    mov a,(!ptr)+y
+    cmp a,#$DD
+    beq +
+    ret
++   incw !ptr
+    mov a,#$00
+    mov !c_bendAge+x,a
     call GetByte
     mov !c_bendDelay+x,a
     call GetByte
@@ -1916,7 +2078,10 @@ CmdPan:                                 ; $DB p: low five bits the pan, bit 7 an
     call GetByte
     mov !t0,a
     and a,#$1F
-    mov !c_pan+x,a
+    cmp a,#$15
+    bcc +
+    mov a,#$14                          ; raw hex can exceed the pan table
++   mov !c_pan+x,a
     mov a,#$00
     mov !c_panF+x,a
     mov !c_pfLeft+x,a
@@ -2018,7 +2183,10 @@ CmdPanFade:                             ; $DC ticks pan
     mov !c_pfLeft+x,a
     call GetByte
     and a,#$1F
-    mov !c_pfTarget+x,a
+    cmp a,#$15
+    bcc +
+    mov a,#$14                          ; raw hex can exceed the pan table
++   mov !c_pfTarget+x,a
     mov !t3,a
     mov a,!c_pan+x
     mov !t2,a
@@ -2087,9 +2255,7 @@ PanGlide:                               ; X = channel
     push a
     mov a,!c_panF+x
     push a
-    mov a,!tempo
-    clrc
-    adc a,!hurry
+    call EffectiveTempo
     setc
     adc a,!tickAcc
     mov !t5,a
@@ -2128,9 +2294,14 @@ PanGlide:                               ; X = channel
     mov !c_panF+x,a
     mov a,!c_pan+x
     adc a,!t3
-    cmp a,#$15                          ; past either end: hold there
+    cmp a,#$14                          ; at either limit the fractional part must be zero
     bcc +
+    beq ++
     mov a,!c_pfTarget+x
+++  mov y,a
+    mov a,#$00
+    mov !c_panF+x,a
+    mov a,y
 +   mov !c_pan+x,a
     call SendVolume
     pop a
@@ -2273,7 +2444,7 @@ CmdEchoOff:                             ; $F0
     %dsp($4D)
     %dsp($2C)
     %dsp($3C)
-    %dspi($6C,$20)                      ; echo writes off
+    %echoFlags($20)                      ; echo writes off
     jmp ReadData
 
 ; $F1 delay feedback filter. A delay beyond the buffer $FA $04 reserved moves the buffer and waits for it to clear, the song
@@ -2287,7 +2458,7 @@ CmdEchoSetup:
     call EchoBuffer
     bra ++
 +   %dsp($7D)
-++  %dspi($6C,$00)
+++  %echoFlags($00)
     call GetByte
     %dsp($0D)                           ; feedback
     call GetByte                        ; the filter: eight coefficients from the table
@@ -2312,24 +2483,26 @@ CmdEchoSetup:
     %dsp($3C)
     jmp ReadData
 
-; The echo buffer back to nothing, as AddmusicK's does at the start and at each loop: muted with writes off, $FF00 and
-; no delay, then writes on and unmuted. The next delay set has to make its buffer again.
+; Keep writes off until the song requests echo. A zero delay still writes four bytes at ESA.
 EchoReset:
+    %echoFlags($60)
+    %dspi($7D,$00)
+    ; EDL takes effect when the old offset wraps. Drain that buffer before moving ESA.
+    mov a,!reserved
+    mov !t4,a
+    call EchoWait
     mov a,#$00
     mov !edl,a
     mov !reserved,a
-    %dspi($6C,$60)
     %dspi($6D,$FF)
-    %dspi($7D,$00)
-    %dspi($6C,$40)
-    %dspi($6C,$00)
+    %echoFlags($20)
     ret
 
 ; A = the delay: point the buffer to the top of ARAM for it and let it clear. It stays that big until EchoReset.
 EchoBuffer:
     mov !reserved,a
     mov !t4,a
-    %dspi($6C,$60)
+    %echoFlags($60)
     mov a,!t4
     asl a
     asl a
@@ -2342,9 +2515,9 @@ EchoBuffer:
     mov a,!t4
     %dsp($7D)
     call EchoWait
-    %dspi($6C,$40)
+    %echoFlags($40)
     call EchoWait
-    %dspi($6C,$00)
+    %echoFlags($00)
     ret
 
 EchoWait:                               ; 13 timer ticks per unit of the delay in !t4
@@ -2367,12 +2540,18 @@ EchoWait:                               ; 13 timer ticks per unit of the delay i
     ret
 
 CmdEchoReserve:                         ; $FA $04 n: the buffer for the longest delay, made now unless it is already that big
-    cmp a,!reserved
-    beq +
-    bcc +
+    cmp a,#$80                          ; explicit no-echo reservation
+    bne +
+    %echoFlags($20)
+    jmp ReadData
++   cmp a,!reserved
+    beq .ready
+    bcc .ready
     mov !edl,a
     call EchoBuffer
-+   jmp ReadData
+.ready:
+    %echoFlags($00)
+    jmp ReadData
 
 CmdEchoFade:                            ; $F2 ticks left right
     call GetByte
@@ -2444,7 +2623,16 @@ CmdRemote:
     mov !t3,a
     mov a,!t2
     beq .off
-    cmp a,#$FF
+    cmp a,#$07                          ; (!!n): clear only the timed event
+    bne +
+    mov a,#$00
+    bra .timedOff
++   cmp a,#$08                          ; (!!-1): clear only the key-on event
+    bne +
+    mov a,#$00
+    mov !c_remKonH+x,a
+    jmp ReadData
++   cmp a,#$FF
     beq .keyon
     cmp a,#$04
     beq .now
@@ -2470,6 +2658,7 @@ CmdRemote:
     jmp ReadData
 .off:
     mov !c_remKonH+x,a
+.timedOff:
     mov !c_remType+x,a
     mov !c_remWait+x,a
     jmp ReadData
@@ -2501,9 +2690,22 @@ CmdNoise:                               ; $F8 n: noise at clock n on this channe
     call NoiseOn
     jmp ReadData
 
-NoiseOn:                                ; A = clock, X = channel
+NoiseClock:                             ; preserve the echo write-disable bit for music and SFX
     and a,#$1F
-    %dsp($6C)
+    mov $F2,#$6C
+    mov y,a
+    mov a,$F3
+    and a,#$20
+    beq +
+    mov a,y
+    or a,#$20
+    bra ++
++   mov a,y
+++  mov $F3,a
+    ret
+
+NoiseOn:                                ; A = clock, X = channel
+    call NoiseClock
     call VoiceBit
     or a,!non
     mov !non,a
@@ -2592,6 +2794,14 @@ CmdFA:                                  ; $FA n v
     cmp y,#$04
     bne +
     jmp CmdEchoReserve
++   cmp y,#$06
+    bne +
+    mov !nspcVel,a
+    jmp AllVolumesChanged
++   cmp y,#$7F
+    bne +
+    mov !hotpatch,a
+    jmp ReadData
 +   cmp y,#$00
     bne +
     and a,#$FE                          ; $00: pitch modulation channels (not channel 0)
@@ -2658,6 +2868,10 @@ CmdF4:                                  ; $F4 n
     mov $F4,a
     mov $F5,a
 ++  jmp ReadData
++   cmp a,#$07
+    bne +
+    mov !immune,#$01
+    jmp ReadData
 +   cmp a,#$08
     bne +
     mov a,#$01                          ; $08: the N-SPC velocity table from now on
@@ -2942,8 +3156,7 @@ SfxRead:
 .instrument:                            ; $DA n, or $DA ($80 | noise clock) n: noise from the instrument's voice
     call SfxGet
     bpl .tone
-    and a,#$1F
-    %dsp($6C)
+    call NoiseClock
     mov a,SfxBit+x
     or a,!sfxNon
     mov !sfxNon,a
@@ -3066,7 +3279,7 @@ SfxNote:
     call SfxSendPitch
     call SfxVolume
     mov a,SfxBit+x
-    %dsp($4C)
+    call KeyOn
     call SfxArmRelease
     mov a,!s_slLeft+x                   ; a slide with no delay moves on the note's own tick
     beq +

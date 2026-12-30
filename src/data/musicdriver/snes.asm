@@ -59,6 +59,12 @@ Boot:
     LDY.b #BootList>>8
     LDX.b #BootList>>16
     JSR Upload
+    STZ $2140                           ; the final transfer kick is not an effect request
+    STZ $2141
+    STZ $2142
+    STZ $2143
+    STZ !Loaded
+    STZ !Pending
     PLB
     PLP
     RTL
@@ -67,7 +73,11 @@ Boot:
 ; stays on port 2 until the engine echoes it (it may be busy: an echo buffer being made holds it up to a few hundred ms),
 ; then port 2 goes back to 0 so the same song can be asked for again. Then the effects, as SMW wrote them.
 Nmi:
-    LDA !Pending
+    LDX !Loaded                         ; $FF is reserved while an upload spans multiple frames
+    CPX #$FF
+    BNE +
+    RTL
++   LDA !Pending
     BEQ .new
     CMP $2142
     BNE .send
@@ -115,6 +125,7 @@ Nmi:
     PLX
     PHA
     LDA #$FF                            ; the engine to the boot ROM, to take the upload
+    STA !Loaded
     STA $2141
     PLA
     JSR Upload

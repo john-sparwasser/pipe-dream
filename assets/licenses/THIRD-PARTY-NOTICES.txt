@@ -2,6 +2,13 @@ Pipe Dream is MIT-licensed (https://github.com/john-sparwasser/pipe-dream). It s
 following third-party software, under their own licences.
 
 
+Pulsar — MIT
+------------
+Pipe Dream uses Pulsar to compile songs and sound effects.
+https://github.com/john-sparwasser/pulsar
+See Pulsar-LICENSE.txt for the licence and copyright notice.
+
+
 Asar (as Quasar) — LGPL v3 or later
 -----------------------------------
 Custom blocks are assembled by Asar, by Alcaro and contributors

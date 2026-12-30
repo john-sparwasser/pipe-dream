@@ -68,6 +68,12 @@ jobs:
           lib=$(sh tools/asar/build.sh bin/asar | tail -n 1)
           echo "PIPEDREAM_ASAR=$lib" >> "$GITHUB_ENV"
 
+      - name: Build Pulsar
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh tools/pulsar/build.sh
+
       # ROM-dependent tests skip themselves when no SMW ROM is present, which is always here.
       - run: dotnet test src/tests/PipeDream.Tests.csproj -c Release
 
@@ -84,9 +90,11 @@ jobs:
           -o bin/publish
 
       # The published binary must find the Asar packed inside it, not the one the tests used.
-      - name: Check the published binary loads Asar
+      - name: Check the published binary loads Asar and Pulsar
         if: matrix.os != 'windows-latest'
-        run: env -u PIPEDREAM_ASAR bin/publish/PipeDream --asarcheck
+        run: |
+          env -u PIPEDREAM_ASAR bin/publish/PipeDream --asarcheck
+          bin/publish/PipeDream --pulsarcheck
 
       # Signing, in two passes: the binary here, then the installer once ISCC has wrapped it.
       # Both matter — the installer is what SmartScreen judges on download, and the binary is
@@ -145,6 +153,7 @@ jobs:
       # Windows ships an installer instead of the bare exe. Inno Setup is on the runner image;
       # the version always moves forward, so every build upgrades over the last one.
       - name: Build installer
+        shell: pwsh
         if: matrix.os == 'windows-latest'
         run: >
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -178,6 +187,7 @@ jobs:
       # An installer nobody ran is a guess. Install it silently, check the three things it
       # promises, then take it back off and check that too.
       - name: Check the installer installs and uninstalls
+        shell: pwsh
         if: matrix.os == 'windows-latest'
         run: |
           $setup = Get-Item bin\setup\PipeDream-Setup.exe
@@ -197,6 +207,8 @@ jobs:
           Remove-Item Env:PIPEDREAM_ASAR
           $asar = Start-Process $app '--asarcheck' -Wait -PassThru
           if ($asar.ExitCode -ne 0) { throw "installed binary cannot load Asar ($($asar.ExitCode))" }
+          $pulsar = Start-Process $app '--pulsarcheck' -Wait -PassThru
+          if ($pulsar.ExitCode -ne 0) { throw "installed binary cannot load Pulsar ($($pulsar.ExitCode))" }
           # Catches the ordering trap: sign bin\publish after ISCC has already packaged it and
           # the installer is signed while the binary it lays down is not, which no other check
           # here would notice.

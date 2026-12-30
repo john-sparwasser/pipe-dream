@@ -15,7 +15,7 @@ public static class MmlParser
 {
     public static MmlSong Parse(string text)
     {
-        var song = new MmlSong();
+        var song = new MmlSong { Source = text };
         var src = Preprocess(text, song.Diagnostics);
         new Parser(src, song).Run();
         return song;
@@ -218,6 +218,8 @@ public static class MmlParser
                 var list = song.Channels[channel] ??= new List<Cmd>();
                 ParseSequence(list, End.Channel);
             }
+            if (song.AmkVersion < 4 && song.OptionOrder.Contains("amk109hotpatch"))
+                Error("amk109hotpatch requires #amk 4 or later.", 1, 1);
             if (song.Channels.All(c => c is null or { Count: 0 }) && song.Diagnostics.Count == 0)
                 Error("This song doesn't seem to have any data.", 1, 1);
             if (song.AmkVersion == 0 && !song.Am4 && !song.Amm && song.Diagnostics.Count == 0)
@@ -262,14 +264,27 @@ public static class MmlParser
             string word = ReadWord().ToLowerInvariant();
             switch (word)
             {
-                case "amk": SkipSpaces(); song.AmkVersion = ReadInt() ?? 0; if (song.AmkVersion == 0) Error("Error parsing #amk directive.", dLine, dCol); break;
+                case "amk":
+                    SkipSpaces();
+                    if (Peek() == '=') { Advance(); SkipSpaces(); }
+                    song.AmkVersion = ReadInt() ?? 0; if (song.AmkVersion == 0) Error("Error parsing #amk directive.", dLine, dCol); break;
                 case "am4": song.Am4 = true; break;
                 case "amm": song.Amm = true; break;
                 case "louder": song.Louder = true; break;
-                case "halvetempo": song.HalveTempo = true; break;
+                case "tempoimmunity":
+                    if (channel < 0) { song.TempoImmunity = true; song.OptionOrder.Add(word); }
+                    else song.Channels[channel]!.Add(new HexCmd(dLine, dCol, [0xF4, 7]));
+                    break;
+                case "halvetempo":
+                    if (channel >= 0 || song.TempoDivisor > 127) Error("Invalid #halvetempo.", dLine, dCol);
+                    else { song.HalveTempo = true; song.TempoDivisor *= 2; }
+                    break;
                 case "path": { SkipSpaces(); var p = ReadQuoted(); if (p is null) Error("Error parsing #path directive.", dLine, dCol); else song.Path = p; break; }
                 case "pad": { SkipSpaces(); int? v = ReadHex(); if (v is null) Error("Error parsing #pad directive.", dLine, dCol); else song.Pad = v; break; }
-                case "option": ParseOption(dLine, dCol); break;
+                case "option":
+                    if (channel >= 0) Error("#option must precede channel data.", dLine, dCol);
+                    ParseOption(dLine, dCol);
+                    break;
                 case "samples": ParseSamples(dLine, dCol); break;
                 case "instruments": ParseInstruments(dLine, dCol); break;
                 case "spc": ParseSpc(dLine, dCol); break;
@@ -307,8 +322,8 @@ public static class MmlParser
             {
                 case "tempoimmunity": song.TempoImmunity = true; song.OptionOrder.Add(name); break;
                 case "noloop": song.NoLoop = true; break;
-                case "smwvtable": song.OptionOrder.Add(name); break;
-                case "dividetempo": { SkipSpaces(); int? v = ReadInt(); if (v is null or < 1) Error("Error parsing #option dividetempo.", dLine, dCol); else song.DivideTempo = v; break; }
+                case "smwvtable" or "nspcvtable" or "amk109hotpatch": song.OptionOrder.Add(name); break;
+                case "dividetempo": { SkipSpaces(); int? v = ReadInt(); if (v is null or < 1 or > 255) Error("Error parsing #option dividetempo.", dLine, dCol); else song.DivideTempo = song.TempoDivisor = v.Value; break; }
                 default: Error("Unknown #option.", dLine, dCol); break;
             }
         }
@@ -419,7 +434,7 @@ public static class MmlParser
                 Advance();
                 int? t = ReadInt();
                 if (t is null or < 0) { Error("Error parsing a note length."); return MmlLength.None; }
-                return new MmlLength(null, 0, t);
+                return new MmlLength(null, 0, song.AmkVersion >= 4 ? DottedTicks(t.Value) : t);
             }
             int? d = char.IsDigit(Peek()) ? ReadInt() : null;
             int dots = 0;
@@ -427,10 +442,42 @@ public static class MmlParser
             return new MmlLength(d is 0 ? null : d, dots, null);
         }
 
+        private int DottedTicks(int ticks)
+        {
+            int total = ticks;
+            while (Peek() == '.') { Advance(); total += ticks /= 2; }
+            return total;
+        }
+
+        private void ParseVolumeOrTempo(List<Cmd> into, char command, int l, int cc)
+        {
+            Advance();
+            int? value = ReadInt();
+            if (value is null or < 0 or > 255) { Error($"Invalid {command} value.", l, cc); return; }
+            if (song.AmkVersion >= 3) SkipTrivia();
+            if (song.AmkVersion >= 3 && Peek() == ',')
+            {
+                Advance();
+                SkipTrivia();
+                int? target = ReadInt();
+                if (target is null or < 0 or > 255 || (command == 't' && target == 0)) { Error("Invalid fade target.", l, cc); return; }
+                byte op = command switch { 'v' => 0xE8, 'w' => 0xE1, _ => 0xE3 };
+                into.Add(new HexCmd(l, cc, [op, (byte)value, (byte)target]));
+                return;
+            }
+            if (command == 't' && value == 0) { Error("Invalid tempo.", l, cc); return; }
+            into.Add(command switch
+            {
+                'v' => new VolumeCmd(l, cc, value.Value),
+                'w' => new GlobalVolumeCmd(l, cc, value.Value),
+                _ => new TempoCmd(l, cc, value.Value)
+            });
+        }
+
         private void ParseItem(List<Cmd> into, End end)
         {
             int l = line, cc = col;
-            char c = Peek();
+            char c = song.AmkVersion >= 4 ? char.ToLowerInvariant(Peek()) : Peek();
             if (IsNoteLetter(c))
             {
                 Advance();
@@ -454,10 +501,13 @@ public static class MmlParser
                 case 'l':
                     {
                         Advance();
+                        bool ticks = song.AmkVersion >= 4 && Peek() == '=';
+                        if (ticks) Advance();
                         int? d = char.IsDigit(Peek()) ? ReadInt() : null;
-                        if (d is null) { Error("Error parsing note length (\"l\") directive.", l, cc); return; }
-                        if (d is < 1 or > 192) { Error("Illegal value for note length (\"l\") directive.", l, cc); return; }
-                        into.Add(new DefaultLengthCmd(l, cc, d.Value));
+                        if (d is null or < 1 || d > (ticks ? 65535 : 192)) { Error("Invalid default note length.", l, cc); return; }
+                        double length = ticks ? d.Value : 192.0 / d.Value;
+                        if (song.AmkVersion >= 4) length = DottedTicks((int)length);
+                        into.Add(new DefaultLengthCmd(l, cc, length));
                         return;
                     }
                 case 'o':
@@ -486,9 +536,7 @@ public static class MmlParser
                         into.Add(new InstrumentCmd(l, cc, n.Value));
                         return;
                     }
-                case 'v': { Advance(); int? v = ReadInt(); if (v is null or < 0 or > 255) Error("Illegal value for volume (\"v\") command.", l, cc); else into.Add(new VolumeCmd(l, cc, v.Value)); return; }
-                case 'w': { Advance(); int? v = ReadInt(); if (v is null or < 0 or > 255) Error("Illegal value for global volume (\"w\") command.", l, cc); else into.Add(new GlobalVolumeCmd(l, cc, v.Value)); return; }
-                case 't': { Advance(); int? v = ReadInt(); if (v is null or < 1 or > 255) Error("Illegal value for tempo (\"t\") command.", l, cc); else into.Add(new TempoCmd(l, cc, v.Value)); return; }
+                case 'v' or 'w' or 't': ParseVolumeOrTempo(into, c, l, cc); return;
                 case 'y':
                     {
                         Advance();
@@ -625,6 +673,17 @@ public static class MmlParser
             }
             bool remote = Peek() == '!';
             if (remote) Advance();
+            if (remote && song.AmkVersion >= 3 && Peek() == '!')
+            {
+                Advance(); SkipTrivia();
+                int? reset = ReadInt();
+                SkipTrivia();
+                if (reset is null or < -1 or > 4 || Peek() != ')') { Error("Invalid remote reset.", l, cc); return; }
+                Advance();
+                byte kind = reset switch { 0 => 0, -1 => 8, _ => 7 };
+                into.Add(new HexCmd(l, cc, [0xFC, 0, 0, kind, 0]));
+                return;
+            }
             int? id = char.IsDigit(Peek()) ? ReadInt() : null;
             SkipTrivia();
             if (id is null) { Error("Error parsing a loop label.", l, cc); return; }
@@ -706,8 +765,8 @@ public static class MmlParser
             }
             // The subcommands of $F4 and $FA that exist, and the echo delay $F1 can ask for before the buffer outgrows ARAM.
             if (bytes[0] == 0xF4 && bytes[1] is not (0 or 1 or 2 or 3 or 5 or 6 or 7 or 8 or 9)) { Error("Unknown $F4 hex command type.", l, cc); return; }
-            if (bytes[0] == 0xFA && bytes[1] is not (0 or 1 or 2 or 3 or 4 or 6)) { Error("Unknown $FA hex command type.", l, cc); return; }
-            if (bytes[0] == 0xF1 && bytes[1] > 0x0F) { Error("Echo buffer exceeded total space in ARAM.", l, cc); return; }
+            if (bytes[0] == 0xFA && bytes[1] is not (0 or 1 or 2 or 3 or 4 or 6) && bytes is not [_, 0x7F, <= 1]) { Error("Unknown $FA hex command type.", l, cc); return; }
+            if (bytes is [0xF1, > 15, ..] or [0xFA, 4, > 15 and not 0x80]) { Error("Echo buffer exceeded total space in ARAM.", l, cc); return; }
             if (am4 && bytes[0] == 0xED && bytes[1] >= 0x80) { Hfd(into, bytes, l, cc); return; }
             into.Add(new HexCmd(l, cc, bytes.ToArray()));
         }
@@ -729,7 +788,8 @@ public static class MmlParser
             Advance();
             int start = pos;
             while (pos - start < 2 && Uri.IsHexDigit(Peek())) Advance();
-            if (pos == start || Uri.IsHexDigit(Peek())) return null;
+            // A two-digit byte can touch the next note, as in $F4$01c8.
+            if (pos == start || (Uri.IsHexDigit(Peek()) && !IsNoteLetter(song.AmkVersion >= 4 ? char.ToLowerInvariant(Peek()) : Peek()))) return null;
             return Convert.ToInt32(src.Substring(start, pos - start), 16);
         }
 

@@ -11,6 +11,7 @@ public sealed record CompiledSong(byte[] Bytes, int Base, IReadOnlyList<MmlDiagn
     IReadOnlySet<int>? UsedSamples = null, int[]? ChannelBytes = null)
 {
     public bool Ok => Diagnostics.Count == 0;
+    internal bool CompiledByPulsar { get; init; }
 }
 
 /// <summary>
@@ -38,20 +39,64 @@ public static class MmlCompiler
     /// <summary>The sample index SMW's own instrument @n plays (its slot in the stock sample table).</summary>
     private static readonly int[] StockSample = [0, 1, 2, 3, 4, 7, 8, 9, 5, 10, 11, 1, 16, 12, 13, 18, 12, 17, 1, 0, 0, 15, 6, 6, 14, 14, 11, 11, 11, 14];
 
+    // The layout can omit unused group samples. Track references in the parsed
+    // song, including those in loops, independently of which compiler emits bytes.
+    internal static HashSet<int> UsedSamples(MmlSong song, int groupBase)
+    {
+        var used = new HashSet<int>();
+        void Instrument(int number)
+        {
+            if (number is >= 0 and < 30) used.Add(StockSample[number]);
+        }
+        foreach (var ins in song.Instruments)
+        {
+            if (ins.FromInstrument is int from) Instrument(from);
+            else if (ins.Sample is { } name) used.Add(groupBase + song.Samples.IndexOf(name));
+        }
+        song.VisitCommands(c =>
+        {
+            switch (c)
+            {
+                case InstrumentCmd i: Instrument(i.Number); break;
+                case HexCmd { Bytes: [0xDA, var n, ..] }: Instrument(n); break;
+                case SampleLoadCmd load: used.Add(groupBase + song.Samples.IndexOf(load.Sample)); break;
+            }
+        });
+        return used;
+    }
+
     /// <summary>AddmusicK's own sample groups: #default and #optimized hold 20 samples, #AMM 12.</summary>
     public static int StockGroupSize(string group) => group.ToLowerInvariant() switch { "default" or "optimized" => 20, "amm" => 12, _ => 0 };
 
     /// <param name="groupSize">How many samples a sample group holds: the samples a song names come after them in its sample table.</param>
     public static CompiledSong Compile(MmlSong song, int baseAddress, Func<string, int>? groupSize = null)
     {
-        groupSize ??= StockGroupSize;
-        var problems = new List<MmlDiagnostic>(song.Diagnostics);
-        if (problems.Count > 0) return new CompiledSong([], baseAddress, problems);
+        if (song.Diagnostics.Count != 0) return new CompiledSong([], baseAddress, song.Diagnostics);
+        if (baseAddress is < 0 or > 65535 || song.Pad is < 0 or > 65535 || song.Pad > 65536 - baseAddress)
+            return new CompiledSong([], baseAddress, [new(1, 1, "The song does not fit in ARAM.")]);
+
+        var sizes = song.SampleGroups.Select(groupSize ?? StockGroupSize).ToArray();
+        if (sizes.Any(n => n is < 0 or > 256) || sizes.Sum() + song.Samples.Count > 256)
+            return new CompiledSong([], baseAddress, [new(1, 1, "The song uses more than 256 samples.")]);
+
+        return PulsarCompiler.TryCompile(song, baseAddress, sizes) ?? CompileManaged(song, baseAddress, sizes.Sum());
+    }
+
+    // Pulsar returns linked bytes. The editor also needs each channel's share
+    // of the loop data, which the managed compiler tracks while emitting it.
+    internal static CompiledSong CompileForEditor(MmlSong song, int baseAddress)
+    {
+        var result = Compile(song, baseAddress);
+        if (!result.Ok || result.ChannelBytes is not null) return result;
+        var detail = CompileManaged(song, baseAddress, song.SampleGroups.Sum(StockGroupSize));
+        return result with { ChannelBytes = detail.ChannelBytes };
+    }
+
+    private static CompiledSong CompileManaged(MmlSong song, int baseAddress, int groupBase)
+    {
+        var problems = new List<MmlDiagnostic>();
         if (!song.Channels.Any(c => c is not null && HasNotes(c)))
             return new CompiledSong([], baseAddress, [new MmlDiagnostic(1, 1, "This song doesn't seem to have any data.")]);
-
-        // Where the song's own samples start in its sample table: after the groups' samples.
-        int groupBase = song.SampleGroups.Sum(groupSize);
 
         // A channel whose text compiles to nothing (an octave change and no notes) is not in the song at all.
         int first = -1;
@@ -68,8 +113,8 @@ public static class MmlCompiler
                 if (!c.IsEmpty || i == first) channels[i] = c;     // channel 0 counts as soon as it has any text
             }
         if (first < 0) return new CompiledSong([], baseAddress, [new MmlDiagnostic(1, 1, "This song doesn't seem to have any data.")]);
-        // The song's options are bytes at the start of channel 0, which exists for them when the song has no #0 of its own.
-        if (first > 0 && song.OptionOrder.Count > 0)
+        // The song's options are bytes on channel 0 in AMK 1 and 2, even if it has no notes.
+        if (first > 0 && song.AmkVersion < 3 && song.OptionOrder.Count > 0)
         {
             var bytes0 = new List<byte>();
             ChannelCompiler.OptionBytes(song, bytes0);
@@ -91,7 +136,6 @@ public static class MmlCompiler
                 if (pos < 0) return new CompiledSong([], baseAddress, [new MmlDiagnostic(1, 1, $"The sample \"{ins.Sample}\" was not included in this song.")]);
                 index = groupBase + pos;
             }
-            if (ins.Noise is null) loopState.Used.Add(index);
             table.Add((byte)index); table.AddRange(ins.Bytes);
         }
 
@@ -136,7 +180,11 @@ public static class MmlCompiler
         foreach (var (_, ch, sub) in order) bytes.AddRange(channels[ch]!.Subs[sub]);
         if (problems.Count > 0) return new CompiledSong([], baseAddress, problems);
         var sizes = channels.Select(c => c is null ? 0 : c.MainLength + c.Subs.Sum(x => x.Count)).ToArray();
-        return new CompiledSong(bytes.ToArray(), baseAddress, problems, baseAddress + header, loopState.Used, sizes);
+        if (bytes.Count > 65536 - baseAddress)
+            return new CompiledSong([], baseAddress, [new(1, 1, "The song does not fit in ARAM.")]);
+        var output = bytes.ToArray();
+        if (song.Pad is int pad && pad > output.Length) Array.Resize(ref output, pad);
+        return new CompiledSong(output, baseAddress, problems, baseAddress + header, UsedSamples(song, groupBase), sizes);
     }
 
     /// <summary>A call to a subroutine still to be filled in: where it is, and the subroutine it names (a loop of this
@@ -144,8 +192,8 @@ public static class MmlCompiler
     private sealed record Call(bool InSub, int Owner, int Offset, int Sub, int Label, Cmd At);
 
     /// <summary>What AddmusicK keeps across the whole song: for loop bodies the transposition (h) they use, whether one was set, and
-    /// the loop defined last, which <c>*</c> recalls from any channel (measured); and the samples named so far.</summary>
-    private sealed class LoopState { public int Tune; public bool TuneSet; public (int Ch, int Sub) Last = (-1, -1); public int Recalls; public readonly HashSet<int> Used = []; }
+    /// the loop defined last, which <c>*</c> recalls from any channel (measured).</summary>
+    private sealed class LoopState { public int Tune; public bool TuneSet; public (int Ch, int Sub) Last = (-1, -1); public int Recalls; }
 
     /// <summary>One channel's bytes: the main stream, then its subroutines, with the places that call them still to be filled in.</summary>
     private sealed class ChannelOut(int index, List<byte> main, List<List<byte>> subs, List<(int Line, int Col)> subAt, List<Call> calls, int? introAt, bool noLoop)
@@ -194,7 +242,8 @@ public static class MmlCompiler
     private sealed class ChannelCompiler(MmlSong song, int groupBase, List<MmlDiagnostic> problems, bool isFirst, int channelIndex, Dictionary<int, (int Ch, int Sub, int Line, int Col)> labels, LoopState loopState)
     {
         // What the channel is set to as the text is read.
-        private int octave = 4, defaultLength = 8, tune, instrument = -1, qv = 0x7F;
+        private double defaultTicks = Ticks / 8;
+        private int octave = 4, tune, instrument = -1, qv = 0x7F;
         private bool tuneSet;                // h has been used here, so it stands in for the instrument's own offset
         private int pendingPercussion = -1;
 
@@ -207,13 +256,15 @@ public static class MmlCompiler
 
         private void Error(Cmd c, string message) { if (problems.Count < 200) problems.Add(new MmlDiagnostic(c.Line, c.Column, message)); }
 
-        /// <summary>What the song's #option lines put at the start of channel 0, in the order they were written.</summary>
+        /// <summary>What the song's #option lines put at the start of the song, in the order they were written.</summary>
         public static void OptionBytes(MmlSong song, List<byte> into)
         {
             foreach (string option in song.OptionOrder)
             {
                 if (option == "tempoimmunity") into.AddRange([0xF4, 0x07]);
                 else if (option == "smwvtable") into.AddRange([0xFA, 0x06, 0x00]);
+                else if (option == "nspcvtable") into.AddRange([0xFA, 0x06, 0x01]);
+                else if (option == "amk109hotpatch") into.AddRange([0xFA, 0x7F, 0x01]);
             }
         }
 
@@ -228,11 +279,18 @@ public static class MmlCompiler
             if (isFirst)
             {
                 loopState.Last = (-1, -1);                   // remote code is not a loop for * to recall
-                // The N-SPC velocity table ($F4 $08) from parser version 2 on; before that only #louder asks for it, after the reserve.
-                if (song.AmkVersion >= 2) main.Bytes.AddRange([0xF4, 0x08]);
-                main.Bytes.AddRange([0xFA, 0x04, 0x00]);
+                if (song.OptionOrder.Contains("amk109hotpatch"))
+                {
+                    var (delay, usesEcho) = MusicLayout.EchoSettings(song);
+                    main.Bytes.AddRange([0xFA, 4, usesEcho ? (byte)delay : (byte)0x80, 0xFA, 6, 1]);
+                }
+                else
+                {
+                    if (song.AmkVersion >= 2) main.Bytes.AddRange([0xF4, 0x08]);
+                    main.Bytes.AddRange([0xFA, 0x04, 0x00]);
+                }
                 if (song.Louder) main.Bytes.AddRange([0xF4, 0x08]);
-                if (channelIndex == 0) OptionBytes(song, main.Bytes);
+                if (channelIndex == 0 || song.AmkVersion >= 3) OptionBytes(song, main.Bytes);
             }
             Sequence(cmds, main, false);
             main.Bytes.Add(0x00);
@@ -240,12 +298,18 @@ public static class MmlCompiler
         }
 
         /// <summary>What #halvetempo or #option dividetempo divides tempo and every time by.</summary>
-        private int Divisor => song.HalveTempo ? 2 : song.DivideTempo ?? 1;
+        private int Divisor => song.TempoDivisor;
 
         /// <summary>A length in ticks before anything is rounded, so a note and its ties are added exactly.</summary>
         private double NoteTicks(MmlLength len, bool triplet)
         {
-            double t = len.Ticks is { } k ? k : (double)Ticks / (len.Denominator ?? defaultLength);
+            double t = len.Ticks ?? (len.Denominator is int d ? (double)Ticks / d : defaultTicks);
+            if (song.AmkVersion >= 4)
+            {
+                int total = (int)t, extra = total;
+                for (int i = 0; i < len.Dots && extra > 0; i++) total += extra /= 2;
+                return triplet ? Math.Round(total * 2.0 / 3) : total;
+            }
             if (len.Dots > 0) t *= 2.0 - Math.Pow(0.5, len.Dots);
             if (triplet) t *= 2.0 / 3.0;
             return t;
@@ -319,7 +383,7 @@ public static class MmlCompiler
                         octave += s.By;
                         if (octave is < 1 or > 6) { Error(s, "Octave out of range."); octave = Math.Clamp(octave, 1, 6); }
                         break;
-                    case DefaultLengthCmd l: defaultLength = l.Denominator; break;
+                    case DefaultLengthCmd l: defaultTicks = l.Ticks; break;
                     case TuneCmd h: tune = h.Semitones; tuneSet = true; break;
                     case InstrumentCmd n: Instrument(n, buf); break;
                     case VolumeCmd v: buf.Bytes.AddRange([0xE7, (byte)v.Value]); break;
@@ -347,7 +411,6 @@ public static class MmlCompiler
                             int index = song.Samples.IndexOf(s.Sample);
                             if (index < 0) { Error(s, "The specified sample was not included in this song."); break; }
                             buf.Bytes.AddRange([0xF3, (byte)(groupBase + index), (byte)s.Tuning]);
-                            loopState.Used.Add(groupBase + index);
                             break;
                         }
                     case BendToNoteCmd b: buf.Bytes.AddRange(Scaled([0xDD, b.Delay, b.Duration, (byte)NoteByte(b.Target)])); break;
@@ -360,7 +423,7 @@ public static class MmlCompiler
                             if ((scaled[0] == 0xE2 && scaled[1] == 0) || (scaled[0] == 0xE3 && scaled[2] == 0)) { Error(h, "Tempo has been zeroed out."); break; }
                             buf.Bytes.AddRange(scaled);
                         }
-                        if (h.Bytes[0] == 0xDA) { instrument = h.Bytes[1]; pendingPercussion = -1; Uses(instrument); }
+                        if (h.Bytes[0] == 0xDA) { instrument = h.Bytes[1]; pendingPercussion = -1; }
                         if (h.Bytes[0] is 0xE6 or 0xE9) buf.Forget();           // a subloop edge or loop call, written by hand
                         break;
                     case TripletCmd t: Sequence(t.Body, buf, true); break;
@@ -426,18 +489,11 @@ public static class MmlCompiler
         private void Instrument(InstrumentCmd n, Buf buf)
         {
             int v = n.Number;
-            Uses(v);
             if (v is >= 21 and <= 29) { pendingPercussion = v; instrument = v; return; }
             if (v >= 30 && v - 30 >= song.Instruments.Count) { Error(n, "This custom instrument has not been defined yet."); return; }
             pendingPercussion = -1;
             instrument = v;
             buf.Bytes.AddRange([0xDA, (byte)v]);
-        }
-
-        /// <summary>SMW's instruments play SMW's samples (custom ones are counted where they are defined).</summary>
-        private void Uses(int instrument)
-        {
-            if (instrument is >= 0 and < 30) loopState.Used.Add(StockSample[instrument]);
         }
 
         /// <summary>A note, rest or tie, with the ties after it already added to the length: the duration (and

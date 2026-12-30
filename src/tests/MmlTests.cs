@@ -195,6 +195,28 @@ public class MmlTests
         Assert.Equal(Hex(Compile("#amk 2\n#0 o4 c4 $DD $00 $0C $B0 o3 d4").Bytes), Hex(Compile("#amk 2\n#0 o4 c4 $dd$00$0c >c <<d4").Bytes));
     }
 
+    [Theory]
+    [InlineData("$F4$01", "c8")]
+    [InlineData("$ED$0F$D2", "f=3")]
+    [InlineData("$DE$04$19$46", "a4")]
+    public void a_note_can_touch_the_last_byte_of_a_command(string hex, string note)
+    {
+        var adjacent = Compile("#amk 4\n#0 " + hex + note);
+        Assert.True(adjacent.Ok, string.Join("; ", adjacent.Diagnostics));
+        Assert.Equal(Compile("#amk 4\n#0 " + hex + " " + note).Bytes, adjacent.Bytes);
+    }
+
+    [Fact]
+    public void driver_option_keeps_line_numbers_and_does_not_hide_other_errors()
+    {
+        const string header = "#amk 4\r\n  #option AMK109HotPatch ; driver setting\r\n";
+        var result = Compile(header + "#option amk109hotpatchExtra\r\n#0 r4");
+        var problem = Assert.Single(result.Diagnostics);
+        Assert.Equal(3, problem.Line);
+        Assert.Contains("Unknown #option", problem.Message);
+        Assert.False(Compile(header + "#0 $F4$001 r4").Ok);
+    }
+
     [Fact]
     public void a_negative_tick_length_is_an_error()
     {

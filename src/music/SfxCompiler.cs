@@ -6,7 +6,7 @@ namespace PipeDream.Music;
 /// AddmusicK sound-effect files to the bytecode the engine plays (SMW's own, reference/AMK_ENGINE.md § Sound effects). The
 /// stock effects are raw hex; so is most of what people write. <c>#asm</c> blocks and <c>#jsr</c> are left out: the two
 /// stock effects that use them (pause and unpause) do it to stop the music, which our engine does itself for $1DF9 $11/$12.
-/// The note syntax compiles as AddmusicK 1.0.5's does (measured with tools/amk/amk_sfx_compile.py), not as its readme says:
+/// Pulsar handles pitch, volume and hexadecimal noise. The managed fallback compiles as AddmusicK 1.0.5's does (measured with tools/amk/amk_sfx_compile.py), not as its readme says:
 /// every note writes its length; notes are all in octave 4 (<c>o</c>, <c>&lt;</c>, <c>&gt;</c> do nothing); <c>v</c>, <c>h</c>,
 /// <c>q</c> and <c>&amp;</c> write nothing; <c>@n,m</c> reads m as decimal; a length past 127 is $7F and a tie for the rest.
 /// </summary>
@@ -14,6 +14,9 @@ public static class SfxCompiler
 {
     /// <param name="noEnd">The list's <c>?</c> flag: no $00 is added (the effect ends with $FE or $FF of its own).</param>
     public static (byte[] Bytes, List<string> Problems) Compile(string text, bool noEnd = false)
+        => PulsarCompiler.TryEffect(text, noEnd) is { } effect ? (effect, []) : CompileManaged(text, noEnd);
+
+    internal static (byte[] Bytes, List<string> Problems) CompileManaged(string text, bool noEnd = false)
     {
         var problems = new List<string>();
         var bytes = new List<byte>();

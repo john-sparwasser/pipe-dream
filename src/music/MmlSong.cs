@@ -30,7 +30,7 @@ public sealed record BendToNoteCmd(int Line, int Column, byte Delay, byte Durati
 public sealed record TieCmd(int Line, int Column, MmlLength Length, bool BeforeBend = false) : Cmd(Line, Column);
 public sealed record OctaveCmd(int Line, int Column, int Octave) : Cmd(Line, Column);
 public sealed record OctaveShiftCmd(int Line, int Column, int By) : Cmd(Line, Column);
-public sealed record DefaultLengthCmd(int Line, int Column, int Denominator) : Cmd(Line, Column);
+public sealed record DefaultLengthCmd(int Line, int Column, double Ticks) : Cmd(Line, Column);
 public sealed record TuneCmd(int Line, int Column, int Semitones) : Cmd(Line, Column);
 public sealed record InstrumentCmd(int Line, int Column, int Number) : Cmd(Line, Column);
 public sealed record VolumeCmd(int Line, int Column, int Value) : Cmd(Line, Column);
@@ -70,6 +70,8 @@ public sealed record InstrumentDecl(string? Sample, int? FromInstrument, int? No
 
 public sealed class MmlSong
 {
+    internal string? Source { get; init; }
+
     /// <summary>The parser version asked for: "#amk 2" → 2; 0 when the song names no target, which AMK refuses.</summary>
     public int AmkVersion;
     public bool Am4, Amm;
@@ -82,6 +84,7 @@ public sealed class MmlSong
     public List<InstrumentDecl> Instruments { get; } = new();
     public string? Path;
     public int? Pad;
+    internal int TempoDivisor = 1;
     public bool HalveTempo;
     public int? DivideTempo;
     public bool TempoImmunity, NoLoop;
@@ -97,4 +100,25 @@ public sealed class MmlSong
     public List<RemoteDefCmd> RemoteDefs { get; } = new();
 
     public List<MmlDiagnostic> Diagnostics { get; } = new();
+
+    internal void VisitCommands(Action<Cmd> visit)
+    {
+        void Walk(IEnumerable<Cmd> cmds)
+        {
+            foreach (var c in cmds)
+            {
+                visit(c);
+                switch (c)
+                {
+                    case LoopCmd l: Walk(l.Body); break;
+                    case LabelLoopCmd l: Walk(l.Body); break;
+                    case SuperLoopCmd l: Walk(l.Body); break;
+                    case TripletCmd t: Walk(t.Body); break;
+                    case RemoteDefCmd r: Walk(r.Body); break;
+                }
+            }
+        }
+        foreach (var ch in Channels) if (ch is not null) Walk(ch);
+        foreach (var r in RemoteDefs) Walk(r.Body);
+    }
 }
