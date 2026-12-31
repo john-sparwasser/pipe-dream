@@ -109,8 +109,8 @@ public sealed partial class EditorSession
     /// <summary>Add a song from the template, in no slot yet. A name without an extension becomes ".mml".</summary>
     public string NewSong(string name, out string? made) => AddSong(name, null, out made);
 
-    /// <summary>Add a song file from disk under its file name, with the samples it names from beside it
-    /// (a quoted "x.brr" or "x.bnk" found there). The status names any it could not find.</summary>
+    /// <summary>Add a song file from disk under its file name, with what it names from beside it: sample groups defined in a text file
+    /// there, and samples (a quoted "x.brr" or "x.bnk"). The status names any it could not find.</summary>
     public string ImportSongFile(string path, out string? made)
     {
         made = null;
@@ -120,20 +120,32 @@ public sealed partial class EditorSession
         if (made is null) return status;
         string beside = Path.GetDirectoryName(path) ?? ".";
         var m = Project!.Data.Music;
+        List<MusicState.SampleGroup> groups = [];
+        if (!Guard("read the sample groups", () => groups = AmkImport.GroupsBeside(path, text!, name => MusicInsert.FindGroup(m, name) is not null), beside)) return Status;
+        foreach (var g in groups) { m.Groups.RemoveAll(x => x.Name.Equals(g.Name, StringComparison.OrdinalIgnoreCase)); m.Groups.Add(g); }
+
         int copied = 0;
         List<string> missing = [];
         // A song's #path is the folder its samples are in, beside it; they are kept under "folder/name", where layout looks first.
-        string folder = Regex.Match(text!, "(?im)^\\s*#path\\s+\"([^\"\\r\\n]*)\"") is { Success: true } p ? p.Groups[1].Value.Trim('/') : "";
-        foreach (string name in SampleNames(text!).Distinct())
+        // A group's are named from the top.
+        string folder = Regex.Match(text!, "(?im)^\\s*#path\\s+\"([^\"\\r\\n]*)\"") is { Success: true } p ? p.Groups[1].Value : "";
+        var wanted = SampleNames(text!).Select(name => (Name: name, Keys: new[] { AmkImport.Normal(folder + "/" + name), AmkImport.Normal(name) }))
+            .Concat(groups.SelectMany(g => g.Samples).Select(e => (Name: e.Path, Keys: new[] { AmkImport.Normal(e.Path) })));
+        foreach (var (name, keys) in wanted.DistinctBy(w => w.Keys[0]))
         {
-            string sample = folder.Length > 0 && File.Exists(Path.Combine(beside, folder, name)) ? $"{folder}/{name}" : name;
-            if (m.Samples.ContainsKey(sample)) continue;
-            string file = Path.Combine(beside, sample.Replace('/', Path.DirectorySeparatorChar));
-            if (!AmkImport.SafePath(sample) || !File.Exists(file)) { missing.Add(sample); continue; }
-            if (!Guard("read a sample", () => m.Samples[sample] = File.ReadAllBytes(file), file)) return Status;
+            var found = keys.Where(AmkImport.SafePath).Select(key => (Key: key, File: AmkImport.SampleBeside(beside, key)))
+                            .FirstOrDefault(f => f.File is not null || m.Samples.ContainsKey(f.Key));
+            if (found.Key is null)
+            {
+                if (!MusicInsert.IsStockSample(name)) missing.Add(name);
+                continue;
+            }
+            if (m.Samples.ContainsKey(found.Key)) continue;
+            if (!Guard("read a sample", () => m.Samples[found.Key] = File.ReadAllBytes(found.File!), found.File!)) return Status;
             copied++;
         }
         if (copied > 0) status += $" with {copied} sample(s)";
+        if (groups.Count > 0) status += $"{(copied > 0 ? "," : " with")} {groups.Count} sample group(s)";
         if (missing.Count > 0) status += "; not found beside it: " + string.Join(", ", missing);
         return Report2(status);
     }

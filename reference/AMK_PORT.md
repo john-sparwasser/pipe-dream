@@ -147,8 +147,11 @@ info at `$03F0` (song, instrument table, directory page), the sample directory o
 then its own, the compiler's numbering), and the echo buffer at the top for the song's longest delay, refusing a song that runs
 into it with AMK's error. `music/SmwSound.cs` reads SMW's 20 samples from the ROM's own upload at `$0F8000` (byte for byte AMK's
 `samples/default/*.brr`), so no AMK folder is needed for them. `MusicLayoutTests` checks every custom instrument's sample in dv,
-ek and ct against AMK's ARAM. A group's sample that is not important (no `!`) and that nothing in the song names (an instrument set
-or defined, `$F3`) is not uploaded, as AMK leaves it out (measured); important ones stay in ARAM from power-on.
+ek and ct against AMK's ARAM. Only samples that the song or a sound effect plays are uploaded, and the same bytes once; `!` changes
+nothing here and is kept for export. The effects' samples stay in ARAM between songs. A song that needs their room is laid out over
+them, and then the other local songs bring them back. AMK's `#optimized` samples are half the size of SMW's own, which stand in for
+them here, and our engine is about 1.5 KB bigger: a song that still does not fit has the ends of one-shot samples that only effects
+play cut, to no less than half, with a warning (`MusicLayout.Shorten`). The editor's preview and the ROM follow the same rules.
 - BRR validation, `#instruments` tables, sample groups, per-song dropping of unused samples,
   duplicate sharing, global songs, the ARAM map (engine, songs, sample table aligned `$100`, samples,
   sound effects, echo buffer) and the echo-bounds check, with AMK's error.
@@ -224,6 +227,13 @@ aplay, PowerShell); no audio library, so no streaming.
 echo-buffer writes dropped, `$ED $80`/`$81` (Addmusic 4's own), stray bytes under `$80`, notes before the first channel. Five real
 Addmusic 4 songs compile to AMK's bytes, and so do AMK 1.0.6's 39 originals that 1.0.5 can compile. `.bnk` banks (exactly `$8000`
 bytes, ARAM `$8000-$FFFF`) are not read: the oracle build crashes loading one, so there is nothing to measure against.
+
+**Status (2026-12-31): 116 ported songs checked** (104 ZIPs of recent ports, against their authors' `.spc`s where they have one).
+All import, compile, play from a ROM and preview. The `.spc`s show rules that the 1.0.5 oracle does not have, and both compilers
+follow them for every `#amk`: `h` is shared between a channel and its loops, and the octave and default length go on from one channel
+to the next in the text. (`h` and `q` do not: no song needs `q`, and four go wrong with `h`.) Of 96 songs with an `.spc`, 85 have the
+same first pitches in every voice and 92 the same rhythm. The rest: notes at the edge of the 10 s compared, `.spc`s made from
+another version of the text, and four songs 3-5% slower in AMK, whose engine falls behind (AMK_ENGINE.md).
 - AM4 and AMM conversion (`-c`), `.bnk` banks, `#amk` versions, the options that change how a song
   is read, as far as the docs describe them.
 

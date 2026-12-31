@@ -70,6 +70,47 @@ public class MusicSnesTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.NotEqual(mine, smws);                                     // and SMW's $02 is still there
     }
 
+    /// <summary>The effects' samples stay in ARAM between songs. A song too big for that is laid out over them, and the next song
+    /// must bring them back: after each change, every sample an effect plays is whole where the song's directory says it is.</summary>
+    [AsarFact]
+    public void a_big_song_goes_over_the_effects_samples_and_the_next_song_brings_them_back()
+    {
+        if (!File.Exists(ReferenceRoms.Vanilla)) return;
+        var rom = Rom.Load(ReferenceRoms.Vanilla);
+        rom.ExpandTo(0x100000);
+        var p = new ProjectFile();
+        var big = new byte[2 + 9 * 4900];                                                 // 44 KB, all one voice
+        for (int i = 3; i < big.Length; i++) if (i % 9 != 2) big[i] = (byte)(i * 7);
+        big[^9] = 1;
+        p.Music.Samples["big.brr"] = big;
+        p.Music.Songs["small.mml"] = "#amk 2\n#0 t60 @0 o4 c4 d4 e4 f4";
+        p.Music.Songs["big.mml"] = "#amk 2\n#samples { #default \"big.brr\" }\n#0 t60 @0 o4 c4 $F3 $14 $04 c4";
+        p.Music.SongList.Add(new MusicState.SongSlot { Number = 0x0A, Path = "small.mml" });
+        p.Music.SongList.Add(new MusicState.SongSlot { Number = 0x0B, Path = "big.mml" });
+        var r = MusicInsert.Insert(rom, p);
+        Assert.True(r.Ok, string.Join("\n", r.Errors));
+        Assert.Contains(r.Warnings, w => w.Contains("0B (big.mml) leaves little room"));
+
+        var stock = SmwSound.StockSamples(rom);
+        var played = SmwSound.Effects(rom, SoundEffects.SmwInstruments(rom)).Samples;
+        var spc = Spc700.PoweredOn();
+        var cpu = Wired(rom, spc);
+        cpu.CallNear(0x0080E8);
+        spc.Run(40_000);
+        foreach (byte song in new byte[] { 0x0A, 0x0B, 0x0A })
+        {
+            cpu.Ram7E[0x1DFB] = song;
+            Frames(cpu, spc, r.Labels["Nmi"], 120);
+            foreach (int i in played)
+            {
+                int entry = spc.Ram[MusicLayout.SongInfo + 4] << 8 | 4 * i, start = spc.Ram[entry] | spc.Ram[entry + 1] << 8;
+                var want = stock[i][2..];
+                int whole = song == 0x0A ? want.Length : want.Length / 2 / 9 * 9 - 9;       // under the big song an effect may lose its end
+                Assert.True(want.AsSpan(0, whole).SequenceEqual(spc.Ram.AsSpan(start, whole)), $"song {song:X2}: sample {i:X2} is not where the effects look for it");
+            }
+        }
+    }
+
     /// <summary>The NMI hook rejoins SMW's NMI at $0081AA. Asar takes a number after a branch as the offset itself, so a
     /// `BRA $0081AA` there assembled as `80 AA` and the game crashed on its first frame with sound (measured in Mesen); the
     /// tests above call Nmi directly and never ran the hook's own two instructions.</summary>

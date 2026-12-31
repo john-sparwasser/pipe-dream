@@ -21,6 +21,7 @@ public static class MmlParser
         var expanded = text.Contains('"') && text.Contains('=') ? PulsarCompiler.TryExpand(text) : null;
         var src = expanded ?? Preprocess(text, song.Diagnostics);
         if (Regex.IsMatch(src, @"(?im)^[ \t]*#amk[ \t]*=?[ \t]*4\b")) song.AmkVersion = 4;
+        else if (Regex.IsMatch(src, @"(?im)^[^;\r\n]*#amk[ \t]*=?[ \t]*1\b")) song.AmkVersion = 1;       // as late as a song's last line
         new Parser(src, song).Run();
         return song;
     }
@@ -220,6 +221,8 @@ public static class MmlParser
                     continue;
                 }
                 var list = song.Channels[channel] ??= new List<Cmd>();
+                if (carry) list.AddRange([new OctaveCmd(line, col, octave), new DefaultLengthCmd(line, col, defaultTicks)]);
+                carry = false;
                 ParseSequence(list, End.Channel);
             }
             if (song.AmkVersion < 4 && song.OptionOrder.Contains("amk109hotpatch"))
@@ -251,6 +254,12 @@ public static class MmlParser
             return s;
         }
 
+        // The octave and default length go on from channel to channel, in the order of the text. AddmusicK 1.0.5 starts each channel
+        // afresh, but the versions since do not, and songs count on it (measured on their authors' .spcs).
+        private int octave = 4;
+        private double defaultTicks = 24;
+        private bool carry;                                // a channel has started, and the next thing in it needs them
+
         private void ParseDirective(ref int channel)
         {
             int dLine = line, dCol = col;
@@ -260,9 +269,10 @@ public static class MmlParser
                 int n = Peek() - '0';
                 Advance();
                 if (char.IsDigit(Peek()) || n > 7) { Error("Error parsing '#' directive.", dLine, dCol); return; }
-                channel = n;
+                channel = oldGainChannel = n;
                 if (song.Channels[n] is { Count: > 0 } existing) existing.Add(new ResumeCmd(dLine, dCol));
                 song.Channels[n] ??= new List<Cmd>();
+                carry = octave != 4 || defaultTicks != 24;
                 return;
             }
             string word = ReadWord().ToLowerInvariant();
@@ -514,7 +524,7 @@ public static class MmlParser
                         if (d is null or < 1 || d > (ticks ? 65535 : 192)) { Error("Invalid default note length.", l, cc); return; }
                         double length = ticks ? d.Value : 192.0 / d.Value;
                         if (song.AmkVersion >= 4) length = DottedTicks((int)length);
-                        into.Add(new DefaultLengthCmd(l, cc, length));
+                        into.Add(new DefaultLengthCmd(l, cc, defaultTicks = length));
                         return;
                     }
                 case 'o':
@@ -522,11 +532,11 @@ public static class MmlParser
                         Advance();
                         int? o = ReadInt();
                         if (o is null or < 1 or > 6) { Error("Illegal value for octave (\"o\") directive.", l, cc); return; }
-                        into.Add(new OctaveCmd(l, cc, o.Value));
+                        into.Add(new OctaveCmd(l, cc, octave = o.Value));
                         return;
                     }
-                case '<': Advance(); into.Add(new OctaveShiftCmd(l, cc, -1)); return;
-                case '>': Advance(); into.Add(new OctaveShiftCmd(l, cc, +1)); return;
+                case '<': Advance(); octave--; into.Add(new OctaveShiftCmd(l, cc, -1)); return;
+                case '>': Advance(); octave++; into.Add(new OctaveShiftCmd(l, cc, +1)); return;
                 case 'h':
                     {
                         Advance();
@@ -631,7 +641,8 @@ public static class MmlParser
                     Advance();
                     return;
                 default:
-                    Error($"Unexpected character \"{c}\" found.");
+                    // A stray accent or the like is nothing in the language. AddmusicK 1.0.5 stops at one; ports made since have them.
+                    if (c < 0x80 || song.AmkVersion < 4) Error($"Unexpected character \"{c}\" found.");
                     Advance();
                     return;
             }
@@ -705,7 +716,7 @@ public static class MmlParser
                 {
                     Advance(); SkipTrivia();
                     if (Peek() == '$') argByte = ReadHex();
-                    else len = new MmlLength(ReadInt(), 0, null);
+                    else len = ParseLength();             // a note length, or "=12" ticks
                     SkipTrivia();
                 }
                 if (type is null || Peek() != ')') { Error("Error parsing a remote code call.", l, cc); return; }
@@ -746,6 +757,7 @@ public static class MmlParser
             int? first = ReadHexToken();
             if (legacy && first < 0x80) return;                  // a stray byte in an old song: dropped (measured)
             if (first is null || !HexParams.TryGetValue(first.Value, out int need)) { Error("Unknown hex command type.", l, cc); return; }
+            if (song.AmkVersion == 1 && first == 0xFC) need = 2;                       // before remote code: see OldGain
             var bytes = new List<byte> { (byte)first.Value };
             for (int i = 0; i < need || need < 0; i++)
             {
@@ -757,10 +769,10 @@ public static class MmlParser
                         if (Peek() is 'o' or 'O')
                         {
                             Advance();
-                            if (ReadInt() is not int octave || octave is < 1 or > 6) { Error("Invalid bend octave.", l, cc); return; }
-                            into.Add(new OctaveCmd(line, col, octave));
+                            if (ReadInt() is not int o || o is < 1 or > 6) { Error("Invalid bend octave.", l, cc); return; }
+                            into.Add(new OctaveCmd(line, col, octave = o));
                         }
-                        else { into.Add(new OctaveShiftCmd(line, col, Peek() == '<' ? -1 : 1)); Advance(); }
+                        else { int by = Peek() == '<' ? -1 : 1; octave += by; into.Add(new OctaveShiftCmd(line, col, by)); Advance(); }
                         SkipTrivia();
                     }
                     if (!IsNoteLetter(char.ToLowerInvariant(Peek()))) { Error("Invalid bend target.", l, cc); return; }
@@ -770,6 +782,7 @@ public static class MmlParser
                     int acc = 0;
                     if (Peek() == '+') { Advance(); acc = 1; }
                     else if (Peek() == '-') { Advance(); acc = -1; }
+                    ParseLength();                         // "$DD $00 $0D d4": read and not used, the bend has its own (measured)
                     into.Add(new BendToNoteCmd(l, cc, bytes[1], bytes[2], new NoteCmd(nl, nc, Semitone[letter - 'a'], acc, MmlLength.None)));
                     return;
                 }
@@ -781,6 +794,7 @@ public static class MmlParser
                 if (need < 0 && bytes.Count == 3)                // $FB: the count, the length, then that many notes
                     need = bytes[1] < 0x80 ? 2 + bytes[1] : 3;  // ($80 trill and $81 glissando: length, interval)
             }
+            if (song.AmkVersion == 1 && bytes is [0xFC, _, _] or [0xFA, 5, _]) { OldGain(into, bytes, l, cc); return; }
             // The subcommands of $F4 and $FA that exist, and the echo delay $F1 can ask for before the buffer outgrows ARAM.
             if (bytes[0] == 0xF4 && bytes[1] is not (0 or 1 or 2 or 3 or 5 or 6 or 7 or 8 or 9)) { Error("Unknown $F4 hex command type.", l, cc); return; }
             if (bytes[0] == 0xFA && bytes[1] is not (0 or 1 or 2 or 3 or 4 or 6) && bytes is not [_, 0x7F, <= 7]
@@ -790,6 +804,36 @@ public static class MmlParser
             if (am4 && bytes[0] == 0xED && bytes[1] >= 0x80) { Hfd(into, bytes, l, cc); return; }
             into.Add(new HexCmd(l, cc, bytes.ToArray()));
         }
+
+        // ---- #amk 1's gain commands ----
+
+        /// <summary>The <c>$FC</c> ticks <see cref="OldGain"/> has on in each channel, as the text is read.</summary>
+        private readonly byte[] oldGain = new byte[8];
+        private int oldGainChannel;
+
+        /// <summary>#amk 1's <c>$FC ticks gain</c> (a gain so long before a note ends) and <c>$FA $05 gain</c> (a gain at its release),
+        /// which AddmusicK turns into remote code (measured): the gain, and the instrument's own envelope back at the next key-on.
+        /// With both on, the gain comes the ticks before the end and stays: what the SPC of a song that does it plays.</summary>
+        private void OldGain(List<Cmd> into, List<byte> bytes, int l, int cc)
+        {
+            byte gain = bytes[2];
+            ref byte before = ref oldGain[oldGainChannel];
+            bool release = bytes[0] == 0xFA;
+            if (!release) before = bytes[1];
+            if (gain == 0 && (release || before == 0)) { before = 0; into.Add(new RemoteCallCmd(l, cc, 0, 0, null, 0)); return; }
+
+            into.Add(new RemoteCallCmd(l, cc, Define(OldGainIds, [0xF4, 0x09]), -1, null, 0));
+            int code = Define(OldGainIds + 1 + gain, [0xFA, 0x01, gain]);
+            into.Add(before > 0 ? new RemoteCallCmd(l, cc, code, 2, null, before) : new RemoteCallCmd(l, cc, code, 3, null, 0));
+
+            int Define(int id, byte[] hex)
+            {
+                if (song.RemoteDefs.All(d => d.Id != id)) song.RemoteDefs.Add(new RemoteDefCmd(0, 0, id, [new HexCmd(l, cc, hex)]));
+                return id;
+            }
+        }
+
+        private const int OldGainIds = 0x100000;                  // past any a song can write
 
         /// <summary>Addmusic 4.05's own $ED $8X commands as AddmusicK converts them (measured): $80 r v writes DSP register r, but
         /// for the echo buffer's place and size ($6D, $7D), which the engine sets itself; $81 a b is $FA $02 a.</summary>

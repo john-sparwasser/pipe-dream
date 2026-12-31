@@ -2,8 +2,8 @@
 # Build only Pulsar's in-memory compilers. Pipe Dream already owns the driver,
 # ROM layout and Quasar instance. Run from the repository root.
 set -eu
-# Pulsar v0.1.0
-pin=fc30c2ae578ec4a73a965e699a49c58a1f6dbe5c
+# Pulsar main after v0.1.0
+pin=7db2bef0806f49f1b939b5c96a813e0447171753
 out=bin/pulsar
 src=${PULSAR_SRC:-"$out/$pin"}
 mkdir -p "$out"

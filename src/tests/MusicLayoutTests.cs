@@ -152,10 +152,54 @@ public class MusicLayoutTests
     {
         var (code, _) = Engine();
         var big = Enumerable.Range(0, 20).Select(_ => new byte[2 + 9 * 300]).ToList();     // 54 KB of samples
-        big.ForEach(b => b[^9] = 1);
-        var image = MusicLayout.Build(code, MmlParser.Parse("#amk 2\n#0 $F1 $0F $40 $01 c4"), g => big, _ => null);
+        for (int i = 0; i < 20; i++) { big[i][3] = (byte)i; big[i][^9] = 1; }                      // no two the same
+        var image = MusicLayout.Build(code, MmlParser.Parse("#amk 2\n#0 $F1 $0F $40 $01 " + string.Concat(Enumerable.Range(0, 20).Select(i => $"$F3 ${i:X2} $04 c4 "))), g => big, _ => null);
         Assert.False(image.Ok);
         Assert.StartsWith("Echo buffer exceeded total space in ARAM.", image.Problems[0].Message);
+    }
+
+    [AsarFact]
+    public void a_song_that_almost_fits_shortens_the_samples_only_effects_play()
+    {
+        if (!File.Exists(ReferenceRoms.Vanilla)) return;
+        var rom = Rom.Load(ReferenceRoms.Vanilla);
+        var (code, _) = Engine();
+        var stock = SmwSound.StockSamples(rom);
+        var effects = SmwSound.Effects(rom, SoundEffects.SmwInstruments(rom));
+        AramImage Song(int blocks)
+        {
+            var own = new byte[2 + 9 * blocks];
+            own[^9] = 1;
+            return MusicLayout.Build(code, MmlParser.Parse("#amk 2\n#samples { #default \"own.brr\" }\n#0 @0 c4 $F3 $14 $04 c4"), _ => stock, _ => own, effects);
+        }
+        var easy = Song(1);
+        int room = easy.Free / 9;
+        Assert.Equal(0, Song(1 + room).Shortened);
+
+        var tight = Song(1 + room + 200);
+        Assert.True(tight.Ok, string.Join("; ", tight.Problems));
+        Assert.InRange(tight.Shortened, 1, 1800);
+        // The longest, thunder, has lost its end: it is the same up to there, and still at least half of it is left.
+        var (whole, _) = SampleAt(easy.Ram, easy.DirPage, 0x13);
+        var (cut, _) = SampleAt(tight.Ram, tight.DirPage, 0x13);
+        Assert.InRange(cut.Length, whole.Length / 2, whole.Length - 9);
+        Assert.Equal(whole[..(cut.Length - 9)], cut[..^9]);
+        // What the song itself plays is whole.
+        Assert.Equal(SampleAt(easy.Ram, easy.DirPage, 0).Data, SampleAt(tight.Ram, tight.DirPage, 0).Data);
+
+        Assert.False(Song(1 + room + 1000).Ok);
+    }
+
+    [AsarFact]
+    public void a_sample_nothing_plays_takes_no_room_and_the_same_bytes_are_kept_once()
+    {
+        var (code, _) = Engine();
+        var brrs = Enumerable.Range(0, 20).Select(i => { var b = new byte[2 + 90]; b[3] = (byte)(i / 2); b[^9] = 1; return b; }).ToList();     // pairs
+        AramImage Song(string mml) => MusicLayout.Build(code, MmlParser.Parse("#amk 2\n#0 " + mml), _ => brrs, _ => null);
+        int none = Song("r4").SamplesEnd;
+        Assert.Equal(90, Song("$F3 $02 $04 c4").SamplesEnd - none - 3);                                     // 3: the text's own bytes
+        Assert.Equal(90, Song("$F3 $02 $04 c4 $F3 $03 $04 c4").SamplesEnd - none - 7);
+        Assert.Equal(180, Song("$F3 $02 $04 c4 $F3 $04 $04 c4").SamplesEnd - none - 7);
     }
 
     [AsarFact]

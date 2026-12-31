@@ -38,36 +38,33 @@ public static class MusicInsert
 
         if (ForeignSoundCode(rom) is { } at)
             return Fail([$"the ROM's sound code at ${at:X6} is not SMW's (AddmusicK or another music patch already in it?): build from a ROM without one"]);
-        var (image, Group, Sample, songs, globals, errs) = Prepare(rom, m, slots, warnings);
+        var (image, resident, Group, Sample, songs, globals, errs) = Prepare(rom, m, slots, warnings);
         if (errs.Length > 0) return Fail(errs);
 
         // Power-on: the base, and SMW's samples (with an empty song) so effects and global songs sound before a local song comes.
-        var boot = MusicLayout.Local(image, MmlParser.Parse("#amk 2\n#0 r1"), Group, Sample);
+        var silence = ParseSong("#amk 2\n#0 r1", m);
+        var boot = MusicLayout.Local(resident, silence, Group, Sample);
+        if (!boot.Ok) (resident, boot) = (image, MusicLayout.Local(image, silence, Group, Sample));
         if (!boot.Ok) return Fail([.. boot.Problems.Select(p => "the power-on samples: " + p)]);
         var bootRam = boot.Ram;
         bootRam[MusicLayout.SongInfo] = 0; bootRam[MusicLayout.SongInfo + 1] = 0;          // no local song yet
         var bootBlocks = Blocks(bootRam, MusicLayout.EngineBase, boot.SamplesEnd).Append(Block(bootRam, MusicLayout.SongInfo, 0x10)).ToList();
 
-        var lists = new Dictionary<int, List<byte[]>>();
-        var errors = new List<string>();
-        foreach (var slot in slots.Where(s => !s.Global && songs.ContainsKey(s.Number)))
-        {
-            var local = MusicLayout.Local(image, songs[slot.Number], Group, Sample);
-            if (!local.Ok) { errors.AddRange(local.Problems.Select(p => $"song {slot.Number:X2} ({slot.Path}): {p}")); continue; }
-            lists[slot.Number] = [.. Blocks(local.Ram, image.LocalBase, local.SamplesEnd), Block(local.Ram, MusicLayout.SongInfo, 5)];
-        }
+        var (lists, errors) = LocalSongs(image, resident, slots.Where(s => !s.Global && songs.ContainsKey(s.Number)), songs, Group, Sample, warnings);
         if (errors.Count > 0) return Fail([.. errors]);
 
-        // The patch, with every block an in-memory file of its own in its own free space.
+        // The patch, with every block an in-memory file of its own in its own free space. Songs share a block they both have.
         var mem = new Dictionary<string, byte[]>();
+        var labels = new Dictionary<byte[], string>(ReferenceEqualityComparer.Instance);
         void Put(string name, byte[] bytes) => mem[Path.Combine(VirtualDir, name)] = bytes;
         var asm = new StringBuilder($"!HighSong = ${highSong:X2}\n").Append(MusicEngine.Source("snes.asm"));
         void List(string label, List<byte[]> blocks, string prefix)
         {
+            var fresh = Enumerable.Range(0, blocks.Count).Where(i => labels.TryAdd(blocks[i], $"{prefix}_{i}")).ToList();
             asm.Append($"\nfreedata\n{label}:\n    db {blocks.Count + 1}\n");
-            for (int i = 0; i < blocks.Count; i++) asm.Append($"    dl {prefix}_{i}\n");
+            foreach (var block in blocks) asm.Append($"    dl {labels[block]}\n");
             asm.Append($"    dl {prefix}_jump\n");
-            for (int i = 0; i < blocks.Count; i++)
+            foreach (int i in fresh)
             {
                 Put($"{prefix}_{i}.bin", blocks[i]);
                 asm.Append($"freedata\n{prefix}_{i}:\n    incbin \"{prefix}_{i}.bin\"\n");
@@ -89,14 +86,42 @@ public static class MusicInsert
         return new(true, [], [.. warnings], r.Blocks, songs.Count, r.Labels);
     }
 
-    /// <summary>What every local song is laid out on: the engine, the effects, the global songs and the resident samples; and the
-    /// project's songs in the list, parsed.</summary>
-    private static (BaseImage Image, Func<string, IReadOnlyList<byte[]>?> Group, Func<string, byte[]?> Sample,
+    /// <summary>The blocks each local song uploads. The effects' samples stay in ARAM between songs (<paramref name="resident"/>) as
+    /// long as every song leaves them room. One that does not is laid out over them (<paramref name="image"/>), and then the songs
+    /// that count on them bring them back: AddmusicK's way, a slower song change, but only in a project with such a song.</summary>
+    private static (Dictionary<int, List<byte[]>> Lists, List<string> Errors) LocalSongs(BaseImage image, BaseImage resident,
+        IEnumerable<MusicState.SongSlot> slots, Dictionary<int, MmlSong> songs, Func<string, IReadOnlyList<byte[]>?> group, Func<string, byte[]?> sample, List<string> warnings)
+    {
+        var lists = new Dictionary<int, List<byte[]>>();
+        var errors = new List<string>();
+        var counting = new List<int>();
+        foreach (var slot in slots)
+        {
+            var on = resident;
+            var local = MusicLayout.Local(on, songs[slot.Number], group, sample);
+            if (local.Ok && local.Shortened == 0) counting.Add(slot.Number);
+            else local = MusicLayout.Local(on = image, songs[slot.Number], group, sample);
+            if (!local.Ok) { errors.AddRange(local.Problems.Select(p => $"song {slot.Number:X2} ({slot.Path}): {p}")); continue; }
+            if (local.Shortened > 0)
+                warnings.Add($"song {slot.Number:X2} ({slot.Path}) leaves little room: {local.Shortened} bytes are cut from the ends of sound effect samples while it plays");
+            lists[slot.Number] = [.. Blocks(local.Ram, on.LocalBase, local.SamplesEnd), Block(local.Ram, MusicLayout.SongInfo, 5)];
+        }
+        if (counting.Count < lists.Count)
+        {
+            var back = Blocks(resident.Ram, image.LocalBase, resident.LocalBase).ToList();
+            foreach (int n in counting) lists[n].InsertRange(0, back);
+        }
+        return (lists, errors);
+    }
+
+    /// <summary>What every local song is laid out on: the engine, the effects and the global songs (Image), and that with the effects'
+    /// samples kept in ARAM too (Resident); and the project's songs in the list, parsed.</summary>
+    private static (BaseImage Image, BaseImage Resident, Func<string, IReadOnlyList<byte[]>?> Group, Func<string, byte[]?> Sample,
         Dictionary<int, MmlSong> Songs, List<(int Number, MmlSong Song)> Globals, string[] Errors)
         Prepare(Rom rom, MusicState m, List<MusicState.SongSlot> slots, List<string> warnings)
     {
         var (engine, _, asmErrors) = MusicEngine.Assemble();
-        if (asmErrors.Length > 0) return (null!, null!, null!, [], [], ["the music engine: " + string.Join("; ", asmErrors)]);
+        if (asmErrors.Length > 0) return (null!, null!, null!, null!, [], [], ["the music engine: " + string.Join("; ", asmErrors)]);
         var stock = SmwSound.StockSamples(rom);
         var songs = new Dictionary<int, MmlSong>();
         foreach (var slot in slots)
@@ -105,9 +130,12 @@ public static class MusicInsert
             songs[slot.Number] = ParseSong(text, m);
         }
         var globals = slots.Where(s => s.Global && songs.ContainsKey(s.Number)).Select(s => (s.Number, songs[s.Number])).ToList();
-        var group = Groups(m, stock);
-        var image = MusicLayout.Base(engine, Effects(rom, m, warnings), globals, group, Resident(m, stock), name => Sample(m, name));
-        return (image, group, name => Sample(m, name), songs, globals, [.. image.Problems.Select(p => p.ToString())]);
+        var (group, sample) = (Groups(m, stock), Samples(m, stock));
+        var effects = Effects(rom, m, warnings);
+        var image = MusicLayout.Base(engine, effects, globals, group, sample: sample);
+        var resident = MusicLayout.Base(engine, effects, globals, group,
+            EffectSamples(songs.Where(s => globals.All(g => g.Number != s.Key)).Select(s => s.Value), effects, group, sample), sample);
+        return (image, resident.Ok ? resident : image, group, sample, songs, globals, [.. image.Problems.Select(p => p.ToString())]);
     }
 
     /// <summary>How much of the ARAM a local song may use <paramref name="mml"/> takes, laid out as the build lays it out: from where
@@ -116,7 +144,7 @@ public static class MusicInsert
     {
         var m = data.Music;
         var slots = m.SongList.Where(s => s.Number is > 0 and < 0xFF).ToList();
-        var (image, group, sample, _, _, errs) = Prepare(rom, m, slots, []);
+        var (image, _, group, sample, _, _, errs) = Prepare(rom, m, slots, []);
         if (errs.Length > 0) return (0, 0, errs[0]);
         var local = MusicLayout.Local(image, ParseSong(mml, m), group, sample);
         if (!local.Ok) return (0, 0, local.Problems[0].Message);
@@ -189,36 +217,43 @@ public static class MusicInsert
     internal static MmlSong ParseSong(string text, MusicState? music)
     {
         var song = MmlParser.Parse(text);
-        if (music is null) return song;
         foreach (var name in song.SampleGroups)
-        {
-            var group = FindGroup(music, name);
-            if (group is not null) song.GroupFiles[name] = group.Samples.Select(e => e.Path).ToArray();
-        }
+            if (FindGroup(music, name) is { } files) song.GroupFiles[name] = files;
         return song;
     }
 
-    private static byte[]? Sample(MusicState music, string name)
-    {
-        var bytes = music.Samples.GetValueOrDefault(name);
-        // An empty EMPTY.brr is a reserved sample index, represented by one silent end block.
-        return bytes is { Length: 0 } && Path.GetFileName(name).Equals("EMPTY.brr", StringComparison.OrdinalIgnoreCase)
-            ? [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0] : bytes;
-    }
+    // ---- samples by name: the project's, or SMW's own from the ROM under the names AddmusicK's library has them ----
 
-    private static MusicState.SampleGroup? FindGroup(MusicState music, string name)
-    {
-        var group = music.Groups.FirstOrDefault(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        return group is not null && group.Samples.All(e => music.Samples.ContainsKey(e.Path)) ? group : null;
-    }
+    /// <summary>Whether a song can name this sample without the project having it.</summary>
+    internal static bool IsStockSample(string path) => IsEmptySample(path) || SmwSound.StockIndex(AmkImport.Normal(path)) >= 0;
 
-    /// <summary>A sample group by name: the project's, or SMW's own from the ROM for default and optimized.</summary>
-    private static Func<string, IReadOnlyList<byte[]>?> Groups(MusicState m, List<byte[]> stock) => name =>
+    /// <summary>AddmusicK's EMPTY.brr: no sample, only a place in the table.</summary>
+    private static bool IsEmptySample(string path) => AmkImport.Normal(path).Split('/')[^1].Equals("EMPTY.brr", StringComparison.OrdinalIgnoreCase);
+
+    private static Func<string, byte[]?> Samples(MusicState music, List<byte[]> stock) => name =>
     {
-        var g = FindGroup(m, name);
-        if (g is not null) return g.Samples.Select(e => Sample(m, e.Path)!).ToList();
-        return name.ToLowerInvariant() is "default" or "optimized" ? stock : null;
+        name = AmkImport.Normal(name);                            // "../optimized/x" beside a song's #path folder is optimized/x
+        if (music.Samples.GetValueOrDefault(name) is { } bytes && (bytes.Length > 0 || !IsEmptySample(name))) return bytes;
+        if (IsEmptySample(name)) return [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];                 // one silent end block
+        return SmwSound.StockIndex(name) is >= 0 and var i ? stock[i] : null;
     };
+
+    /// <summary>The files of a sample group: the project's when it has them all, else AddmusicK's own three.</summary>
+    internal static string[]? FindGroup(MusicState? music, string name)
+    {
+        var group = music?.Groups.FirstOrDefault(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (group is not null && group.Samples.All(e => music!.Samples.ContainsKey(AmkImport.Normal(e.Path)) || IsStockSample(e.Path)))
+            return [.. group.Samples.Select(e => e.Path)];
+        return name.ToLowerInvariant() switch
+        {
+            "default" or "optimized" => [.. SmwSound.StockNames.Select(n => $"{name.ToLowerInvariant()}/{n}")],
+            "amm" => [.. Enumerable.Repeat("EMPTY.brr", MmlCompiler.StockGroupSize(name))],
+            _ => null,
+        };
+    }
+
+    private static Func<string, IReadOnlyList<byte[]>?> Groups(MusicState m, List<byte[]> stock)
+        => name => FindGroup(m, name)?.Select(file => Samples(m, stock)(file)!).ToList();
 
     /// <summary>A song as an .spc, laid out with the project's samples and effects as the build lays a local song out: the engine at its
     /// start and port 2 asking for the song, so a player boots it as the game would. ID666 tags from its #SPC block and #length.</summary>
@@ -228,7 +263,8 @@ public static class MusicInsert
         var (engine, labels, asmErrors) = MusicEngine.Assemble();
         if (asmErrors.Length > 0) return (null, asmErrors);
         var song = ParseSong(mml, m);
-        var image = MusicLayout.Build(engine, song, Groups(m, SmwSound.StockSamples(rom)), s => Sample(m, s), Effects(rom, m, []));
+        var stock = SmwSound.StockSamples(rom);
+        var image = MusicLayout.Build(engine, song, Groups(m, stock), Samples(m, stock), Effects(rom, m, []));
         if (!image.Ok) return (null, [.. image.Problems.Select(p => p.ToString())]);
         var f = new SpcFile { Pc = labels["Start"], Sp = 0xEF, Dumper = "Pipe Dream" };
         image.Ram.CopyTo(f.Ram, 0);
@@ -241,18 +277,13 @@ public static class MusicInsert
         return (f, []);
     }
 
-    /// <summary>The samples that stay in ARAM: every group's important ones (the "!" in AddmusicK's list), so a song change does not
-    /// upload them again and sound effects always have theirs. SMW's own, read from the ROM when the project has no #default,
-    /// are important but for $0D, $0F and $11, as AddmusicK's list marks them.</summary>
-    private static List<byte[]> Resident(MusicState m, List<byte[]> stock)
-    {
-        var list = new List<byte[]>();
-        foreach (var g in m.Groups)
-            list.AddRange(g.Samples.Where(e => e.Important && m.Samples.ContainsKey(e.Path)).Select(e => Sample(m, e.Path)!));
-        if (!m.Groups.Any(g => g.Name.Equals("default", StringComparison.OrdinalIgnoreCase)))
-            list.AddRange(stock.Where((_, i) => i is not (0x0D or 0x0F or 0x11)));
-        return list;
-    }
+    /// <summary>The samples worth keeping in ARAM between songs: the ones the effects play, as most of the local songs have them. The
+    /// effects play from the song's own table, so songs with another #optimized, say, have others.</summary>
+    private static IEnumerable<byte[]> EffectSamples(IEnumerable<MmlSong> locals, SoundEffects effects,
+        Func<string, IReadOnlyList<byte[]>?> group, Func<string, byte[]?> sample)
+        => locals.Select(song => MusicLayout.Samples(song, group, sample, []).Select(s => s.Data).Where((_, i) => effects.Samples.Contains(i)).ToList())
+                 .GroupBy(set => string.Concat(set.Select(BaseImage.Key)))
+                 .OrderByDescending(g => g.Count()).FirstOrDefault()?.First() ?? [];
 
     /// <summary>ARAM [from, to) as upload blocks: a length, the address, the bytes, none longer than <see cref="MaxBlock"/>.</summary>
     private static IEnumerable<byte[]> Blocks(byte[] ram, int from, int to)

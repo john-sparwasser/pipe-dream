@@ -165,10 +165,58 @@ internal static class AmkImport
         foreach (var (key, text) in music.SfxSources) File.WriteAllText(Place(dir, "", key), text, utf8);
     }
 
+    // ---- a song by itself, with its samples and groups beside it ----
+
+    private const int MaxGroupsFile = 1 << 20;
+
+    /// <summary>The sample groups <paramref name="song"/>'s text names that are not <paramref name="known"/>, from the text files in its
+    /// folder. Song packs give them in a "SAMPLEGROUP.txt" or a readme, to be pasted into AddmusicK's own list.</summary>
+    public static List<MusicState.SampleGroup> GroupsBeside(string song, string text, Func<string, bool> known)
+    {
+        var names = Regex.Matches(text, @"(?i)#samples\s*\{([^}]*)\}").SelectMany(b => Regex.Matches(b.Groups[1].Value, @"#([\w-]+)"))
+            .Select(m => m.Groups[1].Value).Where(n => n.ToLowerInvariant() is not ("if" or "ifdef" or "ifndef" or "else" or "endif" or "define" or "undef"))
+            .Where(n => !known(n)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var found = new List<MusicState.SampleGroup>();
+        if (names.Count == 0) return found;
+        foreach (var file in new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(song))!).GetFiles("*.txt").OrderBy(f => f.Name, StringComparer.Ordinal))
+        {
+            if (file.Length > MaxGroupsFile || file.FullName == Path.GetFullPath(song)) continue;
+            foreach (Match m in Regex.Matches(File.ReadAllText(file.FullName), @"(?im)^[ \t]*#([\w-]+)\s*\{([^{}]*)\}"))
+            {
+                var entries = Regex.Matches(Regex.Replace(m.Groups[2].Value, @";[^\n]*", ""), "\"([^\"\\r\\n]+)\"[ \t]*(!?)");
+                if (entries.Count == 0 || !names.Remove(m.Groups[1].Value)) continue;
+                found.Add(new MusicState.SampleGroup
+                {
+                    Name = m.Groups[1].Value,
+                    Samples = [.. entries.Select(e => new MusicState.SampleEntry { Path = Normal(e.Groups[1].Value), Important = e.Groups[2].Value == "!" })],
+                });
+            }
+        }
+        return found;
+    }
+
+    /// <summary>A sample's file beside a song, or in a samples folder there as AddmusicK keeps them; null when there is none.</summary>
+    public static string? SampleBeside(string dir, string key)
+        => new[] { dir, Path.Combine(dir, "samples") }.Select(d => Path.Combine(d, key.Replace('/', Path.DirectorySeparatorChar))).FirstOrDefault(File.Exists);
+
     /// <summary>Whether a name is a path a folder can hold: relative, forward slashes, no "..".</summary>
     public static bool SafePath(string key)
         => key.Length > 0 && !key.StartsWith('/') && !key.Contains('\\') && !key.Contains(':')
            && !key.Split('/').Any(part => part is "" or "." or "..");
+
+    /// <summary>A sample's path as the project keeps it: forward slashes, "." and ".." worked out. AddmusicK's samples/ is the top, so
+    /// a ".." past it is dropped.</summary>
+    internal static string Normal(string path)
+    {
+        var parts = new List<string>();
+        foreach (string part in path.Replace('\\', '/').Split('/'))
+        {
+            if (part is "" or ".") continue;
+            if (part != "..") parts.Add(part);
+            else if (parts.Count > 0) parts.RemoveAt(parts.Count - 1);
+        }
+        return string.Join('/', parts);
+    }
 
     private static string Place(string dir, string folder, string key)
     {

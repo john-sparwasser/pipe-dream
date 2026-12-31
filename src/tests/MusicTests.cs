@@ -194,6 +194,25 @@ public class MusicTests
         Assert.Contains(s.MusicSamples, x => x.Path == "kit/snare.brr");             // where layout looks for it first
     }
 
+    [Fact]
+    public void a_song_brings_its_sample_group_and_needs_no_stock_samples_beside_it()
+    {
+        if (!File.Exists(ReferenceRoms.Vanilla)) return;
+        var s = new Services.EditorSession();
+        Assert.True(s.NewProject(Path.Combine(Temp(), "proj"), ReferenceRoms.Vanilla), s.Status);
+        string dir = Temp();
+        var brr = new byte[11];
+        brr[2] = 1;
+        File.WriteAllBytes(Path.Combine(dir, "horn.brr"), brr);
+        File.WriteAllText(Path.Combine(dir, "Sample Group.txt"), "Put this in your groups file:\n#my-kit\n{\n\t\"default/00 SMW @0.brr\"!\n\t\"EMPTY.brr\"!\n}\n");
+        File.WriteAllText(Path.Combine(dir, "Tune.txt"),
+            "#amk 2\n#path \"kit\"\n#samples\n{\n\t#my-kit\n\t\"../OPTIMIZED/01 SMW @1.brr\"\n\t\"horn.brr\"\n}\n#instruments { \"horn.brr\" $FF $E0 $B8 $04 $00 }\n#0 @30 c4\n");
+        Assert.Equal("added Tune.txt with 1 sample(s), 1 sample group(s)", s.ImportSongFile(Path.Combine(dir, "Tune.txt"), out var name));
+        Assert.Equal("my-kit", s.Project!.Data.Music.Groups.Single().Name);
+        var (spc, errors) = MusicInsert.Spc(s.Rom!, s.Project.Data, name!, s.SongText(name!)!);
+        Assert.True(spc is not null, string.Join("; ", errors));
+    }
+
     [RealRomFact]
     public void the_library_through_the_session()
     {

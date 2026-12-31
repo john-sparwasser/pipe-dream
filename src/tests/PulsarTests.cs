@@ -8,7 +8,7 @@ public class PulsarTests
     [PulsarFact]
     public void native_compiler_matches_the_reference_bytes_without_managed_fallback()
     {
-        foreach (var row in MmlTests.Golden)
+        foreach (var row in MmlTests.Golden.Concat(MmlTests.Newer))
         {
             var song = MmlParser.Parse((string)row[0]);
             var result = MmlCompiler.Compile(song, 0x238D);

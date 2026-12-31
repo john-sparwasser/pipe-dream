@@ -8,19 +8,23 @@ public sealed record AramImage(byte[] Ram, int SongBase, int InstrumentTable, in
     IReadOnlyList<MmlDiagnostic> Problems)
 {
     public bool Ok => Problems.Count == 0;
+    /// <summary>Bytes taken off the end of samples only the sound effects play, for the song to fit (<see cref="MusicLayout.Shorten"/>).</summary>
+    public int Shortened { get; init; }
 }
 
 /// <summary>What stays in ARAM whatever song plays: uploaded once at power-on.</summary>
 /// <param name="Ram">Engine, effects, the global-song table and the global songs (the rest zero).</param>
 /// <param name="LocalBase">Where a local song's sample directory goes: the page after all that.</param>
 /// <param name="EchoDelay">The longest echo delay a global song asks for: its buffer must be free whatever local song is in.</param>
-/// <param name="Resident">Samples that stay in ARAM (AddmusicK's "important" ones), by their bytes: where each starts. A song's
-/// directory points at these instead of uploading them again.</param>
+/// <param name="Resident">Samples that stay in ARAM, by their bytes: where each starts. A song's directory points at these instead
+/// of uploading them again.</param>
 public sealed record BaseImage(byte[] Ram, int LocalBase, int EchoDelay, IReadOnlyList<MmlDiagnostic> Problems,
     IReadOnlyDictionary<string, int>? Resident = null)
 {
     public bool Ok => Problems.Count == 0;
     internal bool GlobalsDisableEcho { get; init; }
+    /// <summary>The places in a song's sample table the sound effects play from: those samples go up with a song that names them or not.</summary>
+    internal IReadOnlySet<int> EffectSamples { get; init; } = new HashSet<int>();
 
     /// <summary>The key a sample's bytes are known by in <see cref="Resident"/>.</summary>
     public static string Key(byte[] brr) => Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(brr));
@@ -42,6 +46,8 @@ public sealed record BaseImage(byte[] Ram, int LocalBase, int EchoDelay, IReadOn
 /// </code>
 /// The part up to LocalBase goes in at power-on (Base); a local song's part goes in when it is asked for (Local). A song's
 /// samples are its groups' (in order) then its own. Global songs keep their directories across local uploads.
+/// A sample neither the song nor a sound effect plays takes no room: its place in the directory is kept, its data left out. So
+/// AddmusicK's "!" (always upload this one, for the effects) is not needed here and is only kept for export.
 /// </summary>
 public static class MusicLayout
 {
@@ -84,7 +90,9 @@ public static class MusicLayout
         at += 1 + GlobalEntrySize * globals.Count;
         if (at >= ram.Length) return Overflow();
         var placed = new Dictionary<string, int>();
-        var pages = new Dictionary<string, byte>();
+        var effects = sfx?.Samples ?? new HashSet<int>();
+        // Songs with the same samples share one directory, so it needs what any of them plays.
+        var directories = new Dictionary<string, (List<(string Name, byte[] Data)> Samples, HashSet<int> Used, List<int> Entries)>();
         int delay = 0;
         bool globalsDisableEcho = true;
         for (int i = 0; i < globals.Count; i++)
@@ -104,32 +112,35 @@ public static class MusicLayout
             globalsDisableEcho &= (compiled.EchoDisabled ?? song.OptionOrder.Contains("amk109hotpatch")) && !echo.UsesEcho;
 
             var problems = new List<MmlDiagnostic>();
-            var (samples, _) = Samples(song, groupSamples, sample ?? (_ => null), problems);
+            var samples = Samples(song, groupSamples, sample ?? (_ => null), problems);
             if (problems.Count > 0) return new([], 0, 0, problems.Select(d => d with { Message = $"global song {number:X2}: {d.Message}" }).ToList());
+            string key = string.Concat(samples.Select(s => BaseImage.Key(s.Data)));
+            if (!directories.TryGetValue(key, out var shared)) directories[key] = shared = (samples, [.. effects], []);
+            shared.Used.UnionWith(compiled.UsedSamples ?? new HashSet<int>());
+            shared.Entries.Add(e);
+        }
+        foreach (var (samples, used, entries) in directories.Values)
+        {
             var directory = new byte[4 * samples.Count];
             for (int j = 0; j < samples.Count; j++)
             {
+                if (!used.Contains(j)) continue;
                 var data = samples[j].Data;
                 if (!PlaceResident(data, out int start)) return Overflow();
                 WriteEntry(directory, j * 4, start, start + (data[0] | data[1] << 8));
             }
-            string key = Convert.ToBase64String(directory);
-            if (!pages.TryGetValue(key, out byte page))
-            {
-                at = (at + 255) & ~255;
-                if (at + directory.Length >= ram.Length) return Overflow();
-                pages[key] = page = (byte)(at >> 8);
-                directory.CopyTo(ram, at);
-                at += directory.Length;
-            }
-            ram[e + 5] = page;
+            at = (at + 255) & ~255;
+            if (at + directory.Length >= ram.Length) return Overflow();
+            foreach (int e in entries) ram[e + 5] = (byte)(at >> 8);
+            directory.CopyTo(ram, at);
+            at += directory.Length;
         }
         foreach (var brr in resident ?? [])
             if (!PlaceResident(brr, out _)) return Overflow();
         int localBase = (at + 255) & ~255;
         if (localBase >= 0xFF00) return Overflow();
         return new BaseImage(ram, localBase, delay, [], resident is null && globals.Count == 0 ? null : placed)
-            { GlobalsDisableEcho = globalsDisableEcho };
+            { GlobalsDisableEcho = globalsDisableEcho, EffectSamples = effects };
 
         bool PlaceResident(byte[] data, out int start)
         {
@@ -158,7 +169,7 @@ public static class MusicLayout
         var empty = new AramImage([], 0, 0, 0, 0, 0, 0, problems);
         if (problems.Count > 0) return empty;
 
-        var (brrs, groupCount) = Samples(song, groupSamples, sample, problems);
+        var brrs = Samples(song, groupSamples, sample, problems);
         if (problems.Count > 0) return empty;
 
         var ram = (byte[])b.Ram.Clone();
@@ -170,44 +181,83 @@ public static class MusicLayout
         if (songBase + compiled.Bytes.Length > 0x10000) return empty with { Problems = [new MmlDiagnostic(1, 1, "The song does not fit in ARAM.")] };
         Array.Copy(compiled.Bytes, 0, ram, songBase, compiled.Bytes.Length);
 
-        int at = songBase + compiled.Bytes.Length;
-        for (int i = 0; i < brrs.Count; i++)
-        {
-            var data = brrs[i].Data;
-            int len = data.Length - 2;
-            if (b.Resident is not null && i < groupCount && compiled.UsedSamples?.Contains(i) == false
-                && !b.Resident.ContainsKey(BaseImage.Key(data)))
-            {
-                // A group's sample that is neither important (resident) nor named: no data, its entry where the next one starts, as
-                // AddmusicK leaves it. (Without a resident set nothing says what is important, so everything goes up.)
-                WriteEntry(ram, dir + 4 * i, at, at);
-                continue;
-            }
-            if (b.Resident?.TryGetValue(BaseImage.Key(data), out int start) != true)
-            {
-                start = at;                                        // the song's own copy, uploaded with it
-                if (start + len <= 0x10000) Array.Copy(data, 2, ram, start, len);
-                at += len;
-            }
-            int loop = start + (data[0] | data[1] << 8);
-            WriteEntry(ram, dir + 4 * i, start, loop);
-        }
-
         var echo = EchoSettings(song);
         int delay = Math.Max(echo.Delay, b.EchoDelay);
         // A zero delay still writes at $FF00 unless every song here disables echo.
         bool disabled = b.GlobalsDisableEcho && (compiled.EchoDisabled ?? song.OptionOrder.Contains("amk109hotpatch")) && !echo.UsesEcho;
         int echoStart = delay == 0 && !disabled ? 0xFF00 : 0x10000 - delay * 0x800;
+        int at = Place(), shortened = 0;
+        if (at > echoStart && Shorten(brrs, compiled.UsedSamples, b, at - echoStart))
+        {
+            shortened = at;
+            shortened -= at = Place();
+        }
         if (at > echoStart)
             return empty with { Problems = [new MmlDiagnostic(1, 1, $"Echo buffer exceeded total space in ARAM. (The song and its samples end at ${at:X4}; the echo buffer starts at ${echoStart:X4}.)")] };
 
         ram[SongInfo] = (byte)songBase; ram[SongInfo + 1] = (byte)(songBase >> 8);
         ram[SongInfo + 2] = (byte)compiled.InstrumentTable; ram[SongInfo + 3] = (byte)(compiled.InstrumentTable >> 8);
         ram[SongInfo + 4] = (byte)(dir >> 8);
-        return new AramImage(ram, songBase, compiled.InstrumentTable, dir >> 8, at, delay, echoStart - at, []);
+        return new AramImage(ram, songBase, compiled.InstrumentTable, dir >> 8, at, delay, echoStart - at, []) { Shortened = shortened };
+
+        // The samples after the song and their directory; returns where they end.
+        int Place()
+        {
+            int at = songBase + compiled.Bytes.Length;
+            Array.Clear(ram, at, ram.Length - at);
+            var placed = new Dictionary<string, int>(b.Resident ?? new Dictionary<string, int>());
+            for (int i = 0; i < brrs.Count; i++)
+            {
+                var data = brrs[i].Data;
+                string key = BaseImage.Key(data);
+                if (!placed.TryGetValue(key, out int start))
+                {
+                    start = at;
+                    if (compiled.UsedSamples?.Contains(i) == false && !b.EffectSamples.Contains(i))
+                    {
+                        WriteEntry(ram, dir + 4 * i, at, at);      // nothing plays it: no data, its entry where the next one starts
+                        continue;
+                    }
+                    int len = data.Length - 2;
+                    if (start + len <= 0x10000) Array.Copy(data, 2, ram, start, len);
+                    at += len;
+                    placed[key] = start;
+                }
+                WriteEntry(ram, dir + 4 * i, start, start + (data[0] | data[1] << 8));
+            }
+            return at;
+        }
     }
 
-    private static (List<(string Name, byte[] Data)> Samples, int GroupCount) Samples(MmlSong song,
+    /// <summary>Takes <paramref name="over"/> bytes off the ends of samples only the sound effects play, or returns false. Songs are
+    /// written for AddmusicK's "optimized" samples, half the size of SMW's own and not ours to ship: without this, one that fills
+    /// ARAM there does not fit here. Only samples that end rather than loop, the longest first, and none to under half.</summary>
+    private static bool Shorten(List<(string Name, byte[] Data)> brrs, IReadOnlySet<int>? used, BaseImage b, int over)
+    {
+        if (used is null) return false;
+        var kept = brrs.Where((_, i) => used.Contains(i)).Select(s => BaseImage.Key(s.Data)).Concat(b.Resident?.Keys ?? []).ToHashSet();
+        var cuts = brrs.Select((s, i) => (s.Data, Index: i))
+            .Where(s => b.EffectSamples.Contains(s.Index) && (s.Data[^9] & 3) == 1 && !kept.Contains(BaseImage.Key(s.Data)))
+            .GroupBy(s => BaseImage.Key(s.Data))
+            .Select(g => (g.First().Data, Places: g.Select(s => s.Index).ToList(), Blocks: (g.First().Data.Length - 2) / 9)).ToList();
+        for (; over > 0; over -= 9)
+        {
+            int longest = -1;
+            for (int i = 0; i < cuts.Count; i++)
+                if (cuts[i].Blocks * 18 > cuts[i].Data.Length + 7 && (longest < 0 || cuts[i].Blocks > cuts[longest].Blocks)) longest = i;
+            if (longest < 0) return false;
+            cuts[longest] = cuts[longest] with { Blocks = cuts[longest].Blocks - 1 };
+        }
+        foreach (var (data, places, blocks) in cuts)
+        {
+            var cut = data[..(2 + 9 * blocks)];
+            cut[^9] |= 1;                                              // the new last block ends it
+            foreach (int i in places) brrs[i] = (brrs[i].Name, cut);
+        }
+        return true;
+    }
+
+    internal static List<(string Name, byte[] Data)> Samples(MmlSong song,
         Func<string, IReadOnlyList<byte[]>?> groupSamples, Func<string, byte[]?> sample, List<MmlDiagnostic> problems)
     {
         // The samples, in the order the compiler numbers them.
@@ -218,7 +268,6 @@ public static class MusicLayout
             if (groupSamples(g) is not { } list) { problems.Add(new MmlDiagnostic(1, 1, $"There is no sample group \"{g}\".")); continue; }
             brrs.AddRange(list.Select((b, i) => ($"{g} {i}", b)));
         }
-        int groupCount = brrs.Count;
         foreach (var name in song.Samples)
         {
             var data = (song.Path is { Length: > 0 } p ? sample(p.TrimEnd('/') + "/" + name) : null) ?? sample(name);
@@ -228,7 +277,7 @@ public static class MusicLayout
         foreach (var (name, data) in brrs)
             if (data.Length < 11 || (data.Length - 2) % 9 != 0) problems.Add(new MmlDiagnostic(1, 1, $"\"{name}\" is not a BRR sample (its length is not 2 + a multiple of 9)."));
         if (brrs.Count > 256) problems.Add(new(1, 1, "The song uses more than 256 samples."));
-        return (brrs, groupCount);
+        return brrs;
     }
 
     public static int EchoDelay(MmlSong song) => EchoSettings(song).Delay;

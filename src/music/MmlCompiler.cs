@@ -61,6 +61,7 @@ public static class MmlCompiler
                 case InstrumentCmd i: Instrument(i.Number); break;
                 case HexCmd { Bytes: [0xDA, var n, ..] }: Instrument(n); break;
                 case HexCmd { Bytes: [0xF3, var index, ..] }: used.Add(index); break;
+                case HexCmd { Bytes: [0xF6, var register, var index] } when (register & 0x8F) == 0x04: used.Add(index); break;   // SRCN itself
                 case SampleLoadCmd load: used.Add(song.SampleIndex(load.Sample, groupBase)); break;
             }
         });
@@ -193,9 +194,8 @@ public static class MmlCompiler
     /// channel, or a label that may be another channel's).</summary>
     private sealed record Call(bool InSub, int Owner, int Offset, int Sub, int Label, Cmd At);
 
-    /// <summary>What AddmusicK keeps across the whole song: for loop bodies the transposition (h) they use, whether one was set, and
-    /// the loop defined last, which <c>*</c> recalls from any channel (measured).</summary>
-    private sealed class LoopState { public int Tune; public bool TuneSet; public (int Ch, int Sub) Last = (-1, -1); public int Recalls; }
+    /// <summary>What AddmusicK keeps across the whole song: the loop defined last, which <c>*</c> recalls from any channel (measured).</summary>
+    private sealed class LoopState { public (int Ch, int Sub) Last = (-1, -1); public int Recalls; }
 
     /// <summary>One channel's bytes: the main stream, then its subroutines, with the places that call them still to be filled in.</summary>
     private sealed class ChannelOut(int index, List<byte> main, List<List<byte>> subs, List<(int Line, int Col)> subAt, List<Call> calls, int? introAt, bool noLoop)
@@ -509,7 +509,7 @@ public static class MmlCompiler
                 RestCmd => 0xC7,
                 _ => 0xC6,
             };
-            if (head is NoteCmd) pendingPercussion = -1;
+            if (head is NoteCmd && (channelIndex < 6 || song.AmkVersion == 0)) pendingPercussion = -1;    // #amk: 6 and 7 repeat it until the next @ (measured)
             if (buf.Slide)
             {
                 // The note before bent into this one: over the length last written (nothing, after a loop or an intro), to where this one is.
@@ -554,21 +554,19 @@ public static class MmlCompiler
             return r;
         }
 
-        /// <summary>A loop's body, compiled into a subroutine. Its notes use the loops' own transposition (h, kept from loop to loop and apart from the
-        /// text's), and what the body does to the instrument and a pending percussion hit is undone once it ends; octave, default length and quantisation
-        /// carry in and out, as they do through the text.</summary>
+        /// <summary>A loop's body, compiled into a subroutine. What it does to the instrument and a pending percussion hit is undone once it ends; octave,
+        /// default length, quantisation and transposition carry in and out, as they do through the text. (AddmusicK 1.0.5 kept one more transposition
+        /// for all loops. The versions since do not, and songs count on it: measured on their authors' .spcs.)</summary>
         private int Subroutine(List<Cmd> body, bool triplet, Cmd at)
         {
             subAt.Add((at.Line, at.Column));
-            var (savedTune, savedSet, savedInstrument, savedPercussion) = (tune, tuneSet, instrument, pendingPercussion);
-            (tune, tuneSet) = (loopState.Tune, loopState.TuneSet);   // the loops' own transposition, which carries from one loop to the next
+            var (savedInstrument, savedPercussion) = (instrument, pendingPercussion);
             var sub = new Buf(subs.Count);
             subs.Add(sub.Bytes);
             Sequence(body, sub, triplet);
             sub.Bytes.Add(0x00);
             loopState.Last = (channelIndex, sub.Sub);
-            (loopState.Tune, loopState.TuneSet) = (tune, tuneSet);
-            (tune, tuneSet, instrument, pendingPercussion) = (savedTune, savedSet, savedInstrument, savedPercussion);
+            (instrument, pendingPercussion) = (savedInstrument, savedPercussion);
             return sub.Sub;
         }
 

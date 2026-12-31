@@ -10,6 +10,20 @@ public static class SmwSound
     public const int SampleStream = 0x0F8000;
     private const int SampleDirectory = 0x8000, SampleCount = 20;
 
+    /// <summary>What AddmusicK's library calls those samples, in order. Songs name them as default/... or optimized/...</summary>
+    internal static readonly string[] StockNames =
+    [
+        "00 SMW @0.brr", "01 SMW @1.brr", "02 SMW @2.brr", "03 SMW @3.brr", "04 SMW @4.brr", "05 SMW @8.brr", "06 SMW @22.brr",
+        "07 SMW @5.brr", "08 SMW @6.brr", "09 SMW @7.brr", "0A SMW @9.brr", "0B SMW @10.brr", "0C SMW @13.brr", "0D SMW @14.brr",
+        "0E SMW @29.brr", "0F SMW @21.brr", "10 SMW @12.brr", "11 SMW @17.brr", "12 SMW @15.brr", "13 SMW Thunder.brr",
+    ];
+
+    /// <summary>Which of SMW's samples a path in AddmusicK's library names, or -1. Its optimized/ files are shortened copies that are
+    /// not ours to ship, so SMW's own stands in: the same pitch, more bytes.</summary>
+    internal static int StockIndex(string path)
+        => path.Split('/') is [.., var folder, var file] && folder.ToLowerInvariant() is "default" or "optimized"
+           ? Array.FindIndex(StockNames, n => n.Equals(file, StringComparison.OrdinalIgnoreCase)) : -1;
+
     /// <summary>The ARAM the upload stream at <paramref name="snes"/> fills: blocks of length, destination and data, ended by a
     /// length of 0. The stream runs on through bank boundaries as the file does (LoROM banks are contiguous there).</summary>
     public static byte[] Upload(Rom rom, int snes)

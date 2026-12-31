@@ -119,6 +119,27 @@ public static class SfxCompiler
 /// <summary>A set of sound effects ready to place: SMW's effect instruments, and each port's effects by number (null: none).</summary>
 public sealed record SoundEffects(byte[] Instruments, IReadOnlyList<byte[]?> Port1DF9, IReadOnlyList<byte[]?> Port1DFC)
 {
+    /// <summary>The places in the playing song's sample table these effects play from. The jump and $1DFA $04 are the engine's own
+    /// (main.asm's JumpSfx and Sfx1DFA04) and use instruments 8 and 7. Any $DA counts, so a parameter that happens to be $DA keeps a sample too many.</summary>
+    internal IReadOnlySet<int> Samples
+    {
+        get
+        {
+            var used = new HashSet<int>();
+            void Add(int instrument)
+            {
+                int srcn = 9 * instrument + 4;                    // nine bytes each, the fifth the sample
+                if (srcn < Instruments.Length) used.Add(Instruments[srcn]);
+            }
+            Add(7);
+            Add(8);
+            foreach (var b in Port1DF9.Concat(Port1DFC).OfType<byte[]>())
+                for (int i = 0; i + 1 < b.Length; i++)
+                    if (b[i] == 0xDA) Add(b[i + 1] < 0x80 || i + 2 == b.Length ? b[i + 1] : b[i + 2]);     // $DA n, or $DA noise n
+            return used;
+        }
+    }
+
     /// <summary>The block at <paramref name="at"/>: instruments, the $1DF9 table, the $1DFC table, then the data (an effect that is
     /// the same array as another, a <c>*</c> in the list, shares its bytes). Its <c>SfxInfo</c> is what the engine reads at $03F5.</summary>
     public (byte[] Block, byte[] Info) Place(int at)

@@ -107,14 +107,10 @@ public class MmlTests
         { "#amk 2\n#option dividetempo 3\n#0 c5.", "9323FF008D23A3230000000000000000000000000000F408FA0400137FA400" },
         { "#amk 2\n#0 c4 c16 r16 r8 c16 r16 r8", "9323FF008D23A3230000000000000000000000000000F408FA0400307FA40CA424C70CA424C700" },
         { "#amk 2\n#0 c4 $DD $20 $33 $9B ^6 c4", "9323FF008D23A3230000000000000000000000000000F408FA0400307FA4DD20339B20C630A400" },
-        { "#amk 2\n#0 h5 c8 [c8]2 c8", "9323FF008D23A3230000000000000000000000000000F408FA0400187FA9E9B32302187FA900187FA400" },
-        { "#amk 2\n#0 [h5 c8]2 c8", "9323FF008D23A3230000000000000000000000000000F408FA0400E9B02302187FA400187FA900" },
-        { "#amk 2\n#0 [h5 w68]2 c8 [c8]2", "9323FF008D23A3230000000000000000000000000000F408FA0400E9B42302187FA4E9B7230200E04400187FA900" },
         { "#amk 2\n#0 @15 c8 [c8]2 c8", "9323FF008D23A3230000000000000000000000000000F408FA0400DA0F187F9CE9B52302187F9C00187F9C00" },
         { "#amk 2\n#0 [@15 c8]2 c8", "9323FF008D23A3230000000000000000000000000000F408FA0400E9B02302187FA400DA0F187F9C00" },
         { "#amk 2\n#0 h5 @15 c8", "9323FF008D23A3230000000000000000000000000000F408FA0400DA0F187FA900" },
         { "#amk 2\n#0 @10 c8 h-5 c8", "9323FF008D23A3230000000000000000000000000000F408FA0400DA0A187F9E9F00" },
-        { "#amk 2\n#0 @15 [h5 c8]2 c8 [c8]2 c8", "9323FF008D23A3230000000000000000000000000000F408FA0400DA0FE9B92302187F9CE9BD2302187F9C00187FA900187FA900" },
         { "#amk 2\n#0 @21 [c8 d8]2 e8", "9323FF008D23A3230000000000000000000000000000F408FA0400E9B02302187FD000187FD0A600" },
         { "#amk 2\n#0 [@21 c8]2 c8", "9323FF008D23A3230000000000000000000000000000F408FA0400E9B02302187FA400187FD000" },
         { "#amk 2\n#0 @21 [[c8 d4]]2", "9323FF008D23A3230000000000000000000000000000F408FA0400E600187FD030A6E60100" },
@@ -129,7 +125,6 @@ public class MmlTests
         { "#amk 2\n#0 c4 & [d8]2 e4", "9323FF008D23A3230000000000000000000000000000F408FA0400307FA4E9B72302DD0000A8307FA800187FA600" },
         { "#amk 2\n#0 [c8]2\n#1 (1)[d8]2\n#2 (1)3", "9323FF008D23A323AD23B22300000000000000000000F408FA0400E9B7230200E9BB230200E9BB230300187FA400187FA600" },
         { "#amk 2\n#0 (1)[c8]2 (1) [d8]3", "9323FF008D23A3230000000000000000000000000000F408FA0400E9B52302E9B52301E9B9230300187FA400187FA600" },
-        { "#amk 2\n#0 o1\n#1 c4", "9323FF008D23A323A923000000000000000000000000F408FA040000307FA400" },
         { "#amk 2\n#0 c4 r8 r8 r4", "9323FF008D23A3230000000000000000000000000000F408FA0400307FA460C700" },
         { "#amk 2\n#0 ^8 ^8 c8", "9323FF008D23A3230000000000000000000000000000F408FA0400307FC618A400" },
         { "#amk 2\n#option noloop\n#0 c4 / d4", "9323A3230000B3230000000000000000000000000000BB230000000000000000000000000000F408FA0400307FA430A600" },
@@ -145,13 +140,47 @@ public class MmlTests
         { "#amk 2\n#0 c4 [d8 ^8]2 e8", "9323FF008D23A3230000000000000000000000000000F408FA0400307FA4E9B32302187FA800307FA600" }
     };
 
+    /// <summary>Where the versions after 1.0.5 differ from it, as the songs made with them count on (measured on their authors' .spcs):
+    /// loops share the channel's transposition, and the octave and default length go on from channel to channel.</summary>
+    public static readonly TheoryData<string, string> Newer = new()
+    {
+        { "#amk 2\n#0 h5 c8 [c8]2 c8", "9323FF008D23A3230000000000000000000000000000F408FA0400187FA9E9B32302187FA900187FA900" },
+        { "#amk 2\n#0 [h5 c8]2 c8", "9323FF008D23A3230000000000000000000000000000F408FA0400E9B02302187FA900187FA900" },
+        { "#amk 2\n#0 [h5 w68]2 c8 [c8]2", "9323FF008D23A3230000000000000000000000000000F408FA0400E9B42302187FA9E9B7230200E04400187FA900" },
+        { "#amk 2\n#0 @15 [h5 c8]2 c8 [c8]2 c8", "9323FF008D23A3230000000000000000000000000000F408FA0400DA0FE9B92302187FA9E9BD2302187FA900187FA900187FA900" },
+        { "#amk 2\n#0 o1\n#1 c4", "9323FF008D23A323A923000000000000000000000000F408FA040000307F8000" },
+    };
+
     [Theory]
     [MemberData(nameof(Golden))]
+    [MemberData(nameof(Newer))]
     public void a_song_compiles_to_the_bytes_addmusick_makes(string mml, string expected)
     {
         var r = Compile(mml);
         Assert.True(r.Ok, string.Join("; ", r.Diagnostics));
         Assert.Equal(expected.ToUpperInvariant(), Hex(r.Bytes));
+    }
+
+    [Theory]
+    [InlineData("#amk 4\nl16\n#1 c d\n#0 e", "#amk 4\n#1 l16 c d\n#0 l16 e")]                       // from before the first channel
+    [InlineData("#amk 2\n#0 l4 o5 c >\n#1 d", "#amk 2\n#0 l4 o5 c >\n#1 l4 o6 d")]                    // and from the one before
+    [InlineData("#amk 2\n#6 @21 c4 d4 [e4]2 @0 c4", "#amk 2\n#6 @21 c4 @21 d4 [@21 e4]2 @0 c4")]     // 6 and 7 repeat a drum
+    [InlineData("#amk 4\n#0 c4 $DD $00 $0C d4 e4", "#amk 4\n#0 c4 $DD $00 $0C d e4")]                // a bend target's length is not used
+    [InlineData("#amk 4\n#0 c4 \u00B4 d4", "#amk 4\n#0 c4 d4")]                                      // a stray accent
+    [InlineData("#amk 2\n(!1)[v9]\n#0 (!1,2,=3) c4", "#amk 2\n(!1)[v9]\n#0 (!1,2,64) c4")]           // ticks for a remote call
+    public void a_song_compiles_like_its_longhand(string mml, string longhand)
+    {
+        var (a, b) = (Compile(mml), Compile(longhand));
+        Assert.True(a.Ok && b.Ok, string.Join("; ", a.Diagnostics.Concat(b.Diagnostics)));
+        Assert.Equal(Hex(b.Bytes), Hex(a.Bytes));
+    }
+
+    [Fact]
+    public void amk_1_gain_becomes_remote_code_as_addmusick_makes_it()
+    {
+        string bytes = Hex(Compile("#amk 1\n#0 $FC $08 $B3 c4 $FC $00 $00 c4 $FA $05 $B3 c4").Bytes);
+        Assert.Matches("FC....FF00FC....0208307FA4FC00000000A4FC....FF00FC....0300A400", bytes);
+        Assert.EndsWith("F40900FA01B300", bytes);
     }
 
     [AmkFact]
