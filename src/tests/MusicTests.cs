@@ -246,6 +246,19 @@ public class MusicTests
         Assert.Equal("added C.txt" + Differs + "kit/horn.brr", Import("C.txt", "kit/horn.brr", 2, "#samples { #kit }", "#kit"));
         Assert.Equal("added D.txt" + Differs + "kit/horn.brr", Import("D.txt", "horn.brr", 2, "#path \"kit\"\n#samples { \"horn.brr\" }", "#none"));
         Assert.Equal("added E.txt" + Differs + "#optimized", Import("E.txt", "kit/horn.brr", 1, "#samples { #optimized }", "#optimized"));
+        Assert.Equal("added F.txt" + Differs + "#kit", Import("F.txt", "kit/HORN.brr", 1, "#samples { #kit }", "#kit { \"kit/HORN.brr\" }\n;"));
+
+        // A pack's own copy of one of SMW's samples does not become every song's.
+        string stock = string.Concat(SmwSound.StockNames.Select(n => $"\"default/{n}\" "));
+        string pack = Temp(), thunder = "default/" + SmwSound.StockNames[0x13];
+        Directory.CreateDirectory(Path.Combine(pack, "default"));
+        File.WriteAllBytes(Path.Combine(pack, thunder), [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+        File.WriteAllText(Path.Combine(pack, "Sample Group.txt"), $"#default {{ {stock}}}\n");
+        File.WriteAllText(Path.Combine(pack, "G.txt"), "#amk 2\n#samples { #default }\n#0 @0 c4\n");
+        byte[] Ram() => MusicInsert.Spc(s.Rom!, s.Project!.Data, "x", "#amk 2\n#0 @0 c4").Spc!.Ram;
+        var before = Ram();
+        Assert.Equal("added G.txt" + Differs + thunder, s.ImportSongFile(Path.Combine(pack, "G.txt"), out _));
+        Assert.Equal(before, Ram());
     }
 
     [Theory]
@@ -261,13 +274,15 @@ public class MusicTests
     }
 
     [Theory]
-    [InlineData("horn.brr", "./horn.brr")]
-    [InlineData("../kit/horn.brr", "kit/horn.brr")]
-    public void a_songs_own_sample_named_another_way_is_kept_in_aram(string declared, string name)
+    [InlineData("", "horn.brr", "./horn.brr")]
+    [InlineData("", "../kit/horn.brr", "kit/horn.brr")]
+    [InlineData("#path \"kit\"\n", "horn.brr", "../kit/horn.brr")]
+    public void a_songs_own_sample_named_another_way_is_kept_in_aram(string path, string declared, string name)
     {
-        var song = MusicInsert.ParseSong($"#amk 2\n#samples {{ #default \"{declared}\" }}\n#instruments {{ \"{name}\" $FF $E0 $B8 $04 $00 }}\n#0 @30 c4", null);
+        var song = MusicInsert.ParseSong($"#amk 2\n{path}#samples {{ #default \"{declared}\" }}\n#instruments {{ \"{name}\" $FF $E0 $B8 $04 $00 }}\n#0 @30 c4", null);
         var r = MmlCompiler.CompileForEditor(song, 0x238D);
         Assert.True(r.Ok, string.Join("; ", r.Diagnostics));
+        Assert.Equal(PulsarCompiler.Available, r.CompiledByPulsar);
         Assert.Equal(20, r.Bytes[6]);
         Assert.Contains(20, r.UsedSamples!);
     }

@@ -62,6 +62,7 @@ public static class MmlCompiler
                 case HexCmd { Bytes: [0xDA, var n, ..] }: Instrument(n); break;
                 case HexCmd { Bytes: [0xF3, var index, ..] }: used.Add(index); break;
                 case HexCmd { Bytes: [0xF6, var register, var index] } when (register & 0x8F) == 0x04: used.Add(index); break;   // SRCN itself
+                case HexCmd { Bytes: [0xF4, 0x09] }: Instrument(0); break;                 // back to the instrument: 0 if only $F3 came before
                 case SampleLoadCmd load: used.Add(song.SampleIndex(load.Sample, groupBase)); break;
             }
         });

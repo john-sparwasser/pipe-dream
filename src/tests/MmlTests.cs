@@ -165,6 +165,7 @@ public class MmlTests
     [InlineData("#amk 4\nl16\n#1 c d\n#0 e", "#amk 4\n#1 l16 c d\n#0 l16 e")]                       // from before the first channel
     [InlineData("#amk 2\n#0 l4 o5 c >\n#1 d", "#amk 2\n#0 l4 o5 c >\n#1 l4 o6 d")]                    // and from the one before
     [InlineData("#am4\n#0 o5 l4 c\n#1 d", "#am4\n#0 o5 l4 c\n#1 o4 l8 d")]                             // not in an older song
+    [InlineData("#0 o5 l4 c\n#1 d\n#am4", "#0 o5 l4 c\n#1 o4 l8 d\n#am4")]                             // wherever it says it is one
     [InlineData("#am4\n#0 h2 [c4]2 d4", "#am4\n#0 [c4]2 h2 d4")]                                      // whose loops have an h of their own
     [InlineData("#amk 2\n#0 o5 l4 c\n#1 o4 l8 d\n#0 e", "#amk 2\n#0 o5 l4 c\n#1 o4 l8 d\n#0 o4 l8 e")]     // back in one that set its own
     [InlineData("#spc { #comment \"not #amk 1\" }\n#6 @21 c4 $FC $01 $02 $03 $04\n#amk 2", "#amk 2\n#6 @21 c4 $FC $01 $02 $03 $04")]
@@ -198,6 +199,7 @@ public class MmlTests
         Assert.Equal([0], Used("#0 [c4]2 @1 c4 #1 @1 c4").Except([1]));
         Assert.Equal([1], Used("#0 v200 [@1 c4]2 #1 $DA $01 c4"));
         Assert.Empty(Used("#0 r4"));
+        Assert.Equal([0, 1], Used("#0 $F3 $01 $04 c4 $F4 $09 d4").Order());           // $F4 $09: the instrument again
     }
 
     [Fact]

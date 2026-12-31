@@ -250,9 +250,7 @@ public static class MusicInsert
     /// <summary>The files of a sample group: the project's when it has them all, else AddmusicK's own three.</summary>
     internal static string[]? FindGroup(MusicState? music, string name)
     {
-        var group = music?.Groups.FirstOrDefault(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        if (group is not null && group.Samples.All(e => music!.Samples.ContainsKey(AmkImport.Normal(e.Path)) || IsStockSample(e.Path)))
-            return [.. group.Samples.Select(e => e.Path)];
+        if (OwnGroup(music, name) is { } own) return own;
         return name.ToLowerInvariant() switch
         {
             "default" or "optimized" => [.. SmwSound.StockNames.Select(n => $"{name.ToLowerInvariant()}/{n}")],
@@ -261,8 +259,24 @@ public static class MusicInsert
         };
     }
 
-    private static Func<string, IReadOnlyList<byte[]>?> Groups(MusicState m, List<byte[]> stock)
-        => name => FindGroup(m, name)?.Select(file => Samples(m, stock)(file)!).ToList();
+    /// <summary>The files of a group the project itself has, all of them; null for one of AddmusicK's.</summary>
+    internal static string[]? OwnGroup(MusicState? music, string name)
+    {
+        var group = music?.Groups.FirstOrDefault(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return group is not null && group.Samples.All(e => music!.Samples.ContainsKey(AmkImport.Normal(e.Path)) || IsStockSample(e.Path))
+            ? [.. group.Samples.Select(e => e.Path)] : null;
+    }
+
+    /// <summary>A group's samples. AddmusicK's own groups are SMW's from the ROM, whatever a song brought along under such a name: every
+    /// other song plays them.</summary>
+    private static Func<string, IReadOnlyList<byte[]>?> Groups(MusicState m, List<byte[]> stock) => name =>
+    {
+        var sample = Samples(OwnGroup(m, name) is null ? new MusicState() : m, stock);
+        return FindGroup(m, name)?.Select(file => sample(file)!).ToList();
+    };
+
+    /// <summary>SMW's own sample of this name, or null.</summary>
+    internal static byte[]? StockSample(Rom rom, string name) => Samples(new MusicState(), SmwSound.StockSamples(rom))(name);
 
     /// <summary>A song as an .spc, laid out with the project's samples, effects and global songs as the build lays a local song out: the
     /// engine at its start and port 2 asking for the song, so a player boots it as the game would. ID666 tags from its #SPC block and

@@ -274,7 +274,7 @@ public static class MmlParser
                 bool resumed = song.Channels[n] is { Count: > 0 };         // one that has set its own keeps them unless told
                 if (resumed) song.Channels[n]!.Add(new ResumeCmd(dLine, dCol));
                 song.Channels[n] ??= new List<Cmd>();
-                carry = !song.Am4 && !song.Amm && (resumed || octave != 4 || defaultTicks != 24);
+                carry = !legacy && (resumed || octave != 4 || defaultTicks != 24);
                 return;
             }
             string word = ReadWord().ToLowerInvariant();

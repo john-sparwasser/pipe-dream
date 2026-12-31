@@ -109,10 +109,9 @@ public sealed class MmlSong
     {
         int index = Samples.IndexOf(name);
         // However a song gets to a file ("./x", "../optimized/x" beside its #path folder), it is the one.
-        string file = AmkImport.Normal(name);
-        if (index < 0) index = Samples.FindIndex(s => AmkImport.Normal(s).Equals(file, StringComparison.OrdinalIgnoreCase));
+        string file = AmkImport.Normal(name), path = AmkImport.Normal(Path + "/" + name);
+        if (index < 0) index = Samples.FindIndex(s => AmkImport.Normal(Path + "/" + s).Equals(path, StringComparison.OrdinalIgnoreCase));
         if (index >= 0) return groupBase + index;
-        string path = AmkImport.Normal(Path + "/" + name);
         int offset = 0;
         foreach (string group in SampleGroups)
         {

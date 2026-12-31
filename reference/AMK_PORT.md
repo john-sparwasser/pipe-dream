@@ -147,7 +147,7 @@ info at `$03F0` (song, instrument table, directory page), the sample directory o
 then its own, the compiler's numbering), and the echo buffer at the top for the song's longest delay, refusing a song that runs
 into it with AMK's error. `music/SmwSound.cs` reads SMW's 20 samples from the ROM's own upload at `$0F8000` (byte for byte AMK's
 `samples/default/*.brr`), so no AMK folder is needed for them. `MusicLayoutTests` checks every custom instrument's sample in dv,
-ek and ct against AMK's ARAM. Only samples that the song or a sound effect plays are uploaded, and the same bytes once; `!` changes
+ek and ct against AMK's ARAM. Only samples that the song or a sound effect plays, or that `#instruments` names, are uploaded, and the same bytes once; `!` changes
 nothing here and is kept for export. The effects' samples stay in ARAM between songs. A song that needs their room is laid out over
 them, and then the other local songs bring them back. AMK's `#optimized` samples are half the size of SMW's own, which stand in for
 them here, and our engine is about 1.5 KB bigger: a song that still does not fit has the ends of one-shot samples that only effects

@@ -105,6 +105,12 @@ public class MusicSnesTests(Xunit.Abstractions.ITestOutputHelper log)
             if (song != 0x05) local = song;
             cpu.Ram7E[0x1DFB] = song;
             Frames(cpu, spc, r.Labels["Nmi"], 120);
+            if (local != 0)                                                                 // laid out as the preview is
+            {
+                string name = p.Music.SongList.Single(s => s.Number == local).Path;
+                var preview = MusicInsert.Spc(rom, p, name, p.Music.Songs[name]).Spc!.Ram;
+                Assert.Equal(preview[MusicLayout.SongInfo..(MusicLayout.SongInfo + 5)], spc.Ram[MusicLayout.SongInfo..(MusicLayout.SongInfo + 5)]);
+            }
             foreach (int i in played)
             {
                 int entry = spc.Dsp[0x5D] << 8 | 4 * i, start = spc.Ram[entry] | spc.Ram[entry + 1] << 8;
