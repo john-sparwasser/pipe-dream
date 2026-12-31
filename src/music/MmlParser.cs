@@ -16,7 +16,11 @@ public static class MmlParser
     public static MmlSong Parse(string text)
     {
         var song = new MmlSong { Source = text };
-        var src = Preprocess(text, song.Diagnostics);
+        // Expand macros with the same rules as the native compiler, including nested
+        // definitions. Keep the original source for compilation and diagnostic fallback.
+        var expanded = text.Contains('"') && text.Contains('=') ? PulsarCompiler.TryExpand(text) : null;
+        var src = expanded ?? Preprocess(text, song.Diagnostics);
+        if (Regex.IsMatch(src, @"(?im)^[ \t]*#amk[ \t]*=?[ \t]*4\b")) song.AmkVersion = 4;
         new Parser(src, song).Run();
         return song;
     }
@@ -126,7 +130,7 @@ public static class MmlParser
         [0xDA] = 1, [0xDB] = 1, [0xDC] = 2, [0xDD] = 3, [0xDE] = 3, [0xDF] = 0, [0xE0] = 1, [0xE1] = 2, [0xE2] = 1,
         [0xE3] = 2, [0xE4] = 1, [0xE5] = 3, [0xE6] = 1, [0xE7] = 1, [0xE8] = 2, [0xE9] = 3, [0xEA] = 1, [0xEB] = 3,
         [0xEC] = 3, [0xED] = 2, [0xEE] = 1, [0xEF] = 3, [0xF0] = 0, [0xF1] = 3, [0xF2] = 3, [0xF3] = 2, [0xF4] = 1,
-        [0xF5] = 8, [0xF6] = 2, [0xF8] = 1, [0xF9] = 2, [0xFA] = 2, [0xFB] = -1, [0xFC] = 4,
+        [0xF5] = 8, [0xF6] = 2, [0xF8] = 1, [0xF9] = 2, [0xFA] = 2, [0xFB] = -1, [0xFC] = 4, [0xFD] = 0, [0xFE] = 0,
     };
 
     private sealed class Parser(string src, MmlSong song)
@@ -157,7 +161,7 @@ public static class MmlParser
             while (!Eof)
             {
                 char c = Peek();
-                if (c is ' ' or '\t' or '\r' or '\n') Advance();
+                if (c is ' ' or '\t' or '\r' or '\n' or '|') Advance();
                 else if (c == ';') while (!Eof && Peek() != '\n') Advance();
                 else break;
             }
@@ -228,10 +232,10 @@ public static class MmlParser
 
         // ---- directives ----
 
-        private string ReadWord()
+        private string ReadWord(bool group = false)
         {
             int start = pos;
-            while (char.IsLetterOrDigit(Peek()) || Peek() == '_') Advance();
+            while (char.IsLetterOrDigit(Peek()) || Peek() == '_' || (group && Peek() == '-')) Advance();
             return src[start..pos];
         }
 
@@ -267,9 +271,12 @@ public static class MmlParser
                 case "amk":
                     SkipSpaces();
                     if (Peek() == '=') { Advance(); SkipSpaces(); }
-                    song.AmkVersion = ReadInt() ?? 0; if (song.AmkVersion == 0) Error("Error parsing #amk directive.", dLine, dCol); break;
+                    song.AmkVersion = ReadInt() ?? 0;
+                    if (song.AmkVersion is not (1 or 2 or 4)) Error("Expected #amk 1, 2 or 4.", dLine, dCol);
+                    break;
                 case "am4": song.Am4 = true; break;
                 case "amm": song.Amm = true; break;
+                case "nspcvtable": song.OptionOrder.Add(word); break;
                 case "louder": song.Louder = true; break;
                 case "tempoimmunity":
                     if (channel < 0) { song.TempoImmunity = true; song.OptionOrder.Add(word); }
@@ -345,7 +352,7 @@ public static class MmlParser
                 SkipTrivia();
                 if (Eof) { Error("Missing '}' in #samples.", dLine, dCol); return; }
                 if (Peek() == '}') { Advance(); return; }
-                if (Peek() == '#') { Advance(); song.SampleGroups.Add(ReadWord()); continue; }
+                if (Peek() == '#') { Advance(); song.SampleGroups.Add(ReadWord(group: true)); continue; }
                 if (Peek() == '"') { var s = ReadQuoted(); if (s is not null) song.Samples.Add(s); continue; }
                 Error($"Unexpected character \"{Peek()}\" in #samples."); Advance();
             }
@@ -363,7 +370,7 @@ public static class MmlParser
                 int eLine = line, eCol = col;
                 if (Peek() == '"') sample = ReadQuoted();
                 else if (Peek() == '@') { Advance(); from = ReadInt(); }
-                else if (Peek() == 'n') { Advance(); noise = ReadHex(); }
+                else if (Peek() is 'n' or 'N') { Advance(); noise = ReadHex(); }
                 else { Error($"Unexpected character \"{Peek()}\" in #instruments."); Advance(); continue; }
                 var bytes = new List<byte>();
                 for (int i = 0; i < 5; i++)
@@ -548,7 +555,8 @@ public static class MmlParser
                             Advance(); sl = ReadInt() ?? -1;
                             if (Peek() != ',') { Error("Error parsing pan (\"y\") command.", l, cc); return; }
                             Advance(); sr = ReadInt() ?? -1;
-                            if (sl is not (0 or 1) || sr is not (0 or 1)) { Error("Error parsing pan (\"y\") command.", l, cc); return; }
+                            int max = song.AmkVersion >= 4 ? 2 : 1;
+                            if (sl < 0 || sr < 0 || sl > max || sr > max) { Error("Error parsing pan (\"y\") command.", l, cc); return; }
                         }
                         into.Add(new PanCmd(l, cc, v.Value, sl, sr));
                         return;
@@ -569,7 +577,7 @@ public static class MmlParser
                         Advance();
                         int start = pos;
                         while (pos - start < 2 && Uri.IsHexDigit(Peek())) Advance();
-                        int v = pos - start == 2 ? Convert.ToInt32(src.Substring(start, 2), 16) : -1;
+                        int v = pos > start ? Convert.ToInt32(src[start..pos], 16) : -1;
                         if (v is < 0 or > 0x1F) { Error("Error parsing noise (\"n\") command.", l, cc); return; }
                         into.Add(new NoiseCmd(l, cc, v));
                         return;
@@ -742,11 +750,20 @@ public static class MmlParser
             for (int i = 0; i < need || need < 0; i++)
             {
                 SkipTrivia();
-                int shifts = 0;
-                while (Peek(shifts) is '<' or '>') shifts++;
-                if (bytes[0] == 0xDD && i == 2 && IsNoteLetter(char.ToLowerInvariant(Peek(shifts))))
+                if (bytes[0] == 0xDD && i == 2 && Peek() != '$')
                 {
-                    while (Peek() is '<' or '>') { into.Add(new OctaveShiftCmd(line, col, Peek() == '<' ? -1 : 1)); Advance(); }   // they last, as anywhere
+                    while (Peek() is '<' or '>' or 'o' or 'O')
+                    {
+                        if (Peek() is 'o' or 'O')
+                        {
+                            Advance();
+                            if (ReadInt() is not int octave || octave is < 1 or > 6) { Error("Invalid bend octave.", l, cc); return; }
+                            into.Add(new OctaveCmd(line, col, octave));
+                        }
+                        else { into.Add(new OctaveShiftCmd(line, col, Peek() == '<' ? -1 : 1)); Advance(); }
+                        SkipTrivia();
+                    }
+                    if (!IsNoteLetter(char.ToLowerInvariant(Peek()))) { Error("Invalid bend target.", l, cc); return; }
                     int nl = line, nc = col;
                     char letter = char.ToLowerInvariant(Peek());
                     Advance();
@@ -760,12 +777,15 @@ public static class MmlParser
                 int? v = ReadHexToken();
                 if (v is null) { Error("Unknown hex command type.", l, cc); return; }
                 bytes.Add((byte)v);
+                if (bytes is [0xFA, 0xFE, >= 0x80]) need = 3;
                 if (need < 0 && bytes.Count == 3)                // $FB: the count, the length, then that many notes
                     need = bytes[1] < 0x80 ? 2 + bytes[1] : 3;  // ($80 trill and $81 glissando: length, interval)
             }
             // The subcommands of $F4 and $FA that exist, and the echo delay $F1 can ask for before the buffer outgrows ARAM.
             if (bytes[0] == 0xF4 && bytes[1] is not (0 or 1 or 2 or 3 or 5 or 6 or 7 or 8 or 9)) { Error("Unknown $F4 hex command type.", l, cc); return; }
-            if (bytes[0] == 0xFA && bytes[1] is not (0 or 1 or 2 or 3 or 4 or 6) && bytes is not [_, 0x7F, <= 1]) { Error("Unknown $FA hex command type.", l, cc); return; }
+            if (bytes[0] == 0xFA && bytes[1] is not (0 or 1 or 2 or 3 or 4 or 6) && bytes is not [_, 0x7F, <= 7]
+                and not [_, 0xFE, < 0x80] and not [_, 0xFE, >= 0x80, <= 1]) { Error("Unknown $FA hex command type.", l, cc); return; }
+            if (bytes is [0xFC, _, _, 5 or 6 or (> 8 and < 255), _]) { Error("Invalid remote event.", l, cc); return; }
             if (bytes is [0xF1, > 15, ..] or [0xFA, 4, > 15 and not 0x80]) { Error("Echo buffer exceeded total space in ARAM.", l, cc); return; }
             if (am4 && bytes[0] == 0xED && bytes[1] >= 0x80) { Hfd(into, bytes, l, cc); return; }
             into.Add(new HexCmd(l, cc, bytes.ToArray()));

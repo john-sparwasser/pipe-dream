@@ -46,6 +46,9 @@ base $0400
 
 !c_bendAge = $0128                ; eight channels, ticks since bend start (a tie can start a new bend)
 
+!s_priority = $0130               ; two voices, optional $E0 priority at the start of an effect
+!c_remLong = $0132                ; eight channels, event 1 delay $00 means 256 ticks
+
 ; ---- direct page ----
 !t0 = $00
 !t1 = $01
@@ -111,7 +114,8 @@ base $0400
 !paused = $E0                           ; $1DF9 $11 (pause): the song stands still, every voice off, until $12
 !drums = $E1                            ; $1DFA $02/$03: Yoshi's drums heard (channels marked with $F4 $00 or $F4 $06)
 !hurry = $E2                            ; $1DF9 $FF: added to the tempo from then on (10), until the engine starts again
-!hotpatch = $E3                         ; $FA $7F $01: look through calls and subloops, write GAIN first
+!hotpatch = $E3                         ; low seven flags of $FA $FE or the selected $FA $7F preset
+!restMode = $E6                         ; extension bit 0: key off rests only in readahead
 !immune = $E4                           ; $F4 $07: ignore the timer's tempo increase for this song
 !lookLeft = $E5                         ; bound lookahead even for cyclic command-only loops
 !c_yoshi = $E8                          ; per channel (eight bytes): this channel is Yoshi's drums
@@ -232,7 +236,7 @@ Start:
     mov $00,a
     call InitDsp
     mov a,#$00
-    mov x,#$27
+    mov x,#$39
 -   mov !s_ptrL+x,a
     dec x
     bpl -
@@ -493,6 +497,7 @@ StartSong:
     mov !master,a
     mov a,#$00
     mov !hotpatch,a
+    mov !restMode,a
     mov !immune,a
     mov !nspcVel,a
     mov !lstacc,a
@@ -631,6 +636,7 @@ ResetChannel:                           ; X = channel
     mov !c_remKonH+x,a
     mov !c_remType+x,a
     mov !c_remWait+x,a
+    mov !c_remLong+x,a
     mov !c_volF+x,a
     mov !c_vfLeft+x,a
     mov !c_panF+x,a
@@ -723,6 +729,14 @@ KeyOn:                                  ; effects must also work when no music t
 ; ---------------------------------------------------------------- a channel tick (X = channel)
 ChannelTick:
     call ChannelFades
+    mov a,!c_remLong+x
+    beq .short
+    mov a,#$00
+    mov !c_remLong+x,a
+    dec a                               ; the first tick of a 256-tick wait
+    mov !c_remWait+x,a
+    bra +
+.short:
     mov a,!c_remWait+x                  ; remote code that is due
     beq +
     dec a
@@ -810,6 +824,7 @@ TieFollows:
     mov !t1,a
     mov !lookLeft,#$80
     mov a,!hotpatch
+    and a,#$04
     beq .next
     mov a,!c_retl+x
     mov !t2,a
@@ -839,9 +854,32 @@ TieFollows:
     cmp a,#$E9
     beq .call
     cmp a,#$E6
-    beq .subloop
-    cmp a,#$FD
-    bcs .no
+    bne +
+    jmp .subloop
++   cmp a,#$FA
+    bne +
+    mov a,(!t0)+y
+    cmp a,#$FE
+    bne .two
+    inc y
+    mov a,(!t0)+y
+    bpl .two
+    mov a,#$03
+    bra .skip
+.two:
+    mov a,#$02
+    bra .skip
++   cmp a,#$FB
+    bne +
+    mov a,(!t0)+y
+    bpl .pattern
+    mov a,#$01
+.pattern:
+    clrc
+    adc a,#$02
+    bra .skip
++   cmp a,#$FF
+    beq .no
     push x
     setc
     sbc a,#$DA
@@ -850,6 +888,7 @@ TieFollows:
     pop x
     cmp a,#$FF
     beq .no
+.skip:
     clrc
     adc a,!t0
     mov !t0,a
@@ -864,6 +903,7 @@ TieFollows:
     ret
 .end:
     mov a,!hotpatch
+    and a,#$04
     beq .no
     mov a,!t4
     beq .no
@@ -873,13 +913,14 @@ TieFollows:
     mov !t0,a
     mov a,!c_cah+x
     mov !t1,a
-    bra .next
+    jmp .next
 .return:
     movw ya,!t2
     movw !t0,ya
-    bra .next
+    jmp .next
 .call:
     mov a,!hotpatch
+    and a,#$04
     beq .no
     movw ya,!t0
     movw !t2,ya
@@ -898,6 +939,7 @@ TieFollows:
     jmp .next
 .subloop:
     mov a,!hotpatch
+    and a,#$04
     beq .no
     mov a,(!t0)+y
     incw !t0
@@ -958,8 +1000,9 @@ ReadData:
     cmp a,#$C7
     beq .rest
     cmp a,#$DA
-    bcc .percussion
-    jmp Command
+    bcs +
+    jmp .percussion
++   jmp Command
 .length:
     mov !c_len+x,a
     mov y,#$00
@@ -985,6 +1028,8 @@ ReadData:
     mov a,!c_remType+x                  ; $FC event 2: code so many ticks before this note's release
     cmp a,#$02
     bne +
+    mov a,!c_remArg+x
+    beq +                               ; a 256-tick lead exceeds every note duration
     mov a,!c_koff+x
     setc
     sbc a,!c_remArg+x
@@ -997,6 +1042,12 @@ ReadData:
     bra .arm
 .rest:
     mov a,#$00
+    mov !c_remWait+x,a
+    mov !c_remLong+x,a
+    mov a,!hotpatch
+    and a,#$01
+    beq .restRelease
+    mov a,#$00
     mov !c_arpWait+x,a                  ; no arpeggio steps through a rest
     mov !c_arpKoff+x,a
     mov a,!c_arpType+x                  ; a rest also ends a one-note glissando
@@ -1004,14 +1055,17 @@ ReadData:
     bne +
     mov a,#$00
     mov !c_arpType+x,a
-+   mov a,!c_legato+x
-    and a,#$01
-    mov !c_legato+x,a                   ; a rest ends a run of legato notes
-    call VoiceBit                       ; an arpeggio step on this tick already queued a key-on
++   call VoiceBit                       ; an arpeggio step on this tick already queued a key-on
     eor a,#$FF
     and a,!konMask
     mov !konMask,a
-    call KeyOffVoice                    ; a rest is released and re-released like a note
+.restRelease:
+    mov a,!c_legato+x
+    and a,#$01
+    mov !c_legato+x,a
+    mov a,!restMode
+    bne .arm
+    call KeyOffVoice
     bra .arm
 .percussion:
     call PercussionOn
@@ -1098,6 +1152,9 @@ EndOfData:
 ; A = note byte $80-$C5. Sets the voice's registers and starts it.
 NoteOn:
     mov !c_note+x,a
+    mov a,#$00
+    mov !c_remWait+x,a
+    mov !c_remLong+x,a
     mov a,!c_remKonH+x                  ; $FC event -1: code at every key-on, before the note's registers go out
     beq +
     mov y,a
@@ -1108,6 +1165,9 @@ NoteOn:
     bne +
     mov a,!c_remArg+x
     mov !c_remWait+x,a
+    bne +
+    inc a
+    mov !c_remLong+x,a
 +   mov a,!c_note+x
     mov a,#$00
     mov !c_age+x,a
@@ -1123,6 +1183,12 @@ NoteOn:
     mov !c_arpKoff+x,a                  ; (a step that fell on this tick is the new note's now)
     mov a,!c_arpType+x                  ; $FB: the note starts on the pattern's first step
     beq +
+    cmp a,#$04                          ; legacy glissando also runs on a second note
+    bne .one
+    dec a
+    mov !c_arpType+x,a
+    bra ++
+.one:
     cmp a,#$03
     bne ++
     mov a,!c_arpWait+x                  ; a glissando is over once its note is: off for this one
@@ -1197,6 +1263,7 @@ SendInstrument:                         ; X = channel
     bmi +                               ; a noise instrument leaves the sample as it was (measured)
     mov $F3,a
 +   mov a,!hotpatch
+    and a,#$02
     beq .adsr
     mov a,!t5                           ; write GAIN before switching envelope mode
     or a,#$07
@@ -1214,6 +1281,7 @@ SendInstrument:                         ; X = channel
     mov a,!c_ad2+x
     mov $F3,a
     mov a,!hotpatch
+    and a,#$02
     bne .done
     inc $F2
     mov a,!c_gain+x
@@ -1480,6 +1548,15 @@ ReadBend:                               ; after a note or its tie, without reset
     call GetByte
     mov !c_bendLen+x,a
     call GetByte
+    mov y,a
+    mov a,!hotpatch
+    and a,#$08                          ; include per-channel transposition in the target
+    bne +
+    mov a,y
+    setc
+    sbc a,!c_trans+x
+    mov y,a
++   mov a,y
     setc
     sbc a,!c_note+x
     ; fall into SetBendStep
@@ -1671,6 +1748,18 @@ Tremolo:                                ; X = channel
     mov !c_vol+x,a
 .ret:
     ret
+
+CmdTremoloOff:                          ; $FD
+    mov a,#$00
+    mov !c_trmDepth+x,a
+    mov a,#$01
+    mov !c_vdirty+x,a
+    jmp ReadData
+
+CmdEnvelopeOff:                         ; $FE
+    mov a,#$00
+    mov !c_envType+x,a
+    jmp ReadData
 
 CmdTremolo:                             ; $E5 delay rate depth
     call GetByte
@@ -1911,7 +2000,14 @@ CmdArpeggio:
     clrc
     adc a,#$02                          ; $80 trill (2), $81 glissando (3)
     mov !c_arpType+x,a
-    mov a,#$00
+    cmp a,#$03
+    bne +
+    mov a,!hotpatch
+    and a,#$40
+    bne +
+    mov a,#$04
+    mov !c_arpType+x,a
++   mov a,#$00
     mov !c_arpWait+x,a                  ; (not yet used on a note)
     call GetByte
     mov !c_arpSemis+x,a
@@ -2544,6 +2640,12 @@ CmdEchoReserve:                         ; $FA $04 n: the buffer for the longest 
     bne +
     %echoFlags($20)
     jmp ReadData
++   cmp a,#$00
+    bne +
+    mov a,!hotpatch
+    and a,#$20
+    beq +
+    jmp ReadData
 +   cmp a,!reserved
     beq .ready
     bcc .ready
@@ -2645,6 +2747,7 @@ CmdRemote:
     mov !c_remArg+x,a
     mov a,#$00
     mov !c_remWait+x,a
+    mov !c_remLong+x,a
     jmp ReadData
 .keyon:
     mov a,!t0
@@ -2661,11 +2764,15 @@ CmdRemote:
 .timedOff:
     mov !c_remType+x,a
     mov !c_remWait+x,a
+    mov !c_remLong+x,a
     jmp ReadData
 
 ; Run the commands at YA (up to their $00) for channel X, then carry on where the channel was.
 RunRemote:
-    movw !t0,ya
+    cmp y,#$01                          ; $FC gain $01 event delay is data, never an ARAM pointer
+    bne +
+    jmp SetGain
++   movw !t0,ya
     mov a,!ptr
     push a
     mov a,!ptr+1
@@ -2717,9 +2824,12 @@ CmdSampleLoad:                          ; $F3 sample tuning: this sample at this
     mov !c_srcn+x,a
     call GetByte
     mov !c_tdd+x,a
+    mov a,!hotpatch
+    and a,#$10
+    beq +
     mov a,#$00
     mov !c_tee+x,a
-    inc a
++   mov a,#$01
     mov !c_dirty+x,a
     jmp ReadData
 
@@ -2780,6 +2890,10 @@ CmdEnvelope:                            ; $ED: ADSR (aa < $80: ADSR1 = aa | $80,
     mov !c_dirty+x,a
     jmp ReadData
 
+; Presets 0..7, indexed by the public AddmusicK 1.0.9 IDs.
+PatchFlags: db $00,$7F,$00,$00,$00,$08,$00,$00
+PatchRest:  db $00,$00,$00,$01,$01,$00,$01,$01
+
 CmdFA:                                  ; $FA n v
     call GetByte
     mov !t0,a
@@ -2800,7 +2914,21 @@ CmdFA:                                  ; $FA n v
     jmp AllVolumesChanged
 +   cmp y,#$7F
     bne +
+    mov y,a
+    mov a,PatchFlags+y
     mov !hotpatch,a
+    mov a,PatchRest+y
+    mov !restMode,a
+    jmp ReadData
++   cmp y,#$FE
+    bne +
+    mov !hotpatch,a
+    asl a
+    mov a,#$00
+    bcc .flags
+    call GetByte
+.flags:
+    mov !restMode,a
     jmp ReadData
 +   cmp y,#$00
     bne +
@@ -2808,20 +2936,24 @@ CmdFA:                                  ; $FA n v
     mov !pmon,a
     %dsp($2D)
 +   jmp ReadData
-.gain:                                  ; GAIN instead of the ADSR
+.gain:
+    call SetGain
+    jmp ReadData
+.transpose:
+    mov !c_trans+x,a
+    jmp ReadData
+.amplify:
+    mov !c_amp+x,a
+    jmp VolumeChanged
+
+SetGain:                                ; GAIN instead of the ADSR
     mov !c_gain+x,a
     mov a,!c_ad1+x
     and a,#$7F
     mov !c_ad1+x,a
     mov a,#$01
     mov !c_dirty+x,a
-    jmp ReadData
-.transpose:                             ; signed semitones, this channel
-    mov !c_trans+x,a
-    jmp ReadData
-.amplify:
-    mov !c_amp+x,a
-    jmp VolumeChanged
+    ret
 
 CmdF4:                                  ; $F4 n
     call GetByte
@@ -2961,7 +3093,7 @@ Skip8: %skip(8)
 Skip4: %skip(4)
 Skip0: jmp ReadData
 
-CommandTable:                           ; $DA ... $FC
+CommandTable:                           ; $DA ... $FF
     dw CmdInstrument, CmdPan, CmdPanFade, Skip3, CmdVibrato, CmdVibratoOff ; DA DB DC DD DE DF
     dw CmdGlobalVolume, CmdGlobalVolumeFade, CmdTempo, CmdTempoFade, CmdTranspose, CmdTremolo ; E0 E1 E2 E3 E4 E5
     dw CmdSubloop, CmdVolume, CmdVolumeFade, CmdCall, CmdVibratoFade, CmdEnvelopeRelease ; E6 E7 E8 E9 EA EB
@@ -2969,8 +3101,10 @@ CommandTable:                           ; $DA ... $FC
     dw CmdEchoFade, CmdSampleLoad, CmdF4, CmdFir, CmdDspWrite, Unknown ; F2 F3 F4 F5 F6 F7
     dw CmdNoise, CmdDataSend, CmdFA, CmdArpeggio, CmdRemote        ; F8 F9 FA FB FC
 
-ParamCount:                             ; $DA ... $FC: how many bytes follow each command; $FF where TieFollows stops looking
-    db 1,1,2,3,3,0, 1,2,1,2,1,3, $FF,1,2,$FF,1,3, 3,2,1,3,0,3, 3,2,1,8,2,$FF, 1,2,2,$FF,4
+    dw CmdTremoloOff, CmdEnvelopeOff, Unknown                     ; FD FE FF
+
+ParamCount:                             ; $DA ... $FE: how many bytes follow each command; $FF where TieFollows stops looking
+    db 1,1,2,3,3,0, 1,2,1,2,1,3, $FF,1,2,$FF,1,3, 3,2,1,3,0,3, 3,2,1,8,2,$FF, 1,2,2,$FF,4,0,0
 
 ; ---------------------------------------------------------------- sound effects
 ; $1DF9 effects play on voice 6, $1DFC and $1DFA's on voice 7, as AddmusicK puts them (SMW's own engine used 4, 6 and 7). The
@@ -3010,6 +3144,24 @@ SfxStart:                               ; A = effect number, X = effect channel
     ret
 
 SfxBegin:                               ; YA = the effect's data, X = effect channel
+    cmp y,#$00
+    beq .none                           ; an empty slot must not steal a voice
+    movw !t0,ya
+    mov y,#$00
+    mov a,(!t0)+y
+    cmp a,#$E0                          ; optional priority header, never part of a repeat
+    beq +
+    mov a,#$00
+    bra .compare
++   inc y
+    mov a,(!t0)+y
+    incw !t0
+    incw !t0
+.compare:
+    cmp a,!s_priority+x
+    bcc .none
+    mov !s_priority+x,a
+    movw ya,!t0
     mov !s_ptrL+x,a
     mov !s_startL+x,a
     mov a,y
@@ -3379,6 +3531,7 @@ SfxInstrument:
 ; The effect is over: the voice goes back to the music, whose next note sends its instrument and volume again.
 SfxEnd:
     mov a,#$00
+    mov !s_priority+x,a
     mov !s_wait+x,a
     mov a,SfxBit+x
     eor a,#$FF

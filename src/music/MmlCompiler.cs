@@ -11,6 +11,7 @@ public sealed record CompiledSong(byte[] Bytes, int Base, IReadOnlyList<MmlDiagn
     IReadOnlySet<int>? UsedSamples = null, int[]? ChannelBytes = null)
 {
     public bool Ok => Diagnostics.Count == 0;
+    internal bool? EchoDisabled { get; init; }
     internal bool CompiledByPulsar { get; init; }
 }
 
@@ -51,7 +52,7 @@ public static class MmlCompiler
         foreach (var ins in song.Instruments)
         {
             if (ins.FromInstrument is int from) Instrument(from);
-            else if (ins.Sample is { } name) used.Add(groupBase + song.Samples.IndexOf(name));
+            else if (ins.Sample is { } name) used.Add(song.SampleIndex(name, groupBase));
         }
         song.VisitCommands(c =>
         {
@@ -59,7 +60,8 @@ public static class MmlCompiler
             {
                 case InstrumentCmd i: Instrument(i.Number); break;
                 case HexCmd { Bytes: [0xDA, var n, ..] }: Instrument(n); break;
-                case SampleLoadCmd load: used.Add(groupBase + song.Samples.IndexOf(load.Sample)); break;
+                case HexCmd { Bytes: [0xF3, var index, ..] }: used.Add(index); break;
+                case SampleLoadCmd load: used.Add(song.SampleIndex(load.Sample, groupBase)); break;
             }
         });
         return used;
@@ -75,7 +77,7 @@ public static class MmlCompiler
         if (baseAddress is < 0 or > 65535 || song.Pad is < 0 or > 65535 || song.Pad > 65536 - baseAddress)
             return new CompiledSong([], baseAddress, [new(1, 1, "The song does not fit in ARAM.")]);
 
-        var sizes = song.SampleGroups.Select(groupSize ?? StockGroupSize).ToArray();
+        var sizes = song.SampleGroups.Select(groupSize ?? song.GroupSize).ToArray();
         if (sizes.Any(n => n is < 0 or > 256) || sizes.Sum() + song.Samples.Count > 256)
             return new CompiledSong([], baseAddress, [new(1, 1, "The song uses more than 256 samples.")]);
 
@@ -88,7 +90,7 @@ public static class MmlCompiler
     {
         var result = Compile(song, baseAddress);
         if (!result.Ok || result.ChannelBytes is not null) return result;
-        var detail = CompileManaged(song, baseAddress, song.SampleGroups.Sum(StockGroupSize));
+        var detail = CompileManaged(song, baseAddress, song.SampleGroups.Sum(song.GroupSize));
         return result with { ChannelBytes = detail.ChannelBytes };
     }
 
@@ -132,9 +134,9 @@ public static class MmlCompiler
             else if (ins.FromInstrument is { } from) index = from is >= 0 and < 30 ? StockSample[from] : 0;
             else
             {
-                int pos = song.Samples.IndexOf(ins.Sample!);
+                int pos = song.SampleIndex(ins.Sample!, groupBase);
                 if (pos < 0) return new CompiledSong([], baseAddress, [new MmlDiagnostic(1, 1, $"The sample \"{ins.Sample}\" was not included in this song.")]);
-                index = groupBase + pos;
+                index = pos;
             }
             table.Add((byte)index); table.AddRange(ins.Bytes);
         }
@@ -388,7 +390,7 @@ public static class MmlCompiler
                     case InstrumentCmd n: Instrument(n, buf); break;
                     case VolumeCmd v: buf.Bytes.AddRange([0xE7, (byte)v.Value]); break;
                     case GlobalVolumeCmd w: buf.Bytes.AddRange([0xE0, (byte)w.Value]); break;
-                    case PanCmd y: buf.Bytes.AddRange([0xDB, (byte)(y.Value | (y.SurroundLeft != 0 ? 0x80 : 0) | (y.SurroundRight != 0 ? 0x40 : 0))]); break;
+                    case PanCmd y: buf.Bytes.AddRange([0xDB, (byte)(y.Value | (y.SurroundLeft << 7) | (y.SurroundRight << 6))]); break;
                     case QuantCmd q: qv = q.Value; buf.LastQv = null; break;   // written again with the next note, even unchanged (measured)
                     case TempoCmd t:
                         {
@@ -408,9 +410,9 @@ public static class MmlCompiler
                         break;
                     case SampleLoadCmd s:
                         {
-                            int index = song.Samples.IndexOf(s.Sample);
+                            int index = song.SampleIndex(s.Sample, groupBase);
                             if (index < 0) { Error(s, "The specified sample was not included in this song."); break; }
-                            buf.Bytes.AddRange([0xF3, (byte)(groupBase + index), (byte)s.Tuning]);
+                            buf.Bytes.AddRange([0xF3, (byte)index, (byte)s.Tuning]);
                             break;
                         }
                     case BendToNoteCmd b: buf.Bytes.AddRange(Scaled([0xDD, b.Delay, b.Duration, (byte)NoteByte(b.Target)])); break;
@@ -468,7 +470,7 @@ public static class MmlCompiler
         {
             int arg = r.ArgByte ?? (r.Arg is { } len ? Round(NoteTicks(len, triplet)) : 0);
             buf.Bytes.Add(0xFC);
-            if (r.Type == 0) buf.Bytes.AddRange([0x00, 0x00]);
+            if (r.Type is 0 or 7 or 8) buf.Bytes.AddRange([0x00, 0x00]);
             else
             {
                 calls.Add(new Call(buf.Sub >= 0, buf.Sub, buf.Bytes.Count, -1, RemoteKey(r.Id), r));

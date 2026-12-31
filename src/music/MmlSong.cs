@@ -80,6 +80,7 @@ public sealed class MmlSong
     /// <summary>The groups named in <c>#samples { #group ... }</c> and the samples listed beside them, in order.</summary>
     public List<string> SampleGroups { get; } = new();
     public List<string> Samples { get; } = new();
+    internal Dictionary<string, string[]> GroupFiles { get; } = new(StringComparer.OrdinalIgnoreCase);
     public bool SamplesDeclared;
     public List<InstrumentDecl> Instruments { get; } = new();
     public string? Path;
@@ -100,6 +101,30 @@ public sealed class MmlSong
     public List<RemoteDefCmd> RemoteDefs { get; } = new();
 
     public List<MmlDiagnostic> Diagnostics { get; } = new();
+
+    internal int GroupSize(string group) => GroupFiles.GetValueOrDefault(group)?.Length ?? MmlCompiler.StockGroupSize(group);
+
+    // Keep the sample usage map and managed fallback in the same order as Pulsar's sample table.
+    internal int SampleIndex(string name, int groupBase)
+    {
+        int index = Samples.IndexOf(name);
+        string file = name.Replace('\\', '/');
+        if (index < 0) index = Samples.FindIndex(s => s.Replace('\\', '/').Equals(file, StringComparison.OrdinalIgnoreCase));
+        if (index >= 0) return groupBase + index;
+        string path = string.IsNullOrEmpty(Path) ? file : Path.Replace('\\', '/') + "/" + file;
+        int offset = 0;
+        foreach (string group in SampleGroups)
+        {
+            if (GroupFiles.TryGetValue(group, out var entries))
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    var entry = entries[i].Replace('\\', '/');
+                    if (entry == file || entry == path) return offset + i;
+                }
+            offset += GroupSize(group);
+        }
+        return -1;
+    }
 
     internal void VisitCommands(Action<Cmd> visit)
     {

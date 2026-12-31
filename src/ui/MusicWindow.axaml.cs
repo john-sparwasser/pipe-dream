@@ -83,7 +83,7 @@ public partial class MusicWindow : Window
 
     private SongRow DescribeSong(EditorSession.SongInfo song)
     {
-        var compiled = MmlCompiler.Compile(MmlParser.Parse(session.SongText(song.Path) ?? ""), SizeBase);
+        var compiled = MmlCompiler.Compile(MusicInsert.ParseSong(session.SongText(song.Path) ?? "", session.Project?.Data.Music), SizeBase);
         string size = compiled.Ok ? $"{compiled.Bytes.Length:N0} bytes" : "error";
         return new SongRow(song.Path, song.Number, LevelsOf(song.Path), size, compiled.Diagnostics.FirstOrDefault()?.ToString());
     }

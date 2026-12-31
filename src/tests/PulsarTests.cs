@@ -46,10 +46,83 @@ public class PulsarTests
         Check("#0 (!!0) (!!-1) (!!1) r4", "#0 $FC$00$00$00$00 $FC$00$00$08$00 $FC$00$00$07$00 r4");
         Check("#tempoimmunity\n#0 r4", "#option tempoimmunity\n#0 r4");
         Check("#halvetempo\n#halvetempo\n#0 r4", "#option dividetempo 4\n#0 r4");
-        Check("#option nspcvtable\n#0 $FA$7F$01R4", "#0 $FA $06 $01 $FA $7F $01 r4");
+        Check("#option nspcvtable\n#0 $FA$7F$01 $F1 $00 $00 $00 R4", "#0 $FA $06 $01 $FA $7F $01 $F1 $00 $00 $00 r4");
+    }
+
+    [PulsarFact]
+    public void editor_expands_nested_definitions_and_reads_the_version_at_the_end()
+    {
+        var song = MmlParser.Parse("""
+            "dyn = \"VOL=40\""
+            dyn
+            #0 vVOL | y10,1,2 R4
+            #amk 4
+            """);
+        var actual = MmlCompiler.CompileForEditor(song, 0x238D);
+        var expected = MmlCompiler.Compile(MmlParser.Parse("#amk 4\n#0 v40 $DB $8A r4"), 0x238D);
+        Assert.True(actual.CompiledByPulsar, string.Join(", ", actual.Diagnostics));
+        Assert.Equal(expected.Bytes, actual.Bytes);
+        Assert.True(actual.ChannelBytes![0] > 0);
+    }
+
+    [PulsarFact]
+    public void extended_mask_and_off_commands_leave_the_next_command_aligned()
+    {
+        var song = MmlParser.Parse("#amk 4\n#0 $FA$FE$84$00 $FD $FE n5 c4 $DD $00 $04 o5 C r4");
+        var result = MmlCompiler.CompileForEditor(song, 0x238D);
+        Assert.True(result.CompiledByPulsar, string.Join(", ", result.Diagnostics));
+        Assert.Contains("FAFE8400FDFEF805", Convert.ToHexString(result.Bytes));
+        Assert.Contains("DD0004B0", Convert.ToHexString(result.Bytes));
+    }
+
+    [PulsarFact]
+    public void manual_echo_disable_only_frees_the_final_page_as_the_first_command()
+    {
+        void Check(string source, bool dry)
+        {
+            var song = MmlParser.Parse("#amk 4\n" + source);
+            var result = MmlCompiler.Compile(song, 0x238D);
+            Assert.True(result.CompiledByPulsar);
+            Assert.Equal(dry, result.EchoDisabled);
+            Assert.Equal(dry ? 0x80 : 0, result.Bytes[26]);
+            var image = MusicLayout.Build([], song, _ => [], _ => null);
+            Assert.True(image.Ok);
+            Assert.Equal(dry ? 0x10000 : 0xFF00, image.SamplesEnd + image.Free);
+        }
+        Check("#option nspcvtable\n#0 $FA$7F$01 r4", true);
+        Check("#0 $FA$06$01 $FA$7F$01 r4", false);
+        Check("#0 $FA$FE$A0$01 r4", true);
+        Check("#0 $FA$7F$01 $F1$00$00$00 r4", false);
+    }
+
+    [Fact]
+    public void editor_resolves_a_named_instrument_inside_a_project_sample_group()
+    {
+        var music = new MusicState();
+        music.Samples["kit/one.brr"] = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+        music.Samples["kit/two.brr"] = [0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0];
+        music.Groups.Add(new() { Name = "my-kit", Samples = [new() { Path = "kit/one.brr" }, new() { Path = "kit/two.brr" }] });
+        var song = MusicInsert.ParseSong("""
+            #amk 4
+            #path "kit"
+            #samples { #my-kit }
+            #instruments { "two.brr" $FF $E0 $00 $03 $00 }
+            #0 @30 r4
+            """, music);
+        var result = MmlCompiler.CompileForEditor(song, 0x238D);
+        Assert.True(result.Ok, string.Join(", ", result.Diagnostics));
+        Assert.Equal(PulsarCompiler.Available, result.CompiledByPulsar);
+        Assert.Equal(1, result.Bytes[6]);
+        Assert.Contains(1, result.UsedSamples!);
+        Assert.True(result.ChannelBytes![0] > 0);
     }
 
     [Theory]
+    [InlineData("#amk 3\n#0 r4")]
+    [InlineData("#amk 5\n#0 r4")]
+    [InlineData("#amk 4\n#0 $FA$FE$80$02 r4")]
+    [InlineData("#amk 4\n#0 $FA$7F$08 r4")]
+    [InlineData("#amk 4\n#0 $FC$00$01$05$00 r4")]
     [InlineData("#amk 3\n#option amk109hotpatch\n#0 r4")]
     [InlineData("#amk 4\n#0 r4\n#option amk109hotpatch")]
     [InlineData("#amk 4\n#0 $FA $7F $FF r4")]

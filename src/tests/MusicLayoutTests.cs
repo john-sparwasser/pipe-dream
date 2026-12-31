@@ -18,6 +18,41 @@ public class MusicLayoutTests
     }
 
     [AsarFact]
+    public void empty_brr_reserves_a_silent_slot_without_accepting_other_empty_samples()
+    {
+        if (!File.Exists(ReferenceRoms.Vanilla)) return;
+        var rom = Rom.Load(ReferenceRoms.Vanilla);
+        var data = new ProjectFile();
+        data.Music.Samples["EMPTY.brr"] = [];
+        data.Music.Samples["bad.brr"] = [];
+        const string mml = "#amk 4\n#samples { \"EMPTY.brr\" }\n#0 @0 r4";
+        var (spc, errors) = MusicInsert.Spc(rom, data, "test", mml);
+        Assert.Empty(errors);
+        Assert.NotNull(spc);
+        var bad = MusicInsert.Spc(rom, data, "test", mml.Replace("EMPTY", "bad"));
+        Assert.Null(bad.Spc);
+        Assert.Contains(bad.Errors, e => e.Contains("not a BRR sample"));
+    }
+
+    [AsarFact]
+    public void embedded_driver_applies_direct_gain_after_variable_length_commands()
+    {
+        var (engine, labels, errors) = MusicEngine.Assemble();
+        Assert.Empty(errors);
+        var song = MmlParser.Parse("#amk 4\n#option amk109hotpatch\n#0 @0 $FA$FE$FF$00 $FD $FE $FC$20$01$FF$00 c1");
+        byte[] silent = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+        var image = MusicLayout.Build(engine, song, _ => Enumerable.Repeat(silent, 20).ToList(), _ => null);
+        Assert.True(image.Ok, string.Join(", ", image.Problems));
+        var cpu = new Spc700 { Pc = labels["Start"], Sp = 0xEF };
+        image.Ram.CopyTo(cpu.Ram, 0);
+        cpu.Run(40000);
+        cpu.FromCpu[2] = 1;
+        cpu.Run(100000);
+        Assert.Equal(0x20, cpu.Dsp[0x07]);
+        Assert.Equal(0, cpu.Dsp[0x05] & 0x80);
+    }
+
+    [AsarFact]
     public void global_songs_keep_their_own_sample_directory_after_a_local_upload()
     {
         var (engine, labels) = Engine();

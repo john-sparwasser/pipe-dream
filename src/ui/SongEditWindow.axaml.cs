@@ -112,7 +112,7 @@ public partial class SongEditWindow : Window
             size.Text = said.Count == 0 ? $"{bytes.Length:N0} bytes" : said.Count == 1 ? "1 problem" : $"{said.Count} problems";
             return;
         }
-        var compiled = MmlCompiler.CompileForEditor(MmlParser.Parse(editor.Text ?? ""), MusicWindow.SizeBase);
+        var compiled = MmlCompiler.CompileForEditor(MusicInsert.ParseSong(editor.Text ?? "", session.Project?.Data.Music), MusicWindow.SizeBase);
         ToolTip.SetTip(size, compiled.Ok ? compiled.CompiledByPulsar ? "Compiled by Pulsar" : "Compiled by Pipe Dream (C#)" : null);
         problems.ItemsSource = compiled.Diagnostics.Select(d => new Problem(d.Line, d.Column, d.Message)).ToList();
         size.Text = compiled.Ok ? $"{compiled.Bytes.Length:N0} bytes" : compiled.Diagnostics.Count switch { 1 => "1 problem", int n => $"{n} problems" };

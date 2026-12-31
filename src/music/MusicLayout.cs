@@ -101,7 +101,7 @@ public static class MusicLayout
             at += compiled.Bytes.Length;
             var echo = EchoSettings(song);
             delay = Math.Max(delay, echo.Delay);
-            globalsDisableEcho &= song.OptionOrder.Contains("amk109hotpatch") && !echo.UsesEcho;
+            globalsDisableEcho &= (compiled.EchoDisabled ?? song.OptionOrder.Contains("amk109hotpatch")) && !echo.UsesEcho;
 
             var problems = new List<MmlDiagnostic>();
             var (samples, _) = Samples(song, groupSamples, sample ?? (_ => null), problems);
@@ -196,7 +196,7 @@ public static class MusicLayout
         var echo = EchoSettings(song);
         int delay = Math.Max(echo.Delay, b.EchoDelay);
         // A zero delay still writes at $FF00 unless every song here disables echo.
-        bool disabled = b.GlobalsDisableEcho && song.OptionOrder.Contains("amk109hotpatch") && !echo.UsesEcho;
+        bool disabled = b.GlobalsDisableEcho && (compiled.EchoDisabled ?? song.OptionOrder.Contains("amk109hotpatch")) && !echo.UsesEcho;
         int echoStart = delay == 0 && !disabled ? 0xFF00 : 0x10000 - delay * 0x800;
         if (at > echoStart)
             return empty with { Problems = [new MmlDiagnostic(1, 1, $"Echo buffer exceeded total space in ARAM. (The song and its samples end at ${at:X4}; the echo buffer starts at ${echoStart:X4}.)")] };

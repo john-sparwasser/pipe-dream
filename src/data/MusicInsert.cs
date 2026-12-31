@@ -102,12 +102,12 @@ public static class MusicInsert
         foreach (var slot in slots)
         {
             if (!m.Songs.TryGetValue(slot.Path, out var text)) { warnings.Add($"song {slot.Number:X2} names {slot.Path}, which is not in the project"); continue; }
-            songs[slot.Number] = MmlParser.Parse(text);
+            songs[slot.Number] = ParseSong(text, m);
         }
         var globals = slots.Where(s => s.Global && songs.ContainsKey(s.Number)).Select(s => (s.Number, songs[s.Number])).ToList();
         var group = Groups(m, stock);
-        var image = MusicLayout.Base(engine, Effects(rom, m, warnings), globals, group, Resident(m, stock), name => m.Samples.GetValueOrDefault(name));
-        return (image, group, name => m.Samples.GetValueOrDefault(name), songs, globals, [.. image.Problems.Select(p => p.ToString())]);
+        var image = MusicLayout.Base(engine, Effects(rom, m, warnings), globals, group, Resident(m, stock), name => Sample(m, name));
+        return (image, group, name => Sample(m, name), songs, globals, [.. image.Problems.Select(p => p.ToString())]);
     }
 
     /// <summary>How much of the ARAM a local song may use <paramref name="mml"/> takes, laid out as the build lays it out: from where
@@ -118,7 +118,7 @@ public static class MusicInsert
         var slots = m.SongList.Where(s => s.Number is > 0 and < 0xFF).ToList();
         var (image, group, sample, _, _, errs) = Prepare(rom, m, slots, []);
         if (errs.Length > 0) return (0, 0, errs[0]);
-        var local = MusicLayout.Local(image, MmlParser.Parse(mml), group, sample);
+        var local = MusicLayout.Local(image, ParseSong(mml, m), group, sample);
         if (!local.Ok) return (0, 0, local.Problems[0].Message);
         return (local.SamplesEnd - image.LocalBase, local.SamplesEnd + local.Free - image.LocalBase, null);
     }
@@ -186,11 +186,37 @@ public static class MusicInsert
         }
     }
 
+    internal static MmlSong ParseSong(string text, MusicState? music)
+    {
+        var song = MmlParser.Parse(text);
+        if (music is null) return song;
+        foreach (var name in song.SampleGroups)
+        {
+            var group = FindGroup(music, name);
+            if (group is not null) song.GroupFiles[name] = group.Samples.Select(e => e.Path).ToArray();
+        }
+        return song;
+    }
+
+    private static byte[]? Sample(MusicState music, string name)
+    {
+        var bytes = music.Samples.GetValueOrDefault(name);
+        // An empty EMPTY.brr is a reserved sample index, represented by one silent end block.
+        return bytes is { Length: 0 } && Path.GetFileName(name).Equals("EMPTY.brr", StringComparison.OrdinalIgnoreCase)
+            ? [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0] : bytes;
+    }
+
+    private static MusicState.SampleGroup? FindGroup(MusicState music, string name)
+    {
+        var group = music.Groups.FirstOrDefault(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return group is not null && group.Samples.All(e => music.Samples.ContainsKey(e.Path)) ? group : null;
+    }
+
     /// <summary>A sample group by name: the project's, or SMW's own from the ROM for default and optimized.</summary>
     private static Func<string, IReadOnlyList<byte[]>?> Groups(MusicState m, List<byte[]> stock) => name =>
     {
-        var g = m.Groups.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        if (g is not null && g.Samples.All(e => m.Samples.ContainsKey(e.Path))) return g.Samples.Select(e => m.Samples[e.Path]).ToList();
+        var g = FindGroup(m, name);
+        if (g is not null) return g.Samples.Select(e => Sample(m, e.Path)!).ToList();
         return name.ToLowerInvariant() is "default" or "optimized" ? stock : null;
     };
 
@@ -201,8 +227,8 @@ public static class MusicInsert
         var m = data.Music;
         var (engine, labels, asmErrors) = MusicEngine.Assemble();
         if (asmErrors.Length > 0) return (null, asmErrors);
-        var song = MmlParser.Parse(mml);
-        var image = MusicLayout.Build(engine, song, Groups(m, SmwSound.StockSamples(rom)), s => m.Samples.GetValueOrDefault(s), Effects(rom, m, []));
+        var song = ParseSong(mml, m);
+        var image = MusicLayout.Build(engine, song, Groups(m, SmwSound.StockSamples(rom)), s => Sample(m, s), Effects(rom, m, []));
         if (!image.Ok) return (null, [.. image.Problems.Select(p => p.ToString())]);
         var f = new SpcFile { Pc = labels["Start"], Sp = 0xEF, Dumper = "Pipe Dream" };
         image.Ram.CopyTo(f.Ram, 0);
@@ -222,7 +248,7 @@ public static class MusicInsert
     {
         var list = new List<byte[]>();
         foreach (var g in m.Groups)
-            list.AddRange(g.Samples.Where(e => e.Important && m.Samples.ContainsKey(e.Path)).Select(e => m.Samples[e.Path]));
+            list.AddRange(g.Samples.Where(e => e.Important && m.Samples.ContainsKey(e.Path)).Select(e => Sample(m, e.Path)!));
         if (!m.Groups.Any(g => g.Name.Equals("default", StringComparison.OrdinalIgnoreCase)))
             list.AddRange(stock.Where((_, i) => i is not (0x0D or 0x0F or 0x11)));
         return list;

@@ -193,10 +193,10 @@ static class DebugCommands
     // Check the packaged compiler directly so managed fallback cannot mask a missing library.
     private static int PulsarCheck()
     {
-        var song = Music.MmlParser.Parse("#amk 4\n#option amk109hotpatch\n#0 r4");
+        var song = Music.MmlParser.Parse("#amk 4\n#option amk109hotpatch\n#0 $FD $FE r4");
         var result = Music.PulsarCompiler.TryCompile(song, 0x238D, []);
-        bool ok = result is { InstrumentTable: 0x2393, Bytes.Length: 35 }
-            && result.Bytes.AsSpan(22, 9) is [0xFA, 4, 0x80, 0xFA, 6, 1, 0xFA, 0x7F, 1]
+        bool ok = result is { InstrumentTable: 0x2393, Bytes.Length: 37, EchoDisabled: true }
+            && result.Bytes.AsSpan(22, 11) is [0xFA, 4, 0x80, 0xFA, 6, 1, 0xFA, 0x7F, 1, 0xFD, 0xFE]
             && Music.PulsarCompiler.TryEffect("r4", false) is [48, 0xC7, 0];
         Console.WriteLine(ok ? "Pulsar: ok" : "Pulsar: native compiler missing or incompatible");
         return ok ? 0 : 1;

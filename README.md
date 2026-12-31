@@ -92,7 +92,9 @@ To remove the package, select the **Retry System v2.2.0** row. Then select **Rem
 
 ## Build and run
 
-Requires the **.NET 10 SDK**. Avalonia and its native libraries come from NuGet.
+The published app includes Pulsar. Users do not need a C++ compiler or a separate Pulsar installation.
+
+Building from source requires the **.NET 10 SDK**. Avalonia and its native libraries come from NuGet.
 To include Pulsar, install CMake 3.25+, a C++23 compiler and the GitHub CLI.
 Run the shell command below in Git Bash on Windows.
 
@@ -106,10 +108,11 @@ dotnet run   --project src/PipeDream.csproj        # launch the editor
 dotnet test  src/tests/PipeDream.Tests.csproj      # 63 test files, headless
 ```
 
-[Pulsar](https://github.com/john-sparwasser/pulsar) compiles songs and sound effects in
-process for the editor, SPC previews and ROM builds. The build checks that the embedded
-sound drivers match the pinned Pulsar source. Pipe Dream handles samples and ROM layout. Existing AddmusicK project folders work without installing
-AddmusicK. Pipe Dream uses its C# compiler when Pulsar rejects a source or the library is absent.
+[Pulsar v0.1.0](https://github.com/john-sparwasser/pulsar/releases/tag/v0.1.0) compiles songs and sound effects
+inside Pipe Dream for the editor, SPC previews and ROM builds. The build checks that the
+embedded sound drivers match the pinned Pulsar source. Pipe Dream handles samples and ROM
+layout. Existing AddmusicK project folders work without installing AddmusicK. Pipe Dream
+uses its C# compiler when Pulsar rejects a source or the library is absent.
 
 Pulsar supports `#amk 4` with `#option amk109hotpatch`. In sound effects it applies
 volume, octave and transposition commands and reads noise values as hexadecimal.
