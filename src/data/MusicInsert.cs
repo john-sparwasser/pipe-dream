@@ -97,10 +97,8 @@ public static class MusicInsert
         var counting = new List<int>();
         foreach (var slot in slots)
         {
-            var on = resident;
-            var local = MusicLayout.Local(on, songs[slot.Number], group, sample);
-            if (local.Ok && local.Shortened == 0) counting.Add(slot.Number);
-            else local = MusicLayout.Local(on = image, songs[slot.Number], group, sample);
+            var (on, local) = LayOut(image, resident, songs[slot.Number], group, sample);
+            if (ReferenceEquals(on, resident)) counting.Add(slot.Number);
             if (!local.Ok) { errors.AddRange(local.Problems.Select(p => $"song {slot.Number:X2} ({slot.Path}): {p}")); continue; }
             if (local.Shortened > 0)
                 warnings.Add($"song {slot.Number:X2} ({slot.Path}) {ShortenedNote(local)}");
@@ -112,6 +110,14 @@ public static class MusicInsert
             foreach (int n in counting) lists[n].InsertRange(0, back);
         }
         return (lists, errors);
+    }
+
+    /// <summary>A local song in ARAM, and what it is laid out on: the effects' samples left where they are if it fits so, else over them.</summary>
+    private static (BaseImage On, AramImage Local) LayOut(BaseImage image, BaseImage resident, MmlSong song,
+        Func<string, IReadOnlyList<byte[]>?> group, Func<string, byte[]?> sample)
+    {
+        var local = MusicLayout.Local(resident, song, group, sample);
+        return local.Ok && local.Shortened == 0 ? (resident, local) : (image, MusicLayout.Local(image, song, group, sample));
     }
 
     private static string ShortenedNote(AramImage local)
@@ -147,9 +153,9 @@ public static class MusicInsert
     {
         var m = data.Music;
         var slots = m.SongList.Where(s => s.Number is > 0 and < 0xFF).ToList();
-        var (image, _, group, sample, _, _, errs) = Prepare(rom, m, slots, []);
+        var (image, resident, group, sample, _, _, errs) = Prepare(rom, m, slots, []);
         if (errs.Length > 0) return (0, 0, errs[0]);
-        var local = MusicLayout.Local(image, ParseSong(mml, m), group, sample);
+        var (_, local) = LayOut(image, resident, ParseSong(mml, m), group, sample);
         if (!local.Ok) return (0, 0, local.Problems[0].Message);
         return (local.SamplesEnd - image.LocalBase, local.SamplesEnd + local.Free - image.LocalBase, null);
     }
@@ -267,11 +273,11 @@ public static class MusicInsert
         var (_, labels, asmErrors) = MusicEngine.Assemble();
         if (asmErrors.Length > 0) return (null, asmErrors);
         // The song itself may be a global one: it stands in for a local one here, so not both.
-        var slots = m.SongList.Where(s => s.Global && s.Number is > 0 and < 0xFF && s.Path != name).OrderBy(s => s.Number).ToList();
-        var (shared, _, group, sample, _, globals, errs) = Prepare(rom, m, slots, []);
+        var slots = m.SongList.Where(s => s.Number is > 0 and < 0xFF && !(s.Global && s.Path == name)).OrderBy(s => s.Number).ToList();
+        var (shared, resident, group, sample, _, globals, errs) = Prepare(rom, m, slots, []);
         if (errs.Length > 0) return (null, errs);
         var song = ParseSong(mml, m);
-        var image = MusicLayout.Local(shared, song, group, sample);
+        var (_, image) = LayOut(shared, resident, song, group, sample);
         if (!image.Ok) return (null, [.. image.Problems.Select(p => p.ToString())]);
         var f = new SpcFile { Pc = labels["Start"], Sp = 0xEF, Dumper = "Pipe Dream" };
         image.Ram.CopyTo(f.Ram, 0);

@@ -207,8 +207,9 @@ public static class MmlCompiler
     /// channel, or a label that may be another channel's).</summary>
     private sealed record Call(bool InSub, int Owner, int Offset, int Sub, int Label, Cmd At);
 
-    /// <summary>What AddmusicK keeps across the whole song: the loop defined last, which <c>*</c> recalls from any channel (measured).</summary>
-    private sealed class LoopState { public (int Ch, int Sub) Last = (-1, -1); public int Recalls; }
+    /// <summary>What AddmusicK keeps across the whole song: the loop defined last, which <c>*</c> recalls from any channel, and for
+    /// #am4 and #amm songs the transposition (h) of their loops, and whether one was set (measured).</summary>
+    private sealed class LoopState { public int Tune; public bool TuneSet; public (int Ch, int Sub) Last = (-1, -1); public int Recalls; }
 
     /// <summary>One channel's bytes: the main stream, then its subroutines, with the places that call them still to be filled in.</summary>
     private sealed class ChannelOut(int index, List<byte> main, List<List<byte>> subs, List<(int Line, int Col)> subAt, List<Call> calls, int? introAt, bool noLoop)
@@ -482,6 +483,7 @@ public static class MmlCompiler
         private void RemoteCall(RemoteCallCmd r, Buf buf, bool triplet)
         {
             int arg = r.ArgByte ?? (r.Arg is { } len ? Round(NoteTicks(len, triplet)) : 0);
+            if (arg > 256) Error(r, "The remote code's delay is over 256 ticks.");
             buf.Bytes.Add(0xFC);
             if (r.Type is 0 or 7 or 8) buf.Bytes.AddRange([0x00, 0x00]);
             else
@@ -569,14 +571,17 @@ public static class MmlCompiler
 
         /// <summary>A loop's body, compiled into a subroutine. What it does to the instrument and a pending percussion hit is undone once it ends; octave,
         /// default length, quantisation and transposition carry in and out, as they do through the text. (AddmusicK 1.0.5 kept one more transposition
-        /// for all loops. The versions since do not, and songs count on it: measured on their authors' .spcs.)</summary>
+        /// for all loops. The versions since do not, and #amk songs count on it: measured on their authors' .spcs. Older songs keep it.)</summary>
         private int Subroutine(List<Cmd> body, bool triplet, Cmd at)
         {
             subAt.Add((at.Line, at.Column));
             var (savedInstrument, savedPercussion) = (instrument, pendingPercussion);
+            void SwapTune() => (tune, tuneSet, loopState.Tune, loopState.TuneSet) = (loopState.Tune, loopState.TuneSet, tune, tuneSet);
             var sub = new Buf(subs.Count);
             subs.Add(sub.Bytes);
+            if (song.AmkVersion == 0) SwapTune();
             Sequence(body, sub, triplet);
+            if (song.AmkVersion == 0) SwapTune();
             sub.Bytes.Add(0x00);
             loopState.Last = (channelIndex, sub.Sub);
             (instrument, pendingPercussion) = (savedInstrument, savedPercussion);

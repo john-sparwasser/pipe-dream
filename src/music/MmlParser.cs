@@ -256,7 +256,7 @@ public static class MmlParser
         }
 
         // The octave and default length go on from channel to channel, in the order of the text. AddmusicK 1.0.5 starts each channel
-        // afresh, but the versions since do not, and songs count on it (measured on their authors' .spcs).
+        // afresh, but the versions since do not, and #amk songs count on it (measured on their authors' .spcs).
         private int octave = 4;
         private double defaultTicks = 24;
         private bool carry;                                // a channel has started, and the next thing in it needs them
@@ -274,7 +274,7 @@ public static class MmlParser
                 bool resumed = song.Channels[n] is { Count: > 0 };         // one that has set its own keeps them unless told
                 if (resumed) song.Channels[n]!.Add(new ResumeCmd(dLine, dCol));
                 song.Channels[n] ??= new List<Cmd>();
-                carry = resumed || octave != 4 || defaultTicks != 24;
+                carry = !song.Am4 && !song.Amm && (resumed || octave != 4 || defaultTicks != 24);
                 return;
             }
             string word = ReadWord().ToLowerInvariant();

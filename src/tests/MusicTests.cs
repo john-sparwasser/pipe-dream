@@ -225,6 +225,29 @@ public class MusicTests
         Assert.Equal("added Stock.txt with 1 sample group(s)", s.ImportSongFile(Path.Combine(other, "Stock.txt"), out _));
     }
 
+    [Fact]
+    public void an_import_says_when_the_project_plays_other_samples_than_the_packs()
+    {
+        if (!File.Exists(ReferenceRoms.Vanilla)) return;
+        var s = new Services.EditorSession();
+        Assert.True(s.NewProject(Path.Combine(Temp(), "proj"), ReferenceRoms.Vanilla), s.Status);
+        string Import(string song, string horn, byte sound, string text, string group)
+        {
+            string dir = Temp();
+            Directory.CreateDirectory(Path.Combine(dir, "kit"));
+            File.WriteAllBytes(Path.Combine(dir, horn), [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, sound]);
+            File.WriteAllText(Path.Combine(dir, "Sample Group.txt"), group + " { \"kit/horn.brr\" }\n");
+            File.WriteAllText(Path.Combine(dir, song), "#amk 2\n" + text + "\n#0 @0 c4\n");
+            return s.ImportSongFile(Path.Combine(dir, song), out _);
+        }
+        const string Differs = "; the project has another of the same name, which it plays: ";
+        Assert.Equal("added A.txt with 1 sample(s), 1 sample group(s)", Import("A.txt", "kit/horn.brr", 1, "#samples { #kit }", "#kit"));
+        Assert.Equal("added B.txt", Import("B.txt", "kit/horn.brr", 1, "#samples { #kit }", "#kit"));
+        Assert.Equal("added C.txt" + Differs + "kit/horn.brr", Import("C.txt", "kit/horn.brr", 2, "#samples { #kit }", "#kit"));
+        Assert.Equal("added D.txt" + Differs + "kit/horn.brr", Import("D.txt", "horn.brr", 2, "#path \"kit\"\n#samples { \"horn.brr\" }", "#none"));
+        Assert.Equal("added E.txt" + Differs + "#optimized", Import("E.txt", "kit/horn.brr", 1, "#samples { #optimized }", "#optimized"));
+    }
+
     [Theory]
     [InlineData("../optimized/01 SMW @1.brr")]
     [InlineData("OPTIMIZED/01 SMW @1.brr")]
@@ -235,6 +258,18 @@ public class MusicTests
         Assert.True(r.Ok, string.Join("; ", r.Diagnostics));
         Assert.Equal(PulsarCompiler.Available, r.CompiledByPulsar);
         Assert.Equal(1, r.Bytes[6]);
+    }
+
+    [Theory]
+    [InlineData("horn.brr", "./horn.brr")]
+    [InlineData("../kit/horn.brr", "kit/horn.brr")]
+    public void a_songs_own_sample_named_another_way_is_kept_in_aram(string declared, string name)
+    {
+        var song = MusicInsert.ParseSong($"#amk 2\n#samples {{ #default \"{declared}\" }}\n#instruments {{ \"{name}\" $FF $E0 $B8 $04 $00 }}\n#0 @30 c4", null);
+        var r = MmlCompiler.CompileForEditor(song, 0x238D);
+        Assert.True(r.Ok, string.Join("; ", r.Diagnostics));
+        Assert.Equal(20, r.Bytes[6]);
+        Assert.Contains(20, r.UsedSamples!);
     }
 
     [RealRomFact]

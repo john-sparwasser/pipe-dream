@@ -123,9 +123,10 @@ public sealed partial class EditorSession
         List<MusicState.SampleGroup> groups = [];
         if (!Guard("read the sample groups", () => groups = AmkImport.GroupsBeside(path, text!), beside)) return Status;
         // What the project already has under a name stays, as other songs play it; one that is not the same is said.
-        List<string> differ = [.. groups.Where(g => m.Groups.Any(x => x.Name.Equals(g.Name, StringComparison.OrdinalIgnoreCase))
-                && MusicInsert.FindGroup(m, g.Name) is { } have
-                && !have.Select(AmkImport.Normal).SequenceEqual(g.Samples.Select(e => e.Path), StringComparer.OrdinalIgnoreCase)).Select(g => "#" + g.Name)];
+        var other = groups.Where(g => MusicInsert.FindGroup(m, g.Name) is { } have
+            && !have.Select(AmkImport.Normal).SequenceEqual(g.Samples.Select(e => e.Path), StringComparer.OrdinalIgnoreCase)).ToList();
+        List<string> differ = [.. other.Select(g => "#" + g.Name)];
+        var played = groups.Except(other).SelectMany(g => g.Samples).ToList();
         groups.RemoveAll(g => MusicInsert.FindGroup(m, g.Name) is not null);
         foreach (var g in groups) { m.Groups.RemoveAll(x => x.Name.Equals(g.Name, StringComparison.OrdinalIgnoreCase)); m.Groups.Add(g); }
 
@@ -135,18 +136,19 @@ public sealed partial class EditorSession
         // A group's are named from the top.
         string folder = Regex.Match(text!, "(?im)^\\s*#path\\s+\"([^\"\\r\\n]*)\"") is { Success: true } p ? p.Groups[1].Value : "";
         var wanted = SampleNames(text!).Select(name => (Name: name, Keys: new[] { AmkImport.Normal(folder + "/" + name), AmkImport.Normal(name) }))
-            .Concat(groups.SelectMany(g => g.Samples).Select(e => (Name: e.Path, Keys: new[] { AmkImport.Normal(e.Path) })));
+            .Concat(played.Select(e => (Name: e.Path, Keys: new[] { AmkImport.Normal(e.Path) })));
         foreach (var (name, keys) in wanted.DistinctBy(w => w.Keys[0]))
         {
-            var found = keys.Where(AmkImport.SafePath).Select(key => (Key: key, File: AmkImport.SampleBeside(beside, key)))
-                            .FirstOrDefault(f => f.File is not null || m.Samples.ContainsKey(f.Key));
+            var places = keys.Where(AmkImport.SafePath).Select(key => (Key: key, File: AmkImport.SampleBeside(beside, key))).ToList();
+            var found = places.FirstOrDefault(f => f.File is not null || m.Samples.ContainsKey(f.Key));
             if (found.Key is null)
             {
                 if (!keys.Any(MusicInsert.IsStockSample)) missing.Add(name);
                 continue;
             }
+            string? file = found.File ?? places.Select(f => f.File).FirstOrDefault(f => f is not null);
             byte[]? bytes = null;
-            if (found.File is not null && !Guard("read a sample", () => bytes = File.ReadAllBytes(found.File), found.File)) return Status;
+            if (file is not null && !Guard("read a sample", () => bytes = File.ReadAllBytes(file), file)) return Status;
             if (m.Samples.TryGetValue(found.Key, out var had))
             {
                 if (bytes is not null && !bytes.AsSpan().SequenceEqual(had)) differ.Add(found.Key);
