@@ -85,6 +85,8 @@ public class MusicSnesTests(Xunit.Abstractions.ITestOutputHelper log)
         p.Music.Samples["big.brr"] = big;
         p.Music.Songs["small.mml"] = "#amk 2\n#0 t60 @0 o4 c4 d4 e4 f4";
         p.Music.Songs["big.mml"] = "#amk 2\n#samples { #default \"big.brr\" }\n#0 t60 @0 o4 c4 $F3 $14 $04 c4";
+        p.Music.Songs["star.mml"] = "#amk 2\n#0 t60 @0 o3 c4 d4 e4 f4";                    // global: its effects are the local song's
+        p.Music.SongList.Add(new MusicState.SongSlot { Number = 0x05, Path = "star.mml", Global = true });
         p.Music.SongList.Add(new MusicState.SongSlot { Number = 0x0A, Path = "small.mml" });
         p.Music.SongList.Add(new MusicState.SongSlot { Number = 0x0B, Path = "big.mml" });
         var r = MusicInsert.Insert(rom, p);
@@ -97,15 +99,17 @@ public class MusicSnesTests(Xunit.Abstractions.ITestOutputHelper log)
         var cpu = Wired(rom, spc);
         cpu.CallNear(0x0080E8);
         spc.Run(40_000);
-        foreach (byte song in new byte[] { 0x0A, 0x0B, 0x0A })
+        int local = 0;
+        foreach (byte song in new byte[] { 0x05, 0x0A, 0x0B, 0x05, 0x0A, 0x05 })
         {
+            if (song != 0x05) local = song;
             cpu.Ram7E[0x1DFB] = song;
             Frames(cpu, spc, r.Labels["Nmi"], 120);
             foreach (int i in played)
             {
-                int entry = spc.Ram[MusicLayout.SongInfo + 4] << 8 | 4 * i, start = spc.Ram[entry] | spc.Ram[entry + 1] << 8;
+                int entry = spc.Dsp[0x5D] << 8 | 4 * i, start = spc.Ram[entry] | spc.Ram[entry + 1] << 8;
                 var want = stock[i][2..];
-                int whole = song == 0x0A ? want.Length : want.Length / 2 / 9 * 9 - 9;       // under the big song an effect may lose its end
+                int whole = local != 0x0B ? want.Length : want.Length / 2 / 9 * 9 - 9;       // under the big song an effect may lose its end
                 Assert.True(want.AsSpan(0, whole).SequenceEqual(spc.Ram.AsSpan(start, whole)), $"song {song:X2}: sample {i:X2} is not where the effects look for it");
             }
         }

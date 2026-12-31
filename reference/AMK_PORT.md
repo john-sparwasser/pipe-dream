@@ -151,7 +151,10 @@ ek and ct against AMK's ARAM. Only samples that the song or a sound effect plays
 nothing here and is kept for export. The effects' samples stay in ARAM between songs. A song that needs their room is laid out over
 them, and then the other local songs bring them back. AMK's `#optimized` samples are half the size of SMW's own, which stand in for
 them here, and our engine is about 1.5 KB bigger: a song that still does not fit has the ends of one-shot samples that only effects
-play cut, to no less than half, with a warning (`MusicLayout.Shorten`). The editor's preview and the ROM follow the same rules.
+play cut, to no less than half, with a warning (`MusicLayout.Shorten`). A global song keeps only the samples it plays. For the effects its directory borrows the local
+song's, and goes up again with each one. SMW's voices are full size here, so a few of the biggest songs do not fit beside global songs
+that play many of them (5 of the 116 ports, beside one with seven). The preview is laid out over the project's global songs too, so it
+refuses what the build refuses.
 - BRR validation, `#instruments` tables, sample groups, per-song dropping of unused samples,
   duplicate sharing, global songs, the ARAM map (engine, songs, sample table aligned `$100`, samples,
   sound effects, echo buffer) and the echo-bounds check, with AMK's error.

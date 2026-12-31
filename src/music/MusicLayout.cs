@@ -25,6 +25,11 @@ public sealed record BaseImage(byte[] Ram, int LocalBase, int EchoDelay, IReadOn
     internal bool GlobalsDisableEcho { get; init; }
     /// <summary>The places in a song's sample table the sound effects play from: those samples go up with a song that names them or not.</summary>
     internal IReadOnlySet<int> EffectSamples { get; init; } = new HashSet<int>();
+    /// <summary>The global songs' sample directories, from Directories to DirectoriesEnd. They go up again with each local song, for
+    /// the entries only the sound effects play from (Borrowed: where each is, and its place in the table): those are the local song's.</summary>
+    internal int Directories { get; init; }
+    internal int DirectoriesEnd { get; init; }
+    internal IReadOnlyList<(int At, int Index)> Borrowed { get; init; } = [];
 
     /// <summary>The key a sample's bytes are known by in <see cref="Resident"/>.</summary>
     public static string Key(byte[] brr) => Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(brr));
@@ -39,13 +44,14 @@ public sealed record BaseImage(byte[] Ram, int LocalBase, int EchoDelay, IReadOn
 ///                                   $03FD        the global-song table (word)
 /// $0400        the engine           then         the sound effects (SoundEffects.Place)
 ///              the global-song table: a count, then six bytes a song (number, song word, instrument table word, directory page)
-///              the global songs     then         the resident samples (each song's directory points at them)
+///              the global songs     then         the samples they play, their directories (a page each), the resident samples
 ///              next page            LocalBase: the local song's sample directory, four bytes a sample
 ///              the local song       then         its samples, one after another
 /// top          the echo buffer: 2 KB a unit of the longest delay a song in ARAM asks for ($FF00 for none)
 /// </code>
 /// The part up to LocalBase goes in at power-on (Base); a local song's part goes in when it is asked for (Local). A song's
-/// samples are its groups' (in order) then its own. Global songs keep their directories across local uploads.
+/// samples are its groups' (in order) then its own. Global songs keep the samples they play across local uploads. For the effects
+/// they borrow the local song's, so a global song does not hold 13 KB for them against every local one.
 /// A sample neither the song nor a sound effect plays takes no room: its place in the directory is kept, its data left out. So
 /// AddmusicK's "!" (always upload this one, for the effects) is not needed here and is only kept for export.
 /// </summary>
@@ -115,13 +121,14 @@ public static class MusicLayout
             var samples = Samples(song, groupSamples, sample ?? (_ => null), problems);
             if (problems.Count > 0) return new([], 0, 0, problems.Select(d => d with { Message = $"global song {number:X2}: {d.Message}" }).ToList());
             string key = string.Concat(samples.Select(s => BaseImage.Key(s.Data)));
-            if (!directories.TryGetValue(key, out var shared)) directories[key] = shared = (samples, [.. effects], []);
+            if (!directories.TryGetValue(key, out var shared)) directories[key] = shared = (samples, [], []);
             shared.Used.UnionWith(compiled.UsedSamples ?? new HashSet<int>());
             shared.Entries.Add(e);
         }
+        var tables = new List<(byte[] Directory, HashSet<int> Used, List<int> Entries)>();
         foreach (var (samples, used, entries) in directories.Values)
         {
-            var directory = new byte[4 * samples.Count];
+            var directory = new byte[4 * Math.Max(samples.Count, EffectPlaces(effects))];
             for (int j = 0; j < samples.Count; j++)
             {
                 if (!used.Contains(j)) continue;
@@ -129,18 +136,30 @@ public static class MusicLayout
                 if (!PlaceResident(data, out int start)) return Overflow();
                 WriteEntry(directory, j * 4, start, start + (data[0] | data[1] << 8));
             }
+            tables.Add((directory, used, entries));
+        }
+        if (tables.Count > 0) at = (at + 255) & ~255;
+        int directoriesAt = at;
+        var borrowed = new List<(int At, int Index)>();
+        foreach (var (directory, used, entries) in tables)
+        {
             at = (at + 255) & ~255;
             if (at + directory.Length >= ram.Length) return Overflow();
             foreach (int e in entries) ram[e + 5] = (byte)(at >> 8);
             directory.CopyTo(ram, at);
+            borrowed.AddRange(effects.Where(j => !used.Contains(j)).Select(j => (at + 4 * j, j)));
             at += directory.Length;
         }
+        int directoriesEnd = at;
         foreach (var brr in resident ?? [])
             if (!PlaceResident(brr, out _)) return Overflow();
         int localBase = (at + 255) & ~255;
         if (localBase >= 0xFF00) return Overflow();
         return new BaseImage(ram, localBase, delay, [], resident is null && globals.Count == 0 ? null : placed)
-            { GlobalsDisableEcho = globalsDisableEcho, EffectSamples = effects };
+            {
+                GlobalsDisableEcho = globalsDisableEcho, EffectSamples = effects,
+                Directories = directoriesAt, DirectoriesEnd = directoriesEnd, Borrowed = borrowed,
+            };
 
         bool PlaceResident(byte[] data, out int start)
         {
@@ -153,6 +172,9 @@ public static class MusicLayout
             return true;
         }
     }
+
+    /// <summary>How long a sample table must be for the effects to find all their places in it.</summary>
+    private static int EffectPlaces(IReadOnlySet<int> effects) => effects.Count == 0 ? 0 : effects.Max() + 1;
 
     private static void WriteEntry(byte[] ram, int offset, int start, int loop)
     {
@@ -171,6 +193,8 @@ public static class MusicLayout
 
         var brrs = Samples(song, groupSamples, sample, problems);
         if (problems.Count > 0) return empty;
+        // An effect whose place is past the song's own samples is silent, rather than playing the song's bytes as a sample.
+        while (brrs.Count < EffectPlaces(b.EffectSamples)) brrs.Add(("no sample", [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]));
 
         var ram = (byte[])b.Ram.Clone();
         int dir = b.LocalBase;
@@ -195,6 +219,7 @@ public static class MusicLayout
         if (at > echoStart)
             return empty with { Problems = [new MmlDiagnostic(1, 1, $"Echo buffer exceeded total space in ARAM. (The song and its samples end at ${at:X4}; the echo buffer starts at ${echoStart:X4}.)")] };
 
+        foreach (var (to, i) in b.Borrowed) Array.Copy(ram, dir + 4 * i, ram, to, 4);
         ram[SongInfo] = (byte)songBase; ram[SongInfo + 1] = (byte)(songBase >> 8);
         ram[SongInfo + 2] = (byte)compiled.InstrumentTable; ram[SongInfo + 3] = (byte)(compiled.InstrumentTable >> 8);
         ram[SongInfo + 4] = (byte)(dir >> 8);
@@ -251,7 +276,7 @@ public static class MusicLayout
         foreach (var (data, places, blocks) in cuts)
         {
             var cut = data[..(2 + 9 * blocks)];
-            cut[^9] |= 1;                                              // the new last block ends it
+            cut[^9] = (byte)(cut[^9] & ~2 | 1);                        // the new last block ends it, and does not loop
             foreach (int i in places) brrs[i] = (brrs[i].Name, cut);
         }
         return true;

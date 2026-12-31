@@ -111,15 +111,17 @@ public sealed class MmlSong
         string file = name.Replace('\\', '/');
         if (index < 0) index = Samples.FindIndex(s => s.Replace('\\', '/').Equals(file, StringComparison.OrdinalIgnoreCase));
         if (index >= 0) return groupBase + index;
-        string path = string.IsNullOrEmpty(Path) ? file : Path.Replace('\\', '/') + "/" + file;
+        // A group's files are named from the top, whatever way the song gets there ("../optimized/x" beside its #path folder).
+        file = AmkImport.Normal(name);
+        string path = AmkImport.Normal(Path + "/" + name);
         int offset = 0;
         foreach (string group in SampleGroups)
         {
             if (GroupFiles.TryGetValue(group, out var entries))
                 for (int i = 0; i < entries.Length; i++)
                 {
-                    var entry = entries[i].Replace('\\', '/');
-                    if (entry == file || entry == path) return offset + i;
+                    var entry = AmkImport.Normal(entries[i]);
+                    if (entry.Equals(file, StringComparison.OrdinalIgnoreCase) || entry.Equals(path, StringComparison.OrdinalIgnoreCase)) return offset + i;
                 }
             offset += GroupSize(group);
         }

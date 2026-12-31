@@ -169,13 +169,13 @@ internal static class AmkImport
 
     private const int MaxGroupsFile = 1 << 20;
 
-    /// <summary>The sample groups <paramref name="song"/>'s text names that are not <paramref name="known"/>, from the text files in its
-    /// folder. Song packs give them in a "SAMPLEGROUP.txt" or a readme, to be pasted into AddmusicK's own list.</summary>
-    public static List<MusicState.SampleGroup> GroupsBeside(string song, string text, Func<string, bool> known)
+    /// <summary>The sample groups <paramref name="song"/>'s text names, from the text files in its folder. Song packs
+    /// give them in a "SAMPLEGROUP.txt" or a readme, to be pasted into AddmusicK's own list.</summary>
+    public static List<MusicState.SampleGroup> GroupsBeside(string song, string text)
     {
-        var names = Regex.Matches(text, @"(?i)#samples\s*\{([^}]*)\}").SelectMany(b => Regex.Matches(b.Groups[1].Value, @"#([\w-]+)"))
+        var names = Regex.Matches(Regex.Replace(text, @";[^\n]*", ""), @"(?i)#samples\s*\{([^}]*)\}").SelectMany(b => Regex.Matches(b.Groups[1].Value, @"#([\w-]+)"))
             .Select(m => m.Groups[1].Value).Where(n => n.ToLowerInvariant() is not ("if" or "ifdef" or "ifndef" or "else" or "endif" or "define" or "undef"))
-            .Where(n => !known(n)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var found = new List<MusicState.SampleGroup>();
         if (names.Count == 0) return found;
         foreach (var file in new DirectoryInfo(Path.GetDirectoryName(Path.GetFullPath(song))!).GetFiles("*.txt").OrderBy(f => f.Name, StringComparer.Ordinal))

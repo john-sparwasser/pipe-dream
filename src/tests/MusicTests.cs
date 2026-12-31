@@ -1,3 +1,4 @@
+using PipeDream.Music;
 using System.Text.Json;
 using Xunit;
 
@@ -211,6 +212,29 @@ public class MusicTests
         Assert.Equal("my-kit", s.Project!.Data.Music.Groups.Single().Name);
         var (spc, errors) = MusicInsert.Spc(s.Rom!, s.Project.Data, name!, s.SongText(name!)!);
         Assert.True(spc is not null, string.Join("; ", errors));
+
+        // Another pack's group of the same name: the project keeps the one its songs play, and says so.
+        string other = Temp();
+        File.WriteAllText(Path.Combine(other, "Sample Group.txt"), "#my-kit\n{\n\t\"EMPTY.brr\"!\n}\n");
+        File.WriteAllBytes(Path.Combine(other, "horn.brr"), [.. brr[..^1], 9]);
+        File.WriteAllText(Path.Combine(other, "Other.txt"), "#amk 2\n#samples ; from the pack\n{\n\t#my-kit\n\t\"horn.brr\"\n}\n#0 c4\n");
+        Assert.Equal("added Other.txt; the project has another of the same name, which it plays: #my-kit, horn.brr",
+            s.ImportSongFile(Path.Combine(other, "Other.txt"), out _));
+        File.WriteAllText(Path.Combine(other, "Stock.txt"), "#amk 2\n#path \"default\"\n#samples ; SMW's own\n{ \"00 SMW @0.brr\" #kit-2 }\n#0 c4\n");
+        File.WriteAllText(Path.Combine(other, "More.txt"), "#kit-2 { \"EMPTY.brr\" }\n");
+        Assert.Equal("added Stock.txt with 1 sample group(s)", s.ImportSongFile(Path.Combine(other, "Stock.txt"), out _));
+    }
+
+    [Theory]
+    [InlineData("../optimized/01 SMW @1.brr")]
+    [InlineData("OPTIMIZED/01 SMW @1.brr")]
+    public void an_instrument_finds_a_group_sample_whatever_way_it_is_named(string name)
+    {
+        var song = MusicInsert.ParseSong($"#amk 2\n#path \"kit\"\n#samples {{ #optimized }}\n#instruments {{ \"{name}\" $FF $E0 $B8 $04 $00 }}\n#0 @30 c4", null);
+        var r = MmlCompiler.CompileForEditor(song, 0x238D);
+        Assert.True(r.Ok, string.Join("; ", r.Diagnostics));
+        Assert.Equal(PulsarCompiler.Available, r.CompiledByPulsar);
+        Assert.Equal(1, r.Bytes[6]);
     }
 
     [RealRomFact]

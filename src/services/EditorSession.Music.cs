@@ -121,7 +121,12 @@ public sealed partial class EditorSession
         string beside = Path.GetDirectoryName(path) ?? ".";
         var m = Project!.Data.Music;
         List<MusicState.SampleGroup> groups = [];
-        if (!Guard("read the sample groups", () => groups = AmkImport.GroupsBeside(path, text!, name => MusicInsert.FindGroup(m, name) is not null), beside)) return Status;
+        if (!Guard("read the sample groups", () => groups = AmkImport.GroupsBeside(path, text!), beside)) return Status;
+        // What the project already has under a name stays, as other songs play it; one that is not the same is said.
+        List<string> differ = [.. groups.Where(g => m.Groups.Any(x => x.Name.Equals(g.Name, StringComparison.OrdinalIgnoreCase))
+                && MusicInsert.FindGroup(m, g.Name) is { } have
+                && !have.Select(AmkImport.Normal).SequenceEqual(g.Samples.Select(e => e.Path), StringComparer.OrdinalIgnoreCase)).Select(g => "#" + g.Name)];
+        groups.RemoveAll(g => MusicInsert.FindGroup(m, g.Name) is not null);
         foreach (var g in groups) { m.Groups.RemoveAll(x => x.Name.Equals(g.Name, StringComparison.OrdinalIgnoreCase)); m.Groups.Add(g); }
 
         int copied = 0;
@@ -137,16 +142,23 @@ public sealed partial class EditorSession
                             .FirstOrDefault(f => f.File is not null || m.Samples.ContainsKey(f.Key));
             if (found.Key is null)
             {
-                if (!MusicInsert.IsStockSample(name)) missing.Add(name);
+                if (!keys.Any(MusicInsert.IsStockSample)) missing.Add(name);
                 continue;
             }
-            if (m.Samples.ContainsKey(found.Key)) continue;
-            if (!Guard("read a sample", () => m.Samples[found.Key] = File.ReadAllBytes(found.File!), found.File!)) return Status;
+            byte[]? bytes = null;
+            if (found.File is not null && !Guard("read a sample", () => bytes = File.ReadAllBytes(found.File), found.File)) return Status;
+            if (m.Samples.TryGetValue(found.Key, out var had))
+            {
+                if (bytes is not null && !bytes.AsSpan().SequenceEqual(had)) differ.Add(found.Key);
+                continue;
+            }
+            m.Samples[found.Key] = bytes!;
             copied++;
         }
         if (copied > 0) status += $" with {copied} sample(s)";
         if (groups.Count > 0) status += $"{(copied > 0 ? "," : " with")} {groups.Count} sample group(s)";
         if (missing.Count > 0) status += "; not found beside it: " + string.Join(", ", missing);
+        if (differ.Count > 0) status += "; the project has another of the same name, which it plays: " + string.Join(", ", differ);
         return Report2(status);
     }
 

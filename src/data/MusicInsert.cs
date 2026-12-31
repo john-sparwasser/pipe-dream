@@ -103,8 +103,8 @@ public static class MusicInsert
             else local = MusicLayout.Local(on = image, songs[slot.Number], group, sample);
             if (!local.Ok) { errors.AddRange(local.Problems.Select(p => $"song {slot.Number:X2} ({slot.Path}): {p}")); continue; }
             if (local.Shortened > 0)
-                warnings.Add($"song {slot.Number:X2} ({slot.Path}) leaves little room: {local.Shortened} bytes are cut from the ends of sound effect samples while it plays");
-            lists[slot.Number] = [.. Blocks(local.Ram, on.LocalBase, local.SamplesEnd), Block(local.Ram, MusicLayout.SongInfo, 5)];
+                warnings.Add($"song {slot.Number:X2} ({slot.Path}) {ShortenedNote(local)}");
+            lists[slot.Number] = [.. Blocks(local.Ram, on.Directories, on.DirectoriesEnd), .. Blocks(local.Ram, on.LocalBase, local.SamplesEnd), Block(local.Ram, MusicLayout.SongInfo, 5)];
         }
         if (counting.Count < lists.Count)
         {
@@ -113,6 +113,9 @@ public static class MusicInsert
         }
         return (lists, errors);
     }
+
+    private static string ShortenedNote(AramImage local)
+        => $"leaves little room: {local.Shortened} bytes are cut from the ends of sound effect samples while it plays";
 
     /// <summary>What every local song is laid out on: the engine, the effects and the global songs (Image), and that with the effects'
     /// samples kept in ARAM too (Resident); and the project's songs in the list, parsed.</summary>
@@ -255,26 +258,30 @@ public static class MusicInsert
     private static Func<string, IReadOnlyList<byte[]>?> Groups(MusicState m, List<byte[]> stock)
         => name => FindGroup(m, name)?.Select(file => Samples(m, stock)(file)!).ToList();
 
-    /// <summary>A song as an .spc, laid out with the project's samples and effects as the build lays a local song out: the engine at its
-    /// start and port 2 asking for the song, so a player boots it as the game would. ID666 tags from its #SPC block and #length.</summary>
+    /// <summary>A song as an .spc, laid out with the project's samples, effects and global songs as the build lays a local song out: the
+    /// engine at its start and port 2 asking for the song, so a player boots it as the game would. ID666 tags from its #SPC block and
+    /// #length. Beside an .spc, Errors is what the build would warn of.</summary>
     public static (SpcFile? Spc, string[] Errors) Spc(Rom rom, ProjectFile data, string name, string mml)
     {
         var m = data.Music;
-        var (engine, labels, asmErrors) = MusicEngine.Assemble();
+        var (_, labels, asmErrors) = MusicEngine.Assemble();
         if (asmErrors.Length > 0) return (null, asmErrors);
+        // The song itself may be a global one: it stands in for a local one here, so not both.
+        var slots = m.SongList.Where(s => s.Global && s.Number is > 0 and < 0xFF && s.Path != name).OrderBy(s => s.Number).ToList();
+        var (shared, _, group, sample, _, globals, errs) = Prepare(rom, m, slots, []);
+        if (errs.Length > 0) return (null, errs);
         var song = ParseSong(mml, m);
-        var stock = SmwSound.StockSamples(rom);
-        var image = MusicLayout.Build(engine, song, Groups(m, stock), Samples(m, stock), Effects(rom, m, []));
+        var image = MusicLayout.Local(shared, song, group, sample);
         if (!image.Ok) return (null, [.. image.Problems.Select(p => p.ToString())]);
         var f = new SpcFile { Pc = labels["Start"], Sp = 0xEF, Dumper = "Pipe Dream" };
         image.Ram.CopyTo(f.Ram, 0);
-        f.Ram[0xF6] = 1;                                                  // port 2: the local song
+        f.Ram[0xF6] = (byte)Enumerable.Range(1, 0xFE).First(n => globals.All(g => g.Number != n));      // port 2: the local song, any number no global one has
         f.Title = song.Spc.GetValueOrDefault("title") ?? Path.GetFileNameWithoutExtension(name);
         f.Game = song.Spc.GetValueOrDefault("game") ?? "";
         f.Artist = song.Spc.GetValueOrDefault("author") ?? "";
         f.Comment = song.Spc.GetValueOrDefault("comment") ?? "";
         if (song.Length?.Split(':') is [var min, var sec] && int.TryParse(min, out int mi) && int.TryParse(sec, out int se)) f.Seconds = mi * 60 + se;
-        return (f, []);
+        return (f, image.Shortened > 0 ? [ShortenedNote(image)] : []);
     }
 
     /// <summary>The samples worth keeping in ARAM between songs: the ones the effects play, as most of the local songs have them. The

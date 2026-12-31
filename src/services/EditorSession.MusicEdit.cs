@@ -24,7 +24,7 @@ public sealed partial class EditorSession
         int mine = ++playRequest;
         string wav = await Task.Run(() => SongPlayer.Render(spc));
         if (mine != playRequest) return "stopped";
-        return Report2(player.Play(wav) ?? $"playing {Path.GetFileName(path)}, {SongPlayer.Seconds(spc)} s");
+        return Report2(player.Play(wav) ?? string.Join("; ", errors.Prepend($"playing {Path.GetFileName(path)}, {SongPlayer.Seconds(spc)} s")));
     }
 
     public void StopSong() { playRequest++; player.Stop(); }
@@ -45,6 +45,6 @@ public sealed partial class EditorSession
         var (spc, errors) = MusicInsert.Spc(Rom, Project.Data, path, mml);
         if (spc is null) return Report2(errors.FirstOrDefault() ?? "the song does not compile");
         File.WriteAllBytes(file, spc.ToBytes());
-        return Report2($"wrote {Path.GetFileName(file)}");
+        return Report2(string.Join("; ", errors.Prepend($"wrote {Path.GetFileName(file)}")));
     }
 }

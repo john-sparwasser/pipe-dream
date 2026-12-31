@@ -158,6 +158,43 @@ public class MusicLayoutTests
         Assert.StartsWith("Echo buffer exceeded total space in ARAM.", image.Problems[0].Message);
     }
 
+    [Fact]
+    public void effects_past_a_songs_own_samples_are_silent_and_a_cut_sample_ends()
+    {
+        static byte[] Brr(params byte[] headers) => [0, 0, .. headers.SelectMany(h => new byte[] { h, 1, 2, 3, 4, 5, 6, 7, 8 })];
+        var instruments = new byte[9 * 9];
+        instruments[9 * 7 + 4] = 1;                                                 // the effects' samples: 1 and 3
+        instruments[9 * 8 + 4] = 3;
+        var effects = new SoundEffects(instruments, [], []);
+        AramImage Song(int pad) => MusicLayout.Build([], MmlParser.Parse($"#amk 2\n#samples {{ \"a.brr\" \"b.brr\" }}\n#pad ${pad:X4}\n#0 @0 r4"), _ => [],
+            name => name == "a.brr" ? Brr(1) : Brr(0, 0, 2, 1), effects);
+        var easy = Song(0x1000);
+        Assert.True(easy.Ok, string.Join("; ", easy.Problems));
+        Assert.Equal(new byte[] { 1, 0, 0, 0, 0, 0, 0, 0, 0 }, SampleAt(easy.Ram, easy.DirPage, 3).Data);
+        var tight = Song(0x1000 + easy.Free + 9);
+        Assert.Equal(9, tight.Shortened);
+        Assert.Equal(1, SampleAt(tight.Ram, tight.DirPage, 1).Data[^9]);            // it ends there; it does not loop
+    }
+
+    [AsarFact]
+    public void a_preview_is_refused_when_the_build_would_refuse_the_song()
+    {
+        if (!File.Exists(ReferenceRoms.Vanilla)) return;
+        var rom = Rom.Load(ReferenceRoms.Vanilla);
+        var p = new ProjectFile();
+        p.Music.Songs["star.mml"] = "#amk 2\n#0 $F1 $0F $40 $01 @0 c4";                // the longest echo, whatever local song is in
+        p.Music.Songs["long.mml"] = "#amk 2\n#pad $9000\n#0 @0 c4";
+        Assert.NotNull(MusicInsert.Spc(rom, p, "long.mml", p.Music.Songs["long.mml"]).Spc);
+        p.Music.SongList.Add(new MusicState.SongSlot { Number = 1, Path = "star.mml", Global = true });
+        p.Music.SongList.Add(new MusicState.SongSlot { Number = 0x0A, Path = "long.mml" });
+        Assert.StartsWith("line 1: Echo buffer exceeded", MusicInsert.Spc(rom, p, "long.mml", p.Music.Songs["long.mml"]).Errors.Single());
+        Assert.False(MusicInsert.Insert(rom, p).Ok);
+
+        // A preview asks for a number no global song has.
+        var (spc, _) = MusicInsert.Spc(rom, p, "new.mml", "#amk 2\n#0 @1 c4");
+        Assert.Equal(2, spc!.Ram[0xF6]);
+    }
+
     [AsarFact]
     public void a_song_that_almost_fits_shortens_the_samples_only_effects_play()
     {

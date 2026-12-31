@@ -20,8 +20,9 @@ public static class MmlParser
         // definitions. Keep the original source for compilation and diagnostic fallback.
         var expanded = text.Contains('"') && text.Contains('=') ? PulsarCompiler.TryExpand(text) : null;
         var src = expanded ?? Preprocess(text, song.Diagnostics);
-        if (Regex.IsMatch(src, @"(?im)^[ \t]*#amk[ \t]*=?[ \t]*4\b")) song.AmkVersion = 4;
-        else if (Regex.IsMatch(src, @"(?im)^[^;\r\n]*#amk[ \t]*=?[ \t]*1\b")) song.AmkVersion = 1;       // as late as a song's last line
+        string unquoted = Regex.Replace(src, "\"[^\"\r\n]*\"", "\"\"");           // a #SPC comment may name a version too
+        if (Regex.IsMatch(unquoted, @"(?im)^[ \t]*#amk[ \t]*=?[ \t]*4\b")) song.AmkVersion = 4;
+        else if (Regex.IsMatch(unquoted, @"(?im)^[^;\r\n]*#amk[ \t]*=?[ \t]*1\b")) song.AmkVersion = 1;       // as late as a song's last line
         new Parser(src, song).Run();
         return song;
     }
@@ -270,9 +271,10 @@ public static class MmlParser
                 Advance();
                 if (char.IsDigit(Peek()) || n > 7) { Error("Error parsing '#' directive.", dLine, dCol); return; }
                 channel = oldGainChannel = n;
-                if (song.Channels[n] is { Count: > 0 } existing) existing.Add(new ResumeCmd(dLine, dCol));
+                bool resumed = song.Channels[n] is { Count: > 0 };         // one that has set its own keeps them unless told
+                if (resumed) song.Channels[n]!.Add(new ResumeCmd(dLine, dCol));
                 song.Channels[n] ??= new List<Cmd>();
-                carry = octave != 4 || defaultTicks != 24;
+                carry = resumed || octave != 4 || defaultTicks != 24;
                 return;
             }
             string word = ReadWord().ToLowerInvariant();

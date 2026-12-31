@@ -65,8 +65,21 @@ public static class MmlCompiler
                 case SampleLoadCmd load: used.Add(song.SampleIndex(load.Sample, groupBase)); break;
             }
         });
+        if (song.Channels.Any(ch => ch is not null && StartsBare(ch) == true)) Instrument(0);       // the engine's until a channel says @n
         return used;
     }
+
+    /// <summary>Whether a note comes before any instrument, or null when there is neither. A loop called again counts as a note.</summary>
+    private static bool? StartsBare(IEnumerable<Cmd> cmds) => cmds.Select(c => c switch
+    {
+        InstrumentCmd or SampleLoadCmd or HexCmd { Bytes: [0xDA or 0xF3, ..] } => false,
+        NoteCmd or LabelCallCmd or RecallCmd => true,
+        LoopCmd l => StartsBare(l.Body),
+        LabelLoopCmd l => StartsBare(l.Body),
+        SuperLoopCmd l => StartsBare(l.Body),
+        TripletCmd t => StartsBare(t.Body),
+        _ => (bool?)null,
+    }).FirstOrDefault(bare => bare is not null);
 
     /// <summary>AddmusicK's own sample groups: #default and #optimized hold 20 samples, #AMM 12.</summary>
     public static int StockGroupSize(string group) => group.ToLowerInvariant() switch { "default" or "optimized" => 20, "amm" => 12, _ => 0 };
