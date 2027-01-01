@@ -43,6 +43,12 @@ public partial class MainWindow
             if (e.Property == IsVisibleProperty) OnDrawerVisibilityChanged();
         };
 
+        var bar = this.GetControl<Border>("LevelDrawerBar");
+        var insertBar = this.GetControl<StackPanel>("SpriteInsertBar");
+        bar.SizeChanged += (_, e) =>
+        {
+            insertBar.Orientation = e.NewSize.Width < 392 ? Avalonia.Layout.Orientation.Vertical : Avalonia.Layout.Orientation.Horizontal;
+        };
         ApplyDrawerPane(Pane.Level);
         drawer.AddHandler(PointerWheelChangedEvent, DrawerWheel, RoutingStrategies.Tunnel);
     }
@@ -203,12 +209,7 @@ public partial class MainWindow
     {
         paletteTabs.SelectionChanged += (_, _) => OnPaletteTab();
         loadedOnly.IsCheckedChanged += (_, _) => ApplySpriteFilter();
-        spriteList.SelectionChanged += (_, _) =>
-        {
-            if (spriteList.SelectedItem is not CatalogRow it) { canvas.CatalogSprite = -1; return; }
-            canvas.CatalogSprite = it.Number;
-            canvas.CatalogSpriteData = (it.Item.Extra, it.Item.ExtraBytes);
-        };
+        WireSpriteControls();
         objectList.SelectionChanged += (_, _) =>
         {
             if (objectList.SelectedItem is not CatalogRow it) { canvas.CatalogObject = -1; return; }
@@ -280,6 +281,7 @@ public partial class MainWindow
         objectPanel.IsVisible = tab == 2;
         palettePanel.IsVisible = paletteMode;
         if (spritePanel.IsVisible) EnsureSpriteCatalog();
+        RefreshSpriteSelection();
         if (objectPanel.IsVisible) EnsureObjectCatalog();
         if (palettePanel.IsVisible) RefreshPaletteTab();
     }
@@ -306,16 +308,15 @@ public partial class MainWindow
         var armedData = canvas.CatalogSpriteData;
         // A hidden GFX row stays armed, but a sprite ignored in Debug must stop placing.
         if (armed >= 0 && armedData.Extra < 2 && session.SpriteIgnored(armed)) armed = -1;
-        string? armedLabel = (spriteList.SelectedItem as CatalogRow)?.Label;
+        var preset = spriteList.SelectedItem as CatalogRow;
         spriteList.ItemsSource = loadedOnly.IsChecked == true
             ? spriteCatalog.Where(i => i.Loaded).ToList() : spriteCatalog;
         // Vanilla names can change in Debug. Only custom sprites need a label to distinguish
         // multiple entries for the same slot and extra bits.
         spriteList.SelectedItem = spriteList.ItemsSource!.Cast<CatalogRow>()
-            .FirstOrDefault(i => i.Number == armed && i.Item.Extra == armedData.Extra
-                              && (armedData.Extra < 2 || armedLabel is null || i.Label == armedLabel));
-        canvas.CatalogSprite = armed;
-        canvas.CatalogSpriteData = armedData;
+            .FirstOrDefault(i => i.Number == armed && i.Item.Extra == (preset?.Item.Extra ?? armedData.Extra)
+                              && (preset is null || i.Label == preset.Label));
+        ArmSprite(armed, armedData.Extra, armedData.Bytes);
     }
 
     /// <summary>Object thumbnails come from running the object engine once per object number,

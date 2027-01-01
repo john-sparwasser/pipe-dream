@@ -177,6 +177,59 @@ public class SpriteLoaderTests : IDisposable
         return (cpu, tape);
     }
 
+    // ---- Vanilla behavior bits, with and without a custom sprite driver ----
+
+    [AsarRomFact]
+    public void vanilla_behaviors_load_on_lorom() => VanillaBehaviors(false);
+
+    [Sa1BuildFact]
+    public void vanilla_behaviors_load_on_sa1() => VanillaBehaviors(true);
+
+    private void VanillaBehaviors(bool sa1)
+    {
+        var p = Project.Create(Path.Combine(dir, "vanilla"), ReferenceRoms.Vanilla);
+        if (sa1)
+        {
+            Assert.True(TestConfigDir.SeedSa1());
+            var pack = BuiltinPatches.Sa1;
+            p.Data.BuiltinPatches.Add(new() { Id = pack.Id, Version = pack.Version, Sha256 = pack.Sha256 });
+        }
+        var (status, path) = RomBuilder.Build(p);
+        Assert.True(path != null, status);
+        Assert.DoesNotContain("vanilla sprite behaviors:", status);
+        var plain = Rom.Load(path!);
+        Assert.False(plain.HasPixiSpriteHook);
+        foreach (var rom in new[] { plain, Build(sa1) })
+        foreach (int bit in new[] { 0, 1 })
+        {
+            foreach (bool vertical in new[] { false, true })
+            {
+                var (cpu, _) = Load(rom, [(0x3E, bit)], 0, vertical, 0, false);
+                int slot = Assert.Single(Enumerable.Range(0, cpu.SpriteSlots), i => cpu.Sprite(0x14C8, i) != 0);
+                Assert.Equal(bit << 2, Own(cpu, 0xAB10, 0x6040, slot));
+                Assert.Equal(vertical ? 0 : 3, cpu.Sprite(0x14E0, slot));
+                Assert.Equal(vertical ? 3 : 0, cpu.Sprite(0x14D4, slot));
+                cpu.PresetDbr(1);
+                cpu.PresetP(0x30);
+                cpu.PresetX(slot);
+                cpu.CallNear(0x01844E, 2000);
+                Assert.Equal(bit, cpu.Sprite(0x151C, slot));
+                Assert.Equal(bit == 0 ? 6 : 2, cpu.Sprite(0x15F6, slot));
+            }
+            // The test column is even. Memory 01 must still reserve slot 7 for a long rope.
+            var (rope, _) = Load(rom, [(0x64, bit)], 0, false, 0, false, cpu => cpu.At(0x7E1692) = 1);
+            Assert.Equal(0x64, rope.Sprite(0x9E, bit == 1 ? 7 : 5));
+            var (group, _) = Load(rom, [(0xE0, bit)], 0, false, 0, false);
+            var children = Enumerable.Range(0, group.SpriteSlots).Where(i => group.Sprite(0x14C8, i) != 0).ToList();
+            Assert.Equal(3, children.Count);
+            foreach (int slot in children)
+            {
+                Assert.Equal(0xA3, group.Sprite(0x9E, slot));
+                Assert.Equal(bit << 2, Own(group, 0xAB10, 0x6040, slot));
+            }
+        }
+    }
+
     // ---- The goal tape ----
 
     [AsarRomFact]

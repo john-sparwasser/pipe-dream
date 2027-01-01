@@ -36,7 +36,7 @@ public static class SpriteDisplay
     }
 
     public static string NameOf(int number) =>
-        Table.TryGetValue(number, out var e) ? e.Name : "";
+        Table.TryGetValue(number, out var e) ? e.Name : Names.GetValueOrDefault(number, "");
 
     /// <summary>
     /// True when the level's SP1-4 files satisfy every slot requirement the sprite has.
@@ -399,5 +399,6 @@ public static class SpriteDisplay
         [0xDC] = "Blue Koopa shell",
         [0xDD] = "Yellow Koopa shell",
         [0xDF] = "Carryable shell (unused)",
+        [0xE0] = "Three platforms on chains",
     };
 }

@@ -19,6 +19,8 @@ namespace PipeDream;
 public sealed class ProjectFile
 {
     public int SchemaVersion { get; set; } = 1;
+    /// <summary>Saved sprites already have explicit vanilla behaviors, including a deliberately clear bit.</summary>
+    public bool SpriteBehaviorsMigrated { get; set; }
     public BaseRomInfo BaseRom { get; set; } = new();
     public Map16State Map16 { get; set; } = new();
     public Dictionary<string, LevelState> Levels { get; set; } = new();

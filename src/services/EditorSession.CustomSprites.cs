@@ -208,6 +208,29 @@ public sealed partial class EditorSession
         return Report2(Dirty($"deleted {name}"));
     }
 
+    // Project slots only reach the ROM at build time. Match SpriteInsert.SetRecordSizes
+    // here so switching the extra bit in the editor uses the correct record immediately.
+    private int SpriteRecordSize(int extra, int number)
+    {
+        if (number == Sprite.GoalTape) return 3;
+        if (extra >= 2 && Project is { } project)
+        {
+            var slots = project.Data.SpriteSlots;
+            if (number is >= 0xB0 and <= 0xBF && slots.Keys.Any(k => k.Contains(':')))
+                return 3 + SpriteInsert.PerLevelExtraBytes;
+            if (slots.TryGetValue($"{number:X2}", out var name) && CustomSpriteConfig(name) is { } text)
+            {
+                try
+                {
+                    var config = PixiConfig.Parse(text);
+                    return 3 + (extra == 3 ? config.ExtraBytesSet : config.ExtraBytes);
+                }
+                catch (FormatException) { } // As in the catalog, ignore an unreadable config.
+            }
+        }
+        return Rom?.SpriteEntrySize(extra, number) ?? 3;
+    }
+
     /// <summary>
     /// The custom sprites this level can place, for the Sprites catalog: every Lunar Magic list
     /// entry (the config's Collection) of each sprite in a global slot or this level's own B0-BF,
@@ -229,7 +252,7 @@ public sealed partial class EditorSession
             foreach (var e in entries)
             {
                 // With per-level sprites in the project, every B0-BF record is 4 extra bytes (SpriteInsert).
-                int count = n is >= 0xB0 and <= 0xBF && perLevel ? 4 : e.ExtraBit ? c.ExtraBytesSet : c.ExtraBytes;
+                int count = n is >= 0xB0 and <= 0xBF && perLevel ? SpriteInsert.PerLevelExtraBytes : e.ExtraBit ? c.ExtraBytesSet : c.ExtraBytes;
                 var bytes = count > 0 ? e.Bytes[..Math.Min(count, 12)] : null;
                 items.Add(new CatalogItem
                 {

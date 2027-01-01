@@ -5,30 +5,74 @@ using Avalonia.Markup.Xaml;
 namespace PipeDream.Ui;
 
 /// <summary>
-/// What one placed sprite IS: number, extra bits, and Lunar Magic's extra bytes — the fields of
-/// LM's "insert sprite manually" dialog, for the selected sprite. Position stays the canvas's job.
+/// Lunar Magic's manual sprite fields, for the next placement or one selected sprite.
+/// Position stays the canvas's job.
 /// </summary>
 public partial class SpriteDataWindow : Window
 {
     /// <summary>The data to write, when Apply was pressed.</summary>
     public (int Number, int Extra, byte[]? ExtraBytes)? Applied { get; private set; }
 
-    private TextBox numberBox = null!, extraBox = null!, bytesBox = null!;
+    private TextBox numberBox = null!, bytesBox = null!;
+    private ComboBox extraBox = null!;
     private TextBlock bytes = null!;
 
     public SpriteDataWindow() => AvaloniaXamlLoader.Load(this);
 
-    internal SpriteDataWindow(Sprite s) : this()
+    internal SpriteDataWindow(Sprite s) : this(s, null) { }
+
+    internal SpriteDataWindow(Sprite s, SpriteEdit? edit, bool placing = false) : this()
     {
         numberBox = this.GetControl<TextBox>("NumberBox");
-        extraBox = this.GetControl<TextBox>("ExtraBox");
+        extraBox = this.GetControl<ComboBox>("ExtraBox");
         bytesBox = this.GetControl<TextBox>("BytesBox");
         bytes = this.GetControl<TextBlock>("Bytes");
+        if (placing)
+        {
+            Title = "Insert sprite";
+            this.GetControl<Button>("Apply").Content = "Use";
+            this.GetControl<TextBlock>("PlacementHint").IsVisible = true;
+        }
         numberBox.Text = s.Number.ToString("X2");
-        extraBox.Text = s.Extra.ToString();
-        bytesBox.Text = s.ExtraBytes is { } eb ? string.Join(' ', eb.Select(b => b.ToString("X2"))) : "";
-        foreach (var box in new[] { numberBox, extraBox, bytesBox }) box.TextChanged += (_, _) => ShowRecordSize();
+        var label = this.GetControl<TextBlock>("BitsLabel");
+        ShowBits(extraBox, label, edit, s.Number, s.Extra);
+        bytesBox.Text = Format(s.ExtraBytes);
+        var current = (s.Number, s.Extra);
+        var drafts = new Dictionary<(int, int), string?>();
+        void ChangeRecord()
+        {
+            if (Parse(numberBox.Text, extraBox.SelectedIndex.ToString(), "") is { } d && current != (d.Number, d.Extra))
+            {
+                drafts[current] = bytesBox.Text;
+                current = (d.Number, d.Extra);
+                ShowBits(extraBox, label, edit, d.Number, d.Extra);
+                var previous = Parse("0", "0", bytesBox.Text)?.ExtraBytes;
+                bytesBox.Text = drafts.TryGetValue(current, out var draft) ? draft
+                    : Format(edit?.BytesFor(d.Extra, d.Number, previous));
+            }
+            ShowRecordSize();
+        }
+        numberBox.TextChanged += (_, _) => ChangeRecord();
+        extraBox.SelectionChanged += (_, _) => ChangeRecord();
+        bytesBox.TextChanged += (_, _) => ShowRecordSize();
         ShowRecordSize();
+    }
+
+    private static string Format(byte[]? values)
+        => values is null ? "" : string.Join(' ', values.Select(b => b.ToString("X2")));
+
+    private static readonly string[] Bits = ["0 · Standard", "1 · Standard + bit", "2 · Custom", "3 · Custom + bit"];
+    private static readonly string[] Exits = ["0 · Exit 0", "1 · Exit 1", "2 · Exit 2", "3 · Exit 3"];
+
+    internal static void ShowBits(ComboBox box, TextBlock label, SpriteEdit? edit, int number, int extra)
+    {
+        var choices = edit?.UsesSpriteProperties == true ? SpriteProperties.Choices(number) : null;
+        label.Text = choices.HasValue ? "Behavior" : "Extra bits";
+        string[] options = choices is { } c ? [$"0 · {c.Clear}", $"1 · {c.Set}", Bits[2], Bits[3]]
+            : number == Sprite.GoalTape ? Exits : Bits;
+        if (box.ItemsSource is not string[] current || !current.SequenceEqual(options))
+            box.ItemsSource = options;
+        box.SelectedIndex = extra;
     }
 
     /// <summary>Parse the fields; null when the extra bytes are not hex or exceed LM's cap (0xF
@@ -47,7 +91,8 @@ public partial class SpriteDataWindow : Window
 
     private void ShowRecordSize()
     {
-        var p = Parse(numberBox.Text, extraBox.Text, bytesBox.Text);
+        var p = Parse(numberBox.Text, extraBox.SelectedIndex.ToString(), bytesBox.Text);
+        this.GetControl<Button>("Apply").IsEnabled = p is not null;
         bytes.Text = p is { } d ? $"record: {3 + (d.ExtraBytes?.Length ?? 0)} bytes" : "not a valid record";
     }
 
@@ -55,7 +100,7 @@ public partial class SpriteDataWindow : Window
 
     private void OnApply(object? sender, RoutedEventArgs e)
     {
-        if (Parse(numberBox.Text, extraBox.Text, bytesBox.Text) is not { } d) return;
+        if (Parse(numberBox.Text, extraBox.SelectedIndex.ToString(), bytesBox.Text) is not { } d) return;
         Applied = d;
         Close();
     }

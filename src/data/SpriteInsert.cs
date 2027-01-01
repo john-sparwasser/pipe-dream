@@ -22,6 +22,23 @@ public static partial class SpriteInsert
     /// 01, as PIXI fills them.</summary>
     private const int EmptyEntry = 0x018021;
 
+    /// <summary>The vanilla behavior hooks need the same slot bits as PIXI, even with no custom slots.</summary>
+    internal static Result InsertProperties(Rom rom)
+    {
+        var mem = new Dictionary<string, byte[]>();
+        foreach (string name in new[] { "defines.asm", "bits.asm", "properties.asm" })
+            mem[Path.Combine(VirtualDir, name)] = Encoding.UTF8.GetBytes(Driver(name));
+        string path = Path.Combine(VirtualDir, "_properties.asm");
+        mem[path] = Encoding.UTF8.GetBytes($"""
+            incsrc "defines.asm"
+            !CustomSprites = {(HasDriver(rom) ? 1 : 0)}
+            !SpawnSetup = ${rom.ReadValue(0x02A9CA, 3):X6}
+            incsrc "properties.asm"
+            """);
+        var r = Asar.Patch(rom, path, mem);
+        return new(r.Ok, Local(r.Errors), Local(r.Warnings), r.Blocks);
+    }
+
     /// <summary>Insert every slotted sprite onto <paramref name="rom"/>: the sizes their records
     /// take, the routines they call, each sprite, then the driver with their tables. On an error
     /// the result says which sprite; what was already written stays (the build is then discarded).</summary>
@@ -71,6 +88,7 @@ public static partial class SpriteInsert
         var listedEntries = new Dictionary<string, (int Main, int Cape)>();
         if (AssembleListed(rom, data, listedNames, mem, listedEntries, warnings, written) is { } listedError) return Fail(listedError);
 
+        Put("bits.asm", Driver("bits.asm"));
         Put("main.asm", Driver("main.asm"));
         Put("_driver.asm", $"""
             incsrc "defines.asm"
@@ -132,7 +150,7 @@ public static partial class SpriteInsert
     }
 
     /// <summary>Extra bytes every B0-BF record carries once a project has per-level sprites.</summary>
-    private const int PerLevelExtraBytes = 4;
+    internal const int PerLevelExtraBytes = 4;
 
     /// <summary>
     /// Custom placements have extra bits 2 (custom) or 3 (custom with the extra bit), and the
@@ -242,8 +260,12 @@ public static partial class SpriteInsert
     /// <summary>A base that already carries PIXI (or our driver) has its own table and hooks;
     /// building ours over them would leave two drivers half-installed.</summary>
     private static string? ForeignDriver(Rom rom)
-        => rom.Data.AsSpan(rom.FileOffset(0x02FFE2), 4).SequenceEqual("STSD"u8)
+        => HasDriver(rom)
             ? "the base ROM already has PIXI's sprite driver — custom sprites need a base without it" : null;
+
+    // Our MAIN uses JML. HasPixiSpriteHook detects PIXI's JSL only.
+    private static bool HasDriver(Rom rom)
+        => rom.Data.AsSpan(rom.FileOffset(0x02FFE2), 4).SequenceEqual("STSD"u8);
 
     /// <summary>Whether a record is longer than SMW's 3 bytes in the size table's first <paramref name="length"/>
     /// entries: 0x100 per value of the extra bits, 0 first. Without a table, as far as we know.</summary>

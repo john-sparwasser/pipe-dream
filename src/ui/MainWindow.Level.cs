@@ -117,7 +117,11 @@ public partial class MainWindow
         // Moving and resizing raise this too, and they change PIXELS — without the push the
         // objects stayed where they were drawn and the edit looked like it had not happened.
         // RefreshPixels is a no-op when nothing is dirty, so a plain selection costs nothing.
-        canvas.SelectionChanged += (_, _) => PushDirty();
+        canvas.SelectionChanged += (_, _) =>
+        {
+            RefreshSpriteSelection();
+            PushDirty();
+        };
     }
 
     /// <summary>What the exits and entrances overlays raise: follow or edit an exit, move or edit an entrance.</summary>
@@ -186,6 +190,7 @@ public partial class MainWindow
     /// the bitmap needs pushing — no sheet or drawer is affected by a sprite list change.</summary>
     private void PushSpritePixels()
     {
+        RefreshSpriteSelection();
         bitmap.SetImages(session.Phases, session.PxW, session.PxH, 0);
         canvas.InvalidateVisual();
     }
@@ -445,20 +450,5 @@ public partial class MainWindow
             session.ApplyHeader(h with { Tileset = r.Tileset, SpriteSet = r.SpriteSet });
             AdoptSession();
         }
-    }
-
-    private async void OnSpriteData(object? sender, RoutedEventArgs e)
-    {
-        if (session.Sprites is not { } sp || sp.Selection.Count != 1) return;   // menu does nothing without exactly one selected sprite
-        int i = sp.Selection.First();
-        var dlg = new SpriteDataWindow(sp.Sprites.Sprites[i]);
-        await dlg.ShowDialog(this);
-        if (dlg.Applied is { } d && sp.SetData(i, d.Number, d.Extra, d.ExtraBytes))
-        {
-            session.RefreshSprites();
-            PushSpritePixels();
-            PushDirty();
-        }
-        UpdateTitle();
     }
 }

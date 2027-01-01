@@ -44,7 +44,10 @@ public sealed class SpriteOverlay
             else if (sp is not null && !s.IsScrollCommand)
             {
                 if (!s.HasCustomBit && SpriteDisplay.TryGet(s.Number, out var rel))
+                {
+                    if (rom.UsesSpriteProperties) rel = BehaviorTiles(s, rel);
                     oam = rel.Select(o => o with { X = o.X + cx * 16, Y = o.Y + cy * 16 }).ToList();
+                }
                 else
                     oam = SpriteRender.Capture(rom, s, cx, cy, vert, rom.LevelHeightRows(level));
             }
@@ -52,6 +55,21 @@ public sealed class SpriteOverlay
         }
         return new SpriteOverlay(items, sp, vert, pixi);
     }
+
+    // The display table has a blue switch, five-tile platform, short rope and wide scales.
+    // Return new tiles so two instances of a number can look different on the same canvas.
+    internal static SpriteRender.Oam[] BehaviorTiles(Sprite s, SpriteRender.Oam[] tiles)
+        => (s.Number, s.Extra) switch
+        {
+            (0x3E, 1) => tiles.Select(t => t with { Attr = (t.Attr & ~0x0E) | 2 }).ToArray(),
+            (0x63, 0) when tiles.Length == 5 => [tiles[0], tiles[1], tiles[4] with { X = tiles[4].X - 32 }],
+            (0x64, 1) when tiles.Length == 5 =>
+                [.. tiles[..4], .. Enumerable.Range(1, 4).Select(i => tiles[3] with { Y = tiles[3].Y + i * 16 }),
+                 tiles[4] with { Y = tiles[4].Y + 64 }],
+            (0x8F, 1) => tiles.Select(t => t.X >= 64 ? t with { X = t.X - 64 } : t).ToArray(),
+            (0xBA, 1) => tiles.Select(t => t.Tile == 0x1B3 ? t with { Tile = 0x1B6 } : t).ToArray(),
+            _ => tiles,
+        };
 
     public void Draw(uint[] img, int W, int H, Palette pal, ISet<int>? skip = null)
     {

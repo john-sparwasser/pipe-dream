@@ -475,6 +475,12 @@ public partial class MainWindow : Window
     /// <summary>The keys one canvas mode owns. True when the key was that mode's.</summary>
     private bool CanvasModeKey(KeyEventArgs e)
     {
+        if (modeLevel.IsChecked == true && canvas.Mode == LevelView.EditMode.Sprites
+            && e.Key == Key.Insert && e.KeyModifiers == KeyModifiers.None)
+        {
+            OnNextSpriteData(this, e);
+            return true;
+        }
         // F cycles the GFX tools from anywhere in the mode. The canvas handles it too when it
         // has focus; this is for when a bar button or the header took the focus with a click,
         // which left F doing nothing until the sheet was clicked again.

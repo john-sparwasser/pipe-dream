@@ -529,11 +529,18 @@
          it is a view setting, not an edit tool. Percent, in 10% steps — "2x" is a rendering
          detail, "120%" is what the user is choosing. -, = step it from anywhere. -->
     <Border DockPanel.Dock="Bottom" Classes="panel" BorderThickness="0,1,0,0" Padding="12,0" Height="40">
-      <Grid ColumnDefinitions="*,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto">
         <!-- What is under the cursor, in the current canvas's own terms. Blank when the cursor is
              elsewhere. -->
-        <TextBlock x:Name="Readout" Classes="mono" VerticalAlignment="Center"/>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="12,0,16,0">
+        <TextBlock x:Name="Readout" Classes="mono" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <StackPanel x:Name="SpriteSelectionBar" Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                    VerticalAlignment="Center" IsVisible="False">
+          <Button x:Name="SelectedSpriteData" Click="OnSpriteData" ToolTip.Tip="Edit the selected sprite's number, extra bits and bytes"/>
+          <TextBlock x:Name="SelectedBitsLabel" Classes="dim" Text="Extra bits"/>
+          <ComboBox x:Name="SelectedSpriteBits" Width="186" PlaceholderText="Mixed"
+                    AutomationProperties.Name="Selected sprites' extra bits"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="12,0,16,0">
           <TextBlock Classes="dim" Text="Zoom" VerticalAlignment="Center"/>
           <!-- Range and value are set from code per canvas mode (ApplyZoomTarget); these are
                only what the slider looks like before the window is wired up. -->
@@ -650,6 +657,17 @@
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <CheckBox x:Name="LoadedOnly" Content="Loaded only" FontSize="13" IsChecked="True"/>
                   <TextBlock x:Name="SpFiles" Classes="mono"/>
+                </StackPanel>
+              </Border>
+              <Border DockPanel.Dock="Bottom" Classes="panel bar" BorderThickness="0,1,0,0" Padding="10,6">
+                <StackPanel x:Name="SpriteInsertBar" Orientation="Horizontal" Spacing="8">
+                  <Button x:Name="NextSpriteData" Content="Insert…" Click="OnNextSpriteData"
+                          ToolTip.Tip="Choose the number, extra bits and bytes. Right-click the level to place."/>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock x:Name="NextBitsLabel" Classes="dim" Text="Extra bits"/>
+                    <ComboBox x:Name="NextSpriteBits" Width="186" IsEnabled="False" PlaceholderText="Pick a sprite"
+                              AutomationProperties.Name="Next sprite's extra bits"/>
+                  </StackPanel>
                 </StackPanel>
               </Border>
               <ListBox x:Name="SpriteList" Classes="catalog" Background="Transparent" BorderThickness="0">

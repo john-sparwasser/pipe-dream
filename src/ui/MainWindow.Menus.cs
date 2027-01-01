@@ -267,6 +267,7 @@ public partial class MainWindow
     {
         if (!session.HasProject) return;
         await new CustomSpritesWindow(session).ShowDialog(this);
+        if (spritePanel.IsVisible) EnsureSpriteCatalog();
         UpdateTitle();                               // every change dirties the project
     }
 

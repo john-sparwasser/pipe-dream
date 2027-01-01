@@ -16,6 +16,7 @@ namespace PipeDream;
 /// </summary>
 public sealed class Rom
 {
+    internal bool UsesSpriteProperties { get; set; }
     public byte[] Data;               // raw file bytes (includes copier header if present)
     public readonly int HeaderOffset; // 0x200 if a 512-byte copier header is present, else 0
 

@@ -10,6 +10,7 @@ namespace PipeDream.Services;
 /// </summary>
 public sealed class SpriteEdit(SpriteData sprites, SpriteOverlay? overlay, bool vertical)
 {
+    internal bool UsesSpriteProperties { get; init; }
     private readonly Stack<List<Sprite>> undo = new();
     private readonly Stack<List<Sprite>> redo = new();
 
@@ -77,20 +78,37 @@ public sealed class SpriteEdit(SpriteData sprites, SpriteOverlay? overlay, bool 
     /// as its data.</summary>
     public Func<int, int, int> EntrySize { get; init; } = (_, _) => 3;
 
-    public bool Place(int number, int cx, int cy)
+    public bool Place(int number, int cx, int cy, int extra = 0, byte[]? extraBytes = null)
     {
+        if (extra is < 0 or > 3) return false;
         Snapshot();
-        int size = EntrySize(0, number);
-        Sprites.Sprites.Add(At(number, 0, cx, cy, vertical, size > 3 ? new byte[size - 3] : null));
+        var bytes = extraBytes is { Length: > 0 } ? extraBytes.ToArray() : BytesFor(extra, number, null);
+        Sprites.Sprites.Add(At(number, extra, cx, cy, vertical, bytes));
         return Commit();
     }
 
-    /// <summary>Place a sprite with its extra bits and bytes given: a custom sprite from the
-    /// catalog, whose list entry says what they are.</summary>
-    public bool Place(int number, int cx, int cy, int extra, byte[]? extraBytes)
+    // The new bit pattern may use a different length. Copy the common prefix and
+    // leave new bytes zeroed. Never mutate the catalog preset or an undo snapshot.
+    public byte[]? BytesFor(int extra, int number, byte[]? previous)
     {
+        int count = EntrySize(extra, number) - 3;
+        if (count <= 0) return null;
+        var bytes = new byte[count];
+        if (previous is not null) Array.Copy(previous, bytes, Math.Min(count, previous.Length));
+        return bytes;
+    }
+
+    public bool SetSelectedExtraBits(int extra)
+    {
+        if (extra is < 0 or > 3) return false;
+        var changed = Selection.Where(i => Sprites.Sprites[i].Extra != extra).ToList();
+        if (changed.Count == 0) return false;
         Snapshot();
-        Sprites.Sprites.Add(At(number, extra, cx, cy, vertical, extraBytes is { Length: > 0 } ? [.. extraBytes] : null));
+        foreach (int i in changed)
+        {
+            var s = Sprites.Sprites[i];
+            Sprites.Sprites[i] = s with { Extra = extra, ExtraBytes = BytesFor(extra, s.Number, s.ExtraBytes) };
+        }
         return Commit();
     }
 

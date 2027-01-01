@@ -61,17 +61,21 @@ public static class Catalog
             spFiles = SpriteRender.ResolveSpFiles(rom, scene.Level.Header, levelNum);
             var sp = SpriteRender.LoadSpTiles(rom, scene.Level.Header, levelNum);
             const int cell = ThumbSize;
-            foreach (int num in SpriteDisplay.Numbers)
+            // A4 and E0 have behaviors but no captured display. Keep them available by name.
+            var numbers = SpriteDisplay.Numbers;
+            if (rom.UsesSpriteProperties)
+                numbers = numbers.Union(Enumerable.Range(0, 256).Where(n => SpriteProperties.Choices(n) != null)).Order();
+            foreach (int num in numbers)
             {
-                uint[]? thumb = null;
+                var thumb = new uint[cell * cell];
                 if (SpriteDisplay.TryGet(num, out var rel))
                 {
                     // Relative OAM is centred on the sprite's origin, so it needs shifting into
                     // the cell — the same +8/+16 the ImGui catalog uses.
-                    thumb = new uint[cell * cell];
                     SpriteRender.Draw(thumb, cell, cell,
                                       rel.Select(o => o with { X = o.X + 8, Y = o.Y + 16 }).ToList(), sp, pal);
                 }
+                else SpriteData.DrawBadge(thumb, cell, cell, new Sprite(0, 0, 0, 0, num), false);
                 items.Add(new CatalogItem
                 {
                     Number = num,

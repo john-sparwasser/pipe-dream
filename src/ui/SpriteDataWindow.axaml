@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="PipeDream.Ui.SpriteDataWindow"
-        Title="Sprite data" Width="400" SizeToContent="Height" CanResize="False"
+        Title="Sprite data" Width="460" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner"
         Classes="dialog">
 
@@ -9,18 +9,19 @@
     <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
       <TextBlock Classes="label" Text="Sprite number"/>
       <TextBox x:Name="NumberBox" Grid.Column="1" Width="70" HorizontalAlignment="Left"/>
-      <TextBlock Classes="label" Grid.Row="1" Text="Extra bits"/>
-      <TextBox x:Name="ExtraBox" Grid.Row="1" Grid.Column="1" Width="70" HorizontalAlignment="Left"/>
+      <TextBlock x:Name="BitsLabel" Classes="label" Grid.Row="1" Text="Extra bits"/>
+      <ComboBox x:Name="ExtraBox" Grid.Row="1" Grid.Column="1" Width="220" HorizontalAlignment="Left"/>
       <TextBlock Classes="label" Grid.Row="2" Text="Extra bytes"/>
       <TextBox x:Name="BytesBox" Grid.Row="2" Grid.Column="1" Watermark="hex, e.g. 00 1F"/>
     </Grid>
+    <TextBlock x:Name="PlacementHint" Classes="note" IsVisible="False" Text="Right-click the level to place this sprite."/>
     <TextBlock Classes="note"
                Text="Up to 12 hex bytes. The byte count applies to every sprite with this number and extra bits."/>
     <TextBlock x:Name="Bytes" Classes="mono dim"/>
 
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button Classes="footer" Content="Cancel" Click="OnCancel" IsCancel="True"/>
-      <Button Classes="footer accent" Content="Apply" Click="OnApply" IsDefault="True"/>
+      <Button x:Name="Apply" Classes="footer accent" Content="Apply" Click="OnApply" IsDefault="True"/>
     </StackPanel>
   </StackPanel>
 </Window>

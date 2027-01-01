@@ -49,6 +49,7 @@ internal sealed class Project
         byte[] bytes = File.ReadAllBytes(dest);
         var data = new ProjectFile
         {
+            SpriteBehaviorsMigrated = prepVersion > 0,
             BaseRom = new ProjectFile.BaseRomInfo
             {
                 Sha256 = RomHash.HeaderlessSha256(bytes),
@@ -61,6 +62,32 @@ internal sealed class Project
         var p = new Project(folder, data);
         p.Save();
         return p;
+    }
+
+    // A foreign base may have its own loader, record format or uses for the extra bits.
+    internal bool UsesSpriteProperties => Data.BaseRom.PrepVersion > 0;
+
+    internal Rom LoadBase()
+    {
+        var rom = Rom.Load(BaseRomPath);
+        if (!UsesSpriteProperties) return rom;
+        SpriteProperties.ConvertBase(rom);
+        if (!Data.SpriteBehaviorsMigrated) MigrateSpriteBehaviors(rom);
+        return rom;
+    }
+
+    private void MigrateSpriteBehaviors(Rom rom)
+    {
+        foreach (var (key, state) in Data.Levels)
+        {
+            if (state.Sprites.Count == 0 || !RomBuilder.IsLevelKey(key, out int level)) continue;
+            int mode = state.Header is { } h ? Convert.FromHexString(h)[1] : rom.ReadByte(rom.Layer1Pointer(level) + 1);
+            bool vertical = rom.IsVerticalMode(mode);
+            foreach (var s in state.Sprites)
+                s.Extra = SpriteProperties.LegacyExtra(s.ToSprite(), vertical, state.SpriteMemory);
+        }
+        Data.SpriteBehaviorsMigrated = true;
+        MarkDirty();
     }
 
     /// <summary>

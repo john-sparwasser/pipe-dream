@@ -146,7 +146,7 @@ public sealed partial class EditorSession
         Rom.LevelHeaderOverrides.Remove(level);
         foreach (var k in Rom.GfxSlotOverrides.Keys.Where(k => k.Level == level).ToArray())
             Rom.GfxSlotOverrides.Remove(k);
-        var baseRom = Rom.Load(Project.BaseRomPath);
+        var baseRom = Project.LoadBase();
         Rom.WriteMainEntrance(level, baseRom.ReadMainEntrance(level));
         Rom.SetLayer2Pointer(level, baseRom.Layer2Pointer(level));
         Project.MarkDirty();

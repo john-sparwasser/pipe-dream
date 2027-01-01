@@ -182,6 +182,17 @@ internal static class RomBuilder
         return null;
     }
 
+    private static string? InsertSpriteProperties(Rom rom, Project project, List<PatchInsert.Owned> owned, List<string> warnings)
+    {
+        if (!project.UsesSpriteProperties) return null;
+        if (!Asar.Available) return "build failed: vanilla sprite behaviors need the Asar library, which was not found";
+        var r = SpriteInsert.InsertProperties(rom);
+        if (!r.Ok) return "build failed: vanilla sprite behaviors: " + string.Join("; ", r.Errors);
+        warnings.AddRange(r.Warnings.Select(w => "vanilla sprite behaviors: " + w));
+        owned.AddRange(r.Written.Select(b => new PatchInsert.Owned("vanilla sprite behaviors", rom.Map.SnesToPc(b.Snes), b.Length)));
+        return null;
+    }
+
     /// <summary>The project's UberASM and our driver (reference/UBERASM_PORT.md), after the sprites and before the patches, so a
     /// patch can hook what the driver installed. Its hooks are checked for SMW's own bytes, not against prep's (it hooks none of
     /// prep's); patches after it are. Returns a build failure, or null.</summary>
@@ -269,7 +280,7 @@ internal static class RomBuilder
     {
         try
         {
-            var rom = Rom.Load(project.BaseRomPath);
+            var rom = project.LoadBase();
             var warnings = new List<string>();
             var owned = PrepOwned(project);
             if (InstallTarget(rom, project, owned) is { } targetErr) return (targetErr, null);
@@ -278,6 +289,7 @@ internal static class RomBuilder
             warnings.AddRange(Sa1Report.Warnings(Sa1Report.Of(project.Data), project.Data.Sa1 is not null));
             if (InsertGps(rom, project, owned, warnings) is { } gpsErr) return (gpsErr, null);
             if (InsertSprites(rom, project, owned, warnings) is { } spriteErr) return (spriteErr, null);
+            if (InsertSpriteProperties(rom, project, owned, warnings) is { } behaviorErr) return (behaviorErr, null);
             if (InsertUber(rom, project, owned, warnings) is { } uberErr) return (uberErr, null);
             // The overworld sprite list is read before its code goes in: that changes how many bytes each entry takes.
             var owSprites = project.Data.Overworld.Sprites ?? (OwSpriteInsert.Listed(project.Data).Count > 0 ? Overworld.ReadSprites(rom) : null);
@@ -432,6 +444,9 @@ internal static class RomBuilder
         for (int i = 0; i < sd.Sprites.Count; i++)
         {
             var s = sd.Sprites[i];
+            // YYYYEEsy would be FF, the list terminator or an extended-list band marker.
+            if (s.Extra == 3 && s.Y == 31 && s.Screen >= 16)
+                throw new InvalidOperationException($"Level {key}, sprite {s.Number:X2} on screen {s.Screen:X2}: extra bits 3 at this position encode as $FF. Move the sprite one tile or change its extra bits.");
             bool tape = s.Number == Sprite.GoalTape;
             if (!tape && !IsCustom(data, level, s)) continue;
             int want = rom.SpriteEntrySize(s.Extra, s.Number) - 3, have = s.ExtraBytes?.Length ?? 0;

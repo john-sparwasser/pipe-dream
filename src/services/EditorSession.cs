@@ -207,7 +207,7 @@ public sealed partial class EditorSession
             // editor does on open — a stale base makes features refuse for invisible reasons.
             string? prepNote = p.PrepareBaseOnOpen(Config.VanillaRomPath);
 
-            Rom = Rom.Load(p.BaseRomPath);
+            Rom = p.LoadBase();
             RomPath = p.BaseRomPath;
             Project = p;
             touched.Clear();
@@ -413,7 +413,7 @@ public sealed partial class EditorSession
             if (live is not null) DrawSprites(live);
 
             Sprites = (live ?? Scene.Sprites) is { } sd
-                ? new SpriteEdit(sd, Scene.Overlay, Vertical) { EntrySize = Rom.SpriteEntrySize } : null;
+                ? new SpriteEdit(sd, Scene.Overlay, Vertical) { EntrySize = SpriteRecordSize, UsesSpriteProperties = Rom.UsesSpriteProperties } : null;
 
             OpenLayer1(saved);
             OpenLayer2(num, saved);
