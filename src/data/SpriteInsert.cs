@@ -175,7 +175,7 @@ public static partial class SpriteInsert
         int i = 0;
         foreach (var (name, entry) in sources)
         {
-            string dir = $"sprite{i++}";
+            string dir = Folder($"sprite{i++}", entry);
             foreach (var (path, bytes) in entry.Files) mem[Path.Combine(VirtualDir, dir, path)] = bytes;
             string file = string.IsNullOrEmpty(configs[name].AsmFile) ? "sprite.asm" : Path.GetFileName(configs[name].AsmFile);
             Put(Path.Combine(dir, file), entry.Source);
@@ -193,6 +193,11 @@ public static partial class SpriteInsert
         return null;
     }
 
+    /// <summary>Where a sprite sits in a folder of its own, <paramref name="name"/>: as far down in it as its
+    /// files go up ("../shared/a.asm"), so that two sprites' files of one such path stay apart.</summary>
+    internal static string Folder(string name, ProjectFile.SpriteEntry entry)
+        => name + string.Concat(Enumerable.Repeat("/__up", entry.Files.Keys.Select(f => f.Split('/').TakeWhile(p => p == "..").Count()).DefaultIfEmpty().Max()));
+
     /// <summary>
     /// Assemble each ASM-only sprite as the others are, with its folder's _header.asm,
     /// into <paramref name="entries"/>: its MAIN, which it must print, and for an extended sprite
@@ -206,7 +211,7 @@ public static partial class SpriteInsert
         foreach (string name in names)
         {
             var entry = data.Sprites[name];
-            string dir = $"listed{i++}";
+            string dir = Folder($"listed{i++}", entry);
             foreach (var (path, bytes) in entry.Files) mem[Path.Combine(VirtualDir, dir, path)] = bytes;
             mem[Path.Combine(VirtualDir, dir, "sprite.asm")] = Encoding.UTF8.GetBytes(entry.Source);
             mem[Path.Combine(VirtualDir, "_sprite.asm")] = Encoding.UTF8.GetBytes(Wrapper(data.PixiFiles, PixiImport.FolderOf(entry.Kind), $"{dir}/sprite.asm"));

@@ -50,8 +50,9 @@ public static partial class OwSpriteInsert
         // Each sprite in a folder of its own, its included files beside it as they were beside it on disk.
         foreach (var (number, (_, entry)) in listed)
         {
-            Put($"sprites/{number:X2}/sprite.asm", entry.Source);
-            foreach (var (path, bytes) in entry.Files) mem[Full($"sprites/{number:X2}/{path}")] = bytes;
+            string dir = SpriteInsert.Folder($"sprites/{number:X2}", entry);
+            Put($"{dir}/sprite.asm", entry.Source);
+            foreach (var (path, bytes) in entry.Files) mem[Full($"{dir}/{path}")] = bytes;
         }
         int lmver = LmVersion(rom);
         Put("bowsie_defines.asm", Defines(lmver));
@@ -79,7 +80,7 @@ public static partial class OwSpriteInsert
         {
             string ns = $"OwSprite{number:X2}";
             Put("_sprite.asm", head + "incsrc \"ssr.asm\"\nincsrc \"macro.asm\"\n"
-                + $"namespace {ns}\nfreecode cleaned\nincsrc \"sprites/{number:X2}/sprite.asm\"\n!extra ?= 2\nnamespace off\nOwSpriteExtra = !extra\n");
+                + $"namespace {ns}\nfreecode cleaned\nincsrc \"{SpriteInsert.Folder($"sprites/{number:X2}", entry)}/sprite.asm\"\n!extra ?= 2\nnamespace off\nOwSpriteExtra = !extra\n");
             var r = Asar.Patch(rom, Full("_sprite.asm"), mem);
             if (!r.Ok) return Fail($"{file}: " + string.Join("; ", Local(r.Errors)));
             warnings.AddRange(Local(r.Warnings).Select(w => $"{file}: {w}"));

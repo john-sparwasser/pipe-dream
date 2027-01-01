@@ -83,13 +83,15 @@ internal static class PixiImport
     /// <summary>
     /// Read one sprite: its config (a .cfg converts to JSON), the ASM the config names, beside it,
     /// and every file that ASM includes. <paramref name="missing"/> lists includes not found; an
-    /// unreadable config or a missing ASM throws <see cref="FormatException"/>.
+    /// unreadable config or a missing ASM throws <see cref="FormatException"/>. None of it may be from
+    /// outside the PIXI folder, <paramref name="pixi"/>: by default the one the sprite is in.
     /// </summary>
-    public static ProjectFile.SpriteEntry ReadSprite(string configPath, string kind, out List<string> missing)
+    public static ProjectFile.SpriteEntry ReadSprite(string configPath, string kind, out List<string> missing, string? pixi = null)
     {
         if (kind == Overworld && Path.GetExtension(configPath).Equals(".json", StringComparison.OrdinalIgnoreCase))
             configPath = Path.ChangeExtension(configPath, ".asm");      // its look picked: the sprite is the .asm beside it
-        if (!HasConfig(kind)) return ReadAsm(configPath, kind, out missing);
+        pixi ??= PixiFolderOf(configPath, kind);
+        if (!HasConfig(kind)) return ReadAsm(configPath, kind, out missing, pixi);
         string name = Path.GetFileNameWithoutExtension(configPath);
         string text = File.ReadAllText(configPath);
         var config = Path.GetExtension(configPath).Equals(".cfg", StringComparison.OrdinalIgnoreCase)
@@ -99,20 +101,34 @@ internal static class PixiImport
         var entry = new ProjectFile.SpriteEntry { Kind = kind, Config = config.ToJson() };
         if (config.Type == 0) return entry;                  // a tweak has no code
         string asm = Path.Combine(Path.GetDirectoryName(configPath)!, config.AsmFile);
-        if (!File.Exists(asm)) throw new FormatException($"its ASM file {config.AsmFile} is not beside it");
+        if (!File.Exists(asm) || !PatchInsert.Inside(pixi, asm)) throw new FormatException($"its ASM file {config.AsmFile} is not beside it");
         entry.Source = File.ReadAllText(asm);
-        entry.Files = PatchInsert.Includes(asm, out missing);
+        entry.Files = PatchInsert.Includes(asm, out missing, pixi);
         return entry;
     }
 
+    /// <summary>The PIXI folder a sprite picked on its own is in: the one holding the nearest sprites/, shooters/,
+    /// misc_sprites/smoke/… above it, or without one the sprite's own folder. An overworld sprite has none.</summary>
+    private static string PixiFolderOf(string path, string kind)
+    {
+        string own = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        if (kind == Overworld) return own;
+        var m = KindFolder.Match(own);
+        return m.Success ? Path.GetFullPath(m.Groups[1].Value + "/") : own;
+    }
+
+    private static readonly Regex KindFolder = new(
+        $@"^(.*)[\\/](?:{string.Join('|', ((string[])["sprite", "shooter", "generator", .. AsmOnlyKinds]).Select(k => FolderOf(k).Replace("/", @"[\\/]")))})(?:[\\/]|$)",
+        RegexOptions.IgnoreCase);
+
     /// <summary>An ASM-only sprite (cluster, smoke…): its .asm and what that includes, no config.</summary>
-    private static ProjectFile.SpriteEntry ReadAsm(string asm, string kind, out List<string> missing)
+    private static ProjectFile.SpriteEntry ReadAsm(string asm, string kind, out List<string> missing, string pixi)
     {
         missing = [];
         if (!Path.GetExtension(asm).Equals(".asm", StringComparison.OrdinalIgnoreCase))
             throw new FormatException($"a {kind} sprite is an .asm, not {Path.GetFileName(asm)}");
         var entry = new ProjectFile.SpriteEntry { Kind = kind, Source = File.ReadAllText(asm) };
-        entry.Files = PatchInsert.Includes(asm, out missing);
+        entry.Files = PatchInsert.Includes(asm, out missing, pixi);
         // An overworld sprite's look: BOWSIE's tooltip JSON, beside its .asm under the same name.
         if (kind == Overworld && File.Exists(Path.ChangeExtension(asm, ".json")))
         {
@@ -149,7 +165,7 @@ internal static class PixiImport
             string path = Path.Combine(dir, FolderOf(kind), file);
             if (!byPath.TryGetValue(path, out var name))
             {
-                name = ReadEntry(result, path, file, kind);
+                name = ReadEntry(result, dir, path, file, kind);
                 if (name is null) continue;
                 byPath[path] = name;
             }
@@ -174,17 +190,21 @@ internal static class PixiImport
                 string ext = Path.GetExtension(file).ToLowerInvariant();
                 if (HasConfig(kind) ? ext is not (".json" or ".cfg")
                     : ext != ".asm" || Path.GetFileName(file).StartsWith('_')) continue;
-                ReadEntry(result, path, file, kind);
+                ReadEntry(result, dir, path, file, kind);
             }
         if (result.Sprites.Count > 0) ReadShared(dir, result.Files);
         return result;
     }
 
-    private static string? ReadEntry(Folder result, string path, string file, string kind)
+    private static string? ReadEntry(Folder result, string dir, string path, string file, string kind)
     {
         ProjectFile.SpriteEntry entry;
         List<string> missing;
-        try { entry = ReadSprite(path, kind, out missing); }
+        try
+        {
+            if (File.Exists(path) && !PatchInsert.Inside(dir, path)) throw new FormatException("it is outside the PIXI folder");
+            entry = ReadSprite(path, kind, out missing, dir);
+        }
         catch (Exception e) when (e is FormatException or IOException)
         { result.Problems.Add($"{FolderOf(kind)}/{file}: {e.Message}"); return null; }
         string name = UniqueName(result.Sprites, Path.ChangeExtension(file, null).Replace('\\', '/'), kind);

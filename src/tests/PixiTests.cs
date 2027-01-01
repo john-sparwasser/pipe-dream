@@ -319,6 +319,74 @@ public class PixiTests
                      f.Problems.Select(p => p["Sprite assignments, ".Length..p.IndexOf(" is not")]));
     }
 
+    /// <summary>
+    /// A sprite may include from anywhere in the PIXI folder it came in, and what that includes comes too. Nothing
+    /// outside it is read, by "../", by an absolute path or through a link, whether the folder or one file is imported.
+    /// </summary>
+    [Fact]
+    public void a_sprites_files_come_from_its_pixi_folder_and_nowhere_else()
+    {
+        string top = Directory.CreateTempSubdirectory("pipedream-pixi-").FullName, dir = Path.Combine(top, "pixi");
+        void Put(string path, string text) { Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(top, path))!); File.WriteAllText(Path.Combine(top, path), text); }
+        string Cfg(string asm) => $"1\n36\n0 0 0 0 0 0\n0 0\n{asm}\n0:0\n";
+        Put("secret.asm", "; secret\n");
+        Put("other/secret.asm", "; secret\n");
+        Put("other/inner/x.asm", "; secret\n");
+        Put("pixi/sprites/mine/thing.cfg", Cfg("thing.asm"));
+        Put("pixi/sprites/mine/thing.asm", $"""
+            incsrc "../../shared/a.asm"
+            incsrc "..\lib\b.asm"
+            incsrc ../mine/own.asm
+            incsrc "../../../secret.asm"
+            incsrc "{dir}/shared/a.asm"
+            """);
+        Put("pixi/shared/a.asm", "tab: incbin deep/t.bin : incsrc \"../sprites/lib/b.asm\"\nincsrc ../../secret.asm\n");
+        Put("pixi/shared/deep/t.bin", "t");
+        Put("pixi/sprites/lib/b.asm", "; b\n");
+        Put("pixi/sprites/mine/own.asm", "; own\n");
+        Put("pixi/misc_sprites/smoke/puff.asm", "incsrc \"../../shared/deep/t.bin\"\nincsrc ../../../secret.asm\n");
+        Put("pixi/sprites/away.cfg", Cfg("../../secret.asm"));
+        Put("pixi/list.txt", "00 mine/thing.cfg\n01 away.cfg\nSMOKE:\n00 puff.asm\n01 ../../../secret.asm\n");
+        List<string> notFound = ["../../../secret.asm", $"{dir.Replace('\\', '/')}/shared/a.asm", "../../secret.asm"];
+        List<string> found = ["../../shared/a.asm", "../../shared/deep/t.bin", "../../sprites/lib/b.asm", "../lib/b.asm", "../mine/own.asm"];   // b.asm by both its names
+        if (!OperatingSystem.IsWindows())                                         // where making a link takes a privilege
+        {
+            string mine = Path.Combine(dir, "sprites", "mine");
+            File.CreateSymbolicLink(Path.Combine(mine, "link.asm"), "../../../secret.asm");
+            Directory.CreateSymbolicLink(Path.Combine(dir, "shared", "away"), Path.Combine(top, "other", "inner"));
+            // By its text this one stays in the folder; the system goes up from where "away" leads.
+            File.CreateSymbolicLink(Path.Combine(mine, "hop.asm"), "../../shared/away/../secret.asm");
+            File.CreateSymbolicLink(Path.Combine(mine, "within.asm"), Path.Combine(mine, "own.asm"));
+            File.AppendAllText(Path.Combine(mine, "thing.asm"), "\nincsrc link.asm\nincsrc ../../shared/away/x.asm\nincsrc hop.asm\nincsrc within.asm\n");
+            notFound.InsertRange(2, ["link.asm", "../../shared/away/x.asm", "hop.asm"]);
+            found.Add("within.asm");
+        }
+
+        var f = PixiImport.ReadFolder(dir);
+
+        Assert.Equal(["mine/thing", "puff"], f.Sprites.Keys.Order());
+        Assert.Equal(found, f.Sprites["mine/thing"].Files.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["../../shared/deep/t.bin"], f.Sprites["puff"].Files.Keys);
+        Assert.Equal(["mine/thing: not found beside it: " + string.Join(", ", notFound),
+                      "sprites/away.cfg: its ASM file ../../secret.asm is not beside it",
+                      "puff: not found beside it: ../../../secret.asm",
+                      "misc_sprites/smoke/../../../secret.asm: it is outside the PIXI folder"], f.Problems);
+
+        var one = PixiImport.ReadSprite(Path.Combine(dir, "sprites", "mine", "thing.cfg"), "sprite", out var missing);
+        Assert.Equal(found, one.Files.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(notFound, missing);
+        one = PixiImport.ReadSprite(Path.Combine(dir, "misc_sprites", "smoke", "puff.asm"), "smoke", out missing);
+        Assert.Equal(["../../shared/deep/t.bin"], one.Files.Keys);
+
+        // In no folder of PIXI's, a sprite has its own folder only.
+        Put("loose/mine/thing.asm", "incsrc ../a.asm\nincsrc ../mine/b.asm\n");
+        Put("loose/a.asm", "");
+        Put("loose/mine/b.asm", "");
+        one = PixiImport.ReadSprite(Path.Combine(top, "loose", "mine", "thing.asm"), "cluster", out missing);
+        Assert.Equal(["../mine/b.asm"], one.Files.Keys);
+        Assert.Equal(["../a.asm"], missing);
+    }
+
     [Fact]
     public void sprites_slots_and_shared_files_round_trip_through_the_project_file()
     {

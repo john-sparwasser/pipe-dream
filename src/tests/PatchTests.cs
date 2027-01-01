@@ -1,3 +1,4 @@
+using System.Text;
 using Avalonia.Controls;
 using Xunit;
 
@@ -60,6 +61,44 @@ public class PatchTests
         Assert.Equal(["gfx.bin", "sub/defs.asm", "sub/more.asm", "sub/tab.bin"], files.Keys.Order());
         Assert.Equal([1, 2, 3], files["sub/tab.bin"]);
         Assert.Equal(["../outside.asm", "!path/made.asm"], missing);
+    }
+
+    /// <summary>Every place Asar takes an incsrc or incbin: after labels, after other commands and several on a
+    /// line, with either slash. Not in a comment or a text.</summary>
+    [AsarFact]
+    public void an_include_is_found_wherever_asar_takes_it()
+    {
+        string dir = Directory.CreateTempSubdirectory("pipedream-patch-").FullName;
+        Directory.CreateDirectory(Path.Combine(dir, "sub", "deep"));
+        for (char c = 'a'; c <= 'n'; c++) File.WriteAllText(Path.Combine(dir, "sub", $"{c}.bin"), $"{c}");
+        File.WriteAllText(Path.Combine(dir, "sub", "x ; y : z.bin"), "!");
+        File.WriteAllText(Path.Combine(dir, "sub", "deep", "up.asm"), "incbin \"../../sub/n.bin\"\n");
+        foreach (string no in (string[])["no1.bin", "no2.bin", "no3.bin", "no4.bin"]) File.WriteAllText(Path.Combine(dir, no), "no");
+        File.WriteAllText(Path.Combine(dir, "main.asm"), """
+            org $108000
+            gfx: incbin "sub/a.bin"
+            .sub: incbin sub/b.bin
+            .bare incbin sub/c.bin
+            + incbin sub/d.bin
+            -  incbin sub/e.bin
+            one: two: INCBIN	sub/f.bin	:	incbin sub/g.bin:0-1 : incbin "sub/h.bin"
+            db "i" : incbin "sub\j.bin" ; incbin no1.bin : incbin no1.bin
+            if 1 : incbin sub\k.bin : endif
+            db ';' : incbin sub/l.bin : db '"' : incbin sub/m.bin
+            print "incsrc no2.bin : incbin no3.bin : "
+            incbin "sub/x ; y : z.bin" : incsrc "sub/deep/up.asm"
+            ; incbin no4.bin
+            """);
+
+        var files = PatchInsert.Includes(Path.Combine(dir, "main.asm"), out var missing);
+
+        Assert.Empty(missing);
+        Assert.Equal(["a", "b", "c", "d", "deep/up.asm", "e", "f", "g", "h", "j", "k", "l", "m", "n", "x ; y : z"],
+                     files.Keys.Select(f => f["sub/".Length..].Replace(".bin", "")).Order(StringComparer.Ordinal));
+        var rom = TestRom.Create(size: 0x100000);
+        var built = PatchInsert.Apply(rom, new() { Name = "main.asm", Source = File.ReadAllText(Path.Combine(dir, "main.asm")), Files = files });
+        Assert.True(built.Ok, string.Join("\n", built.Errors));
+        Assert.Equal("abcdefghijk;l\"m!n", Encoding.ASCII.GetString(rom.Data, rom.FileOffset(0x108000), 17));
     }
 
     [Fact]

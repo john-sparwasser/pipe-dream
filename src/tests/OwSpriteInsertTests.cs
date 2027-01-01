@@ -60,6 +60,28 @@ public class OwSpriteInsertTests
         Assert.Equal(0, Long(rom, Overworld.SpriteList));       // BOWSIE's loader reads $FFFFFF as a list
     }
 
+    /// <summary>"../mine/x.asm" in two sprites is each one's own, in the folder it was imported from.</summary>
+    [AsarFact]
+    public void files_two_sprites_name_through_the_folder_above_do_not_mix()
+    {
+        var p = new ProjectFile();
+        foreach (var (slot, name, mark) in new[] { ("overworld 05", "one", "$11"), ("overworld 06", "two", "$22") })
+        {
+            string dir = Path.Combine(Directory.CreateTempSubdirectory("pd-ow-").FullName, "mine");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "s.asm"), "incsrc \"../mine/x.asm\"\nmain:\n    RTL\n");
+            File.WriteAllText(Path.Combine(dir, "x.asm"), $"init:\n    LDA #{mark}\n    RTL\n");
+            p.Sprites[name] = PixiImport.ReadSprite(Path.Combine(dir, "s.asm"), PixiImport.Overworld, out var missing);
+            Assert.Empty(missing);
+            p.SpriteSlots[slot] = name;
+        }
+        var rom = TestRom.Create(size: 0x100000);
+        var r = OwSpriteInsert.Insert(rom, p);
+        Assert.True(r.Ok, string.Join("\n", r.Errors));
+        int table = Long(rom, OwSpriteInsert.Used + 4);
+        Assert.Equal((0x11, 0x22), (rom.ReadByte(Long(rom, table + 4 * 3) + 1), rom.ReadByte(Long(rom, table + 5 * 3) + 1)));
+    }
+
     [AsarFact]
     public void the_new_overworld_sprite_template_builds_with_no_extra_bytes()
     {

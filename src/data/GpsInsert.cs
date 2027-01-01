@@ -189,9 +189,9 @@ public static class GpsInsert
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var work = new Queue<(string Name, string Text)>(blocks.Select(kv => (kv.Key, kv.Value)));
         while (work.TryDequeue(out var file))
-            foreach (Match m in Incsrc.Matches(file.Text))
+            foreach (var (_, named) in PatchInsert.Included(file.Text).Where(i => i.Source))
             {
-                string full = Path.GetFullPath(Path.Combine(root, Path.GetDirectoryName(file.Name) ?? "", m.Groups[1].Value.Trim()));
+                string full = Path.GetFullPath(Path.Combine(root, Path.GetDirectoryName(file.Name) ?? "", named));
                 string rel = Path.GetRelativePath(root, full).Replace('\\', '/');
                 if (rel.StartsWith("..") || blocks.ContainsKey(rel) || !File.Exists(full) || !seen.Add(rel)) continue;
                 string text = File.ReadAllText(full);
@@ -199,8 +199,6 @@ public static class GpsInsert
                 yield return (rel, text);
             }
     }
-
-    private static readonly Regex Incsrc = new(@"^[ \t]*incsrc[ \t]+""?([^""\r\n;]+)""?", RegexOptions.Multiline | RegexOptions.IgnoreCase);
 
     private static IEnumerable<(string Rel, string Text)> Tree(string dir, string sub, string pattern)
     {

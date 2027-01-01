@@ -83,6 +83,13 @@ Each phase ends shippable.
 - `data/PixiConfig.cs`: parse and write the JSON (every field, named tweaker bits), CFG → JSON.
 - Import a PIXI folder: `list.txt` → slots, configs → JSON, each sprite's ASM and the files it
   includes, `routines/` and `ExtraDefines/` into the project as user data.
+  Since 2026-12-31 a sprite's includes may be above its own folder (`incsrc "../shared/a.asm"`), kept
+  under that relative path; the build puts each sprite deep enough in a folder of its own that two
+  sprites' files never mix. The limit is the PIXI folder: the one chosen, or for a single sprite the
+  one holding the nearest `sprites/`, `shooters/`, `misc_sprites/smoke/`… above it, else the sprite's
+  own folder. A downloaded sprite must not pull other files of the user's into a project, so what is
+  outside (by `../`, a symbolic link or an absolute path) is never read, the sprite's own ASM
+  included; an include there is listed as not found.
 - `services/EditorSession.Sprites…` (name chosen to sit beside the existing sprite partials):
   list, new, import, set config, set source, delete, assign slot — each returning a status.
 - Tests: CFG → JSON for every field; JSON round trip byte-identical on PIXI's own examples;

@@ -368,6 +368,41 @@ public class SpriteInsertTests : IDisposable
             }
     }
 
+    /// <summary>Sprites from two PIXI folders with different files at the same paths above them: each is built with
+    /// its own, through includes that go up more than one folder and back down.</summary>
+    [AsarRomFact]
+    public void files_above_a_sprites_folder_are_found_and_do_not_mix()
+    {
+        ProjectFile.SpriteEntry Import(string from, string kind, char mark)
+        {
+            string pixi = Path.Combine(dir, from);
+            void Put(string path, string text) { Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(pixi, path))!); File.WriteAllText(Path.Combine(pixi, path), text); }
+            string folder = PixiImport.FolderOf(kind) + "/a/b";
+            Put($"{folder}/s.cfg", "1\n36\n0 0 0 0 0 0\n0 0\ns.asm\n0:0\n");
+            Put($"{folder}/s.asm", "print \"MAIN \",pc\n    RTL\nincsrc \"../../../shared/one.asm\"\nincbin ../../c/three.bin : incbin \"../b/four.bin\"\n");
+            Put("shared/one.asm", $"t: incbin two.bin : incsrc \"../{folder}/sub/deep/five.asm\"\n");
+            Put("shared/two.bin", mark + "2");
+            Put($"{PixiImport.FolderOf(kind)}/c/three.bin", mark + "3");
+            Put($"{folder}/four.bin", mark + "4");
+            Put($"{folder}/sub/deep/five.asm", "incbin \"../../../../../shared/six.bin\"\n");
+            Put("shared/six.bin", mark + "6");
+            var entry = PixiImport.ReadSprite(Path.Combine(pixi, folder, kind == "sprite" ? "s.cfg" : "s.asm"), kind, out var missing);
+            Assert.Empty(missing);
+            return entry;
+        }
+        var (status, rom) = Build(dir, more: (d, _, _) =>
+        {
+            foreach (var (slot, name, kind) in new[] { ("20", "A", "sprite"), ("21", "B", "sprite"), ("cluster 00", "C", "cluster"), ("cluster 01", "D", "cluster") })
+            {
+                d.Sprites[name] = Import("from" + name, kind, name[0]);
+                d.SpriteSlots[slot] = name;
+            }
+        });
+        Assert.True(rom is not null, status);
+        string built = System.Text.Encoding.Latin1.GetString(rom!.Data);
+        foreach (char mark in "ABCD") Assert.Contains($"\x6B{mark}2{mark}6{mark}3{mark}4", built);
+    }
+
     [AsarRomFact]
     public void a_sprite_with_neither_init_nor_main_is_refused()
     {

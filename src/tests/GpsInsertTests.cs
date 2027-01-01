@@ -287,7 +287,7 @@ public class GpsInsertTests
         string src = Folder("200 pack/keyed.asm\n");
         Directory.CreateDirectory(Path.Combine(src, "blocks", "pack"));
         Directory.CreateDirectory(Path.Combine(src, "blocks", "common"));
-        File.WriteAllText(Path.Combine(src, "blocks", "pack", "Def.txt"), "!sfx = $01\nincsrc \"More.txt\"\n");
+        File.WriteAllText(Path.Combine(src, "blocks", "pack", "Def.txt"), "!sfx = $01\n!vol = 2 : incsrc \"..\\pack\\More.txt\" ; : incsrc no.txt\n");
         File.WriteAllText(Path.Combine(src, "blocks", "pack", "More.txt"), "!port = $1DFC\n");
         File.WriteAllText(Path.Combine(src, "blocks", "common", "shared.asm"), "macro shared_set()\n\tLDA #$02 : STA $19\nendmacro\n");
         File.WriteAllText(Path.Combine(src, "blocks", "pack", "keyed.asm"), """

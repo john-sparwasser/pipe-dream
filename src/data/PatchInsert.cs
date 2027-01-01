@@ -67,36 +67,85 @@ public static class PatchInsert
     /// patch found beside it on disk has to be carried. An include that leaves the patch's folder,
     /// or names a file that is not there (a path built from a define, say), is not carried; those
     /// come back in <paramref name="missing"/>, and the build will say so if Asar needs them.
+    /// A sprite may also include from the PIXI folder it is in, <paramref name="top"/>: those keep
+    /// their "../". It comes from anywhere, so nothing outside that folder is read for it, not
+    /// through a symbolic link either.
     /// </summary>
-    public static Dictionary<string, byte[]> Includes(string patchPath, out List<string> missing)
+    public static Dictionary<string, byte[]> Includes(string patchPath, out List<string> missing, string? top = null)
     {
         string full = Path.GetFullPath(patchPath), root = Path.GetDirectoryName(full)!, self = Path.GetFileName(full);
         var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         missing = [];
         var work = new Queue<(string Rel, string Text)>([(self, File.ReadAllText(full))]);
         while (work.TryDequeue(out var file))
-            foreach (Match m in Include.Matches(file.Text))
+            foreach (var (source, named) in Included(file.Text))
             {
-                string named = (m.Groups[2].Success ? m.Groups[2] : m.Groups[3]).Value.Trim();
-                string path = Path.GetFullPath(Path.Combine(root, Path.GetDirectoryName(file.Rel) ?? "", named));
-                string rel = Path.GetRelativePath(root, path).Replace('\\', '/');
+                string rel = Collapse($"{Path.GetDirectoryName(file.Rel)}/{named}"), path = Path.GetFullPath(Path.Combine(root, rel));
                 if (rel.Equals(self, StringComparison.OrdinalIgnoreCase) || files.ContainsKey(rel)) continue;
-                if (rel.StartsWith("..") || Path.IsPathRooted(rel) || !File.Exists(path))
+                if (Path.IsPathRooted(named) || !File.Exists(path) || !(top is null ? Under(root, path) : Inside(top, path)))
                 {
                     if (!missing.Contains(named)) missing.Add(named);
                     continue;
                 }
                 files[rel] = File.ReadAllBytes(path);
-                if (m.Groups[1].Value.Equals("incsrc", StringComparison.OrdinalIgnoreCase))
-                    work.Enqueue((rel, Encoding.UTF8.GetString(files[rel])));
+                if (source) work.Enqueue((rel, Encoding.UTF8.GetString(files[rel])));
             }
         return files;
     }
 
-    /// <summary>incsrc / incbin and the file they name, quoted or bare. A bare name stops at a
-    /// colon, which is incbin's range (<c>incbin data.bin:0-100</c>).</summary>
-    private static readonly Regex Include = new(@"^[ \t]*(incsrc|incbin)[ \t]+(?:""([^""\r\n]+)""|([^\s;:""]+))",
+    /// <summary>The files a source names with incsrc (<c>Source</c>) or incbin, in order, with forward
+    /// slashes, wherever Asar takes the command: after labels, and after other commands on the line.</summary>
+    internal static IEnumerable<(bool Source, string Path)> Included(string asm)
+    {
+        // A line for each command: " : " splits one, a comment goes, and text in quotes does neither.
+        string commands = Parts.Replace(asm, m => m.Value[0] switch { ';' => "", '"' or '\'' => m.Value, _ => "\n" });
+        return Include.Matches(commands).Select(m => (m.Groups[1].Value.Equals("incsrc", StringComparison.OrdinalIgnoreCase),
+                                                      (m.Groups[2].Success ? m.Groups[2] : m.Groups[3]).Value.Trim().Replace('\\', '/')));
+    }
+
+    private static readonly Regex Parts = new(@"""[^""\r\n]*""|'[^\r\n]'|;[^\r\n]*|[ \t]:(?=[ \t])");
+
+    /// <summary>incsrc / incbin and the file they name, quoted or bare, with any labels before it
+    /// (<c>gfx:</c>, <c>.sub</c>, <c>+</c>). A bare name stops at a colon, which is incbin's range
+    /// (<c>incbin data.bin:0-100</c>).</summary>
+    private static readonly Regex Include = new(@"^[ \t]*(?:(?:[^\s""]+:|\.+\w+|\??[+-]+)[ \t]+)*(incsrc|incbin)[ \t]+(?:""([^""\r\n]+)""|([^\s;:""]+))",
                                                 RegexOptions.Multiline | RegexOptions.IgnoreCase);
+
+    /// <summary>A relative path without "." and with ".." only at its start, by its text alone, as Asar takes
+    /// it: a "../mine/x.asm" from the folder mine stays one, since the build's folder has another name.</summary>
+    private static string Collapse(string path)
+    {
+        var parts = new List<string>();
+        foreach (string p in path.Replace('\\', '/').Split('/'))
+            if (p == ".." && parts.Count > 0 && parts[^1] != "..") parts.RemoveAt(parts.Count - 1);
+            else if (p is not ("" or ".")) parts.Add(p);
+        return string.Join('/', parts);
+    }
+
+    /// <summary>Whether a file that exists is in <paramref name="folder"/>, wherever links lead.</summary>
+    internal static bool Inside(string folder, string path) => Under(Real(folder), Real(path));
+
+    private static bool Under(string folder, string path)
+        => Path.GetRelativePath(folder, path) is var rel && !Path.IsPathRooted(rel) && rel.Split('/', '\\')[0] != "..";
+
+    /// <summary>A path with every symbolic link in it followed, a part at a time as the system does: .NET
+    /// follows one only in the last part.</summary>
+    private static string Real(string path)
+    {
+        path = Path.GetFullPath(path);
+        string real = Path.GetPathRoot(path)!;
+        var rest = new Stack<string>(path[real.Length..].Split('/', '\\').Reverse());
+        while (rest.TryPop(out var part))
+        {
+            if (part is "" or ".") continue;
+            if (part == "..") { real = Path.GetDirectoryName(real) ?? real; continue; }
+            string next = Path.Combine(real, part);
+            if (new FileInfo(next).LinkTarget is not { } target) { real = next; continue; }
+            if (Path.IsPathRooted(target)) { real = Path.GetPathRoot(target)!; target = target[real.Length..]; }
+            foreach (string p in target.Split('/', '\\').Reverse()) rest.Push(p);
+        }
+        return real;
+    }
 
     /// <summary>
     /// Where <paramref name="written"/> lands on bytes in <paramref name="owned"/>: one line per

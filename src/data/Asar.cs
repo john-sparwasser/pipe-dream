@@ -68,8 +68,9 @@ public static class Asar
             buf ??= new byte[MaxRomSize];
             Array.Copy(rom.Data, rom.HeaderOffset, buf, 0, len);
             var path = Marshal.StringToCoTaskMemUTF8(Path.GetFullPath(asmPath));
-            var mem = (files ?? new Dictionary<string, byte[]>()).Select(f => (
-                Path: Marshal.StringToCoTaskMemUTF8(Path.GetFullPath(f.Key)), Pin: GCHandle.Alloc(f.Value, GCHandleType.Pinned), f.Value.Length)).ToArray();
+            var mem = (files ?? new Dictionary<string, byte[]>()).Select(f => new KeyValuePair<string, byte[]>(Path.GetFullPath(f.Key), f.Value))
+                .Concat(files is null ? [] : Respelled(Path.GetFullPath(asmPath), files)).Select(f => (
+                Path: Marshal.StringToCoTaskMemUTF8(f.Key), Pin: GCHandle.Alloc(f.Value, GCHandleType.Pinned), f.Value.Length)).ToArray();
             try
             {
                 bool ok;
@@ -102,6 +103,47 @@ public static class Asar
                 foreach (var m in mem) { Marshal.FreeCoTaskMem(m.Path); m.Pin.Free(); }
             }
         }
+    }
+
+    /// <summary>
+    /// The files in memory under the other names Asar asks for them by. It looks one up by its text, and
+    /// takes out only the first ".." of several in a row: "../../a.asm" from /x/y is /x/../a.asm to it,
+    /// which the disk finds and the memory files do not. So the includes are followed from
+    /// <paramref name="asmPath"/>, giving each file the name its includer gives it.
+    /// </summary>
+    private static List<KeyValuePair<string, byte[]>> Respelled(string asmPath, IReadOnlyDictionary<string, byte[]> files)
+    {
+        var names = new List<KeyValuePair<string, byte[]>>();
+        if (!files.Values.Any(b => b.AsSpan().IndexOf("../.."u8) >= 0 || b.AsSpan().IndexOf("..\\.."u8) >= 0)) return names;
+        static string Full(string path) => Path.GetFullPath(path).Replace('\\', '/');
+        var byPath = new Dictionary<string, byte[]>();
+        foreach (var (path, bytes) in files) byPath[Full(path)] = bytes;
+        string main = Full(asmPath);
+        var seen = new HashSet<string> { main };
+        var work = new Stack<string>([main]);
+        while (work.TryPop(out string? file))
+            foreach (var (source, named) in PatchInsert.Included(System.Text.Encoding.UTF8.GetString(byPath.GetValueOrDefault(Full(file)) ?? [])))
+            {
+                string asked = file[..(file.LastIndexOf('/') + 1)] + named, name = Spelled(asked);
+                // Files that include each other can make names without end.
+                if (name.Length > 1000 || seen.Count > 10_000 || Path.IsPathRooted(named) || !byPath.TryGetValue(Full(name), out var bytes) || !seen.Add(name)) continue;
+                // Asar spells these its way too: the name it asks for, and that name once more, as incsrc opens it.
+                if (name != Full(name)) names.AddRange([new(asked, bytes), new(name, bytes)]);
+                if (source) work.Push(name);
+            }
+        return names;
+    }
+
+    /// <summary>A path as Asar's normalize_path leaves it: a ".." goes with the folder right before it, but the
+    /// next one then has none.</summary>
+    private static string Spelled(string path)
+    {
+        var parts = new List<string>();
+        bool folder = false;
+        foreach (string p in path.Split('/'))
+            if (p == ".." && folder) { parts.RemoveAt(parts.Count - 1); folder = false; }
+            else if (p != ".") { parts.Add(p); folder = p is not ("" or ".."); }
+        return string.Join('/', parts);
     }
 
     private delegate IntPtr ListFn(out int count);
