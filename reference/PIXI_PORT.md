@@ -95,7 +95,9 @@ Each phase ends shippable.
   elsewhere is normalised to that layout on import, keys we do not model dropped. A sprite keeps
   its file's name ("sub/thing" from a subfolder); a shooter sharing a sprite's name becomes
   "name (shooter)". A .cfg gets the two "(extra bit clear/set)" list entries PIXI shows it under.
-  Cluster, extended and the misc sections of list.txt are skipped with a count.
+  Cluster, extended and the misc sections of list.txt are skipped with a count. Since 2026-12-31 a
+  config with a value of the wrong type is a problem that names the key, as one that is not JSON at
+  all; before, it ended the whole import. An overworld sprite's look (BOWSIE's JSON) reads the same way.
 
 ### 2. Our driver and the build step
 - `data/spritedriver/`: hooks, tables and the `STSD` header for normal sprites, per-level

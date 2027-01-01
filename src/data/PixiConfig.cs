@@ -92,11 +92,9 @@ public sealed class PixiConfig
     /// would refuse it: the keys it requires are required here too.</summary>
     public static PixiConfig Parse(string json)
     {
-        JsonDocument doc;
-        try { doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }); }
-        catch (JsonException e) { throw new FormatException("not valid JSON: " + e.Message); }
-        using (doc)
+        try
         {
+            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
             var j = doc.RootElement;
             var c = new PixiConfig { ActLike = Int(j, "ActLike"), Type = Int(j, "Type") };
             // Like PIXI, only a sprite with code has an ASM file, property bytes and extra bytes.
@@ -109,28 +107,32 @@ public sealed class PixiConfig
                 c.ExtraBytesSet = Math.Clamp(Int(j, "Additional Byte Count (extra bit set)"), 0, 12);
             }
             for (int i = 0; i < 6; i++)
-                if (j.TryGetProperty(TweakFields[i].Key, out var t)) c.Tweak[i] = ReadTweak(t, TweakFields[i].Fields);
+                if (Has(j, TweakFields[i].Key, out var t)) c.Tweak[i] = ReadTweak(t, TweakFields[i].Fields);
             // Not base64 is no tiles, as PIXI reads it: real configs carry junk there ("Cape Shell").
-            try { c.Map16 = j.TryGetProperty("Map16", out var m) ? Convert.FromBase64String(m.GetString() ?? "") : []; }
+            string map16 = Has(j, "Map16", out var m) ? Text(m, "Map16") : "";
+            try { c.Map16 = Convert.FromBase64String(map16); }
             catch (FormatException) { c.Map16 = []; }
             c.Map16 = c.Map16[..(c.Map16.Length / 8 * 8)];
-            c.DisplayByExtraByte = j.TryGetProperty("DisplayType", out var dt) && dt.GetString() switch
+            c.DisplayByExtraByte = Has(j, "DisplayType", out var dt) && Text(dt, "DisplayType") switch
             {
                 "XY" => false,
                 "ExByte" => true,
                 var other => throw new FormatException($"unknown DisplayType \"{other}\""),
             };
-            if (j.TryGetProperty("Displays", out var ds))
-                foreach (var d in ds.EnumerateArray()) c.Displays.Add(ReadDisplay(d, c.DisplayByExtraByte));
-            if (j.TryGetProperty("Collection", out var cs))
-                foreach (var e in cs.EnumerateArray())
-                {
-                    var entry = new CollectionEntry { Name = Str(e, "Name"), ExtraBit = Bool(e, "ExtraBit") };
-                    for (int i = 0; i < 12; i++)
-                        if (e.TryGetProperty($"Extra Property Byte {i + 1}", out var b)) entry.Bytes[i] = (byte)b.GetInt32();
-                    c.Collection.Add(entry);
-                }
+            foreach (var d in Items(j, "Displays")) c.Displays.Add(ReadDisplay(d, c.DisplayByExtraByte));
+            foreach (var e in Items(j, "Collection"))
+            {
+                var entry = new CollectionEntry { Name = Str(e, "Name"), ExtraBit = Bool(e, "ExtraBit") };
+                for (int i = 0; i < 12; i++)
+                    if (Has(e, $"Extra Property Byte {i + 1}", out var b)) entry.Bytes[i] = (byte)Number(b, $"Extra Property Byte {i + 1}");
+                c.Collection.Add(entry);
+            }
             return c;
+        }
+        // The last two are text that is not Unicode, raw and escaped.
+        catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException)
+        {
+            throw new FormatException("not valid JSON: " + e.Message);
         }
     }
 
@@ -138,8 +140,8 @@ public sealed class PixiConfig
     {
         int v = 0;
         foreach (var f in fields)
-            if (t.TryGetProperty(f.Name, out var p))
-                v |= f.Number ? (p.GetInt32() & f.Mask) << f.Shift : p.ValueKind == JsonValueKind.True ? f.Mask : 0;
+            if (Has(t, f.Name, out var p))
+                v |= f.Number ? (Number(p, f.Name) & f.Mask) << f.Shift : p.ValueKind == JsonValueKind.True ? f.Mask : 0;
         return (byte)v;
     }
 
@@ -152,32 +154,49 @@ public sealed class PixiConfig
             X = Int(d, byExtraByte ? "Index" : "X"),
             Y = Int(d, byExtraByte ? "Value" : "Y"),
             UseText = Bool(d, "UseText"),
-            Text = d.TryGetProperty("DisplayText", out var dtx) ? dtx.GetString() ?? "" : "",
+            Text = Has(d, "DisplayText", out var dtx) ? Text(dtx, "DisplayText") : "",
         };
-        if (d.TryGetProperty("Tiles", out var ts))
-            foreach (var t in ts.EnumerateArray())
-            {
-                int n = Int(t, "map16 tile");
-                // Bit 15 of the tile number is the older way of saying translucent.
-                bool translucent = t.TryGetProperty("Translucent", out var tr) && tr.GetBoolean() || (n & 0x8000) != 0;
-                dis.Tiles.Add(new Tile(Int(t, "X offset"), Int(t, "Y offset"), n & 0x7FFF, translucent));
-            }
-        if (d.TryGetProperty("GFXInfo", out var g))
+        foreach (var t in Items(d, "Tiles"))
+        {
+            int n = Int(t, "map16 tile");
+            // Bit 15 of the tile number is the older way of saying translucent.
+            bool translucent = Has(t, "Translucent", out var tr) && Flag(tr, "Translucent") || (n & 0x8000) != 0;
+            dis.Tiles.Add(new Tile(Int(t, "X offset"), Int(t, "Y offset"), n & 0x7FFF, translucent));
+        }
+        if (Has(d, "GFXInfo", out var g))
             for (int i = 0; i < 4; i++)
-                if (g.TryGetProperty($"{i}", out var s))
+                if (Has(g, $"{i}", out var s))
                     dis.Gfx[i] = (Int(s, "Value"), Bool(s, "Separate"));
         return dis;
     }
 
-    private static int Int(JsonElement e, string key)
-        => e.TryGetProperty(key, out var v) && v.TryGetInt32(out int n) ? n
-         : throw new FormatException($"\"{key}\" is missing or not a number");
-    private static bool Bool(JsonElement e, string key)
-        => e.TryGetProperty(key, out var v) && v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean()
-         : throw new FormatException($"\"{key}\" is missing or not true/false");
+    private static int Int(JsonElement e, string key) => Number(Required(e, key), key);
+    private static bool Bool(JsonElement e, string key) => Flag(Required(e, key), key);
     private static string Str(JsonElement e, string key)
-        => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!
-         : throw new FormatException($"\"{key}\" is missing or not text");
+        => Required(e, key) is { ValueKind: JsonValueKind.String } v ? Text(v, key) : throw new FormatException($"\"{key}\" is not text");
+    private static JsonElement Required(JsonElement e, string key)
+        => Has(e, key, out var v) ? v : throw new FormatException($"\"{key}\" is missing");
+
+    // JsonElement's own readers throw InvalidOperationException for a value of another type, and for a number
+    // that does not fit a FormatException that names nothing. These say which key; Overworld.ParseSpriteLook's too.
+
+    internal static bool Has(JsonElement e, string key, out JsonElement v)
+        => e.ValueKind == JsonValueKind.Object ? e.TryGetProperty(key, out v)
+         : throw new FormatException($"what should hold \"{key}\" is not an object");
+    internal static int Number(JsonElement v, string key)
+        => v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n
+         : throw new FormatException($"\"{key}\" is not a whole number, or too large a one");
+    internal static bool Flag(JsonElement v, string key)
+        => v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.GetBoolean()
+         : throw new FormatException($"\"{key}\" is not true or false");
+    /// <summary>A text, or "" for null.</summary>
+    internal static string Text(JsonElement v, string key)
+        => v.ValueKind is JsonValueKind.String or JsonValueKind.Null ? v.GetString() ?? ""
+         : throw new FormatException($"\"{key}\" is not text");
+    /// <summary>A list's entries, none without the key.</summary>
+    private static IEnumerable<JsonElement> Items(JsonElement e, string key)
+        => !Has(e, key, out var v) ? [] : v.ValueKind == JsonValueKind.Array ? v.EnumerateArray()
+         : throw new FormatException($"\"{key}\" is not a list");
 
     /// <summary>
     /// Read a .cfg: six non-blank lines of hex — type, acts-like, the six tweaker bytes, the two

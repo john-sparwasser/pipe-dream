@@ -32,21 +32,21 @@ public sealed partial class Overworld
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
-            int n = root.TryGetProperty("no_tiles", out var nt) ? nt.GetInt32() : 0;
+            int n = PixiConfig.Has(root, "no_tiles", out var nt) ? PixiConfig.Number(nt, "no_tiles") : 0;
             if (n < 0) throw new FormatException("no_tiles must not be negative");
             var tiles = new List<SpriteRender.Oam>();
             for (int i = 1; i <= n; i++)
             {
-                if (!root.TryGetProperty($"tile_{i}", out var t)) throw new FormatException($"tile_{i} is missing (no_tiles is {n})");
-                int Int(string k) => t.TryGetProperty(k, out var v) ? v.GetInt32() : 0;
-                bool Bool(string k) => t.TryGetProperty(k, out var v) && v.GetBoolean();
-                if (!t.TryGetProperty("tile_num", out _)) throw new FormatException($"tile_{i} has no tile_num");
+                if (!PixiConfig.Has(root, $"tile_{i}", out var t)) throw new FormatException($"tile_{i} is missing (no_tiles is {n})");
+                int Int(string k) => PixiConfig.Has(t, k, out var v) ? PixiConfig.Number(v, k) : 0;
+                bool Bool(string k) => PixiConfig.Has(t, k, out var v) && PixiConfig.Flag(v, k);
+                if (!PixiConfig.Has(t, "tile_num", out _)) throw new FormatException($"tile_{i} has no tile_num");
                 int attr = (Bool("y_flip") ? 0x80 : 0) | (Bool("x_flip") ? 0x40 : 0) | (Int("priority") & 3) << 4 | (Int("palette") & 7) << 1;
                 tiles.Add(new(Int("x_offset"), Int("y_offset"), (Int("tile_num") & 0xFF) | (Bool("second_page") ? 0x100 : 0), attr, Bool("is_16x16")));
             }
-            return new(root.TryGetProperty("tooltip", out var tip) ? tip.GetString() ?? "" : "", tiles);
+            return new(PixiConfig.Has(root, "tooltip", out var tip) ? PixiConfig.Text(tip, "tooltip") : "", tiles);
         }
-        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException)
         {
             throw new FormatException(e.Message);
         }

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using Xunit;
 
@@ -106,6 +107,59 @@ public class PixiTests
         // A tweak (type 0) has no code, so PIXI does not ask it for the code's settings.
         var tweak = PixiConfig.Parse("""{ "Type": 0, "ActLike": 2 }""");
         Assert.Equal((0, 2), (tweak.Type, tweak.ActLike));
+    }
+
+    /// <summary>Each value of a config and of an overworld sprite's look, swapped for one of every other type: it
+    /// reads, or the message says what is wrong, naming the key it is wrong at.</summary>
+    [Fact]
+    public void json_of_the_wrong_types_is_refused_by_what_is_wrong()
+    {
+        string look = Overworld.SpriteLookTemplate;
+        foreach (var (text, parse) in new (string, Action<string>)[] { (Json, t => PixiConfig.Parse(t)), (look, t => Overworld.ParseSpriteLook(t)) })
+            foreach (string bad in (string[])["null", "true", "7", "1.5", "99999999999", "1e400", "\"x\"", "\"\\ud800\"", "[]", "[1]", "[null]", "{}", "{\"\\ud800\": 1}"])
+            {
+                int places = 0;
+                // Every value, by where it stands in the parsed text: "" is the whole of it.
+                void Swap(JsonNode node, Func<string> whole, Action<JsonNode?> put, string key)
+                {
+                    places++;
+                    put("@@@");
+                    string json = whole().Replace("\"@@@\"", bad);
+                    put(node);
+                    var e = Record.Exception(() => parse(json));
+                    Assert.True(e is null || e.GetType() == typeof(FormatException) && !e.Message.Contains("identified items") && !e.Message.Contains("requested operation"),
+                                $"{key} = {bad}: {e?.GetType().Name} {e?.Message}");
+                    if (node is JsonObject o)
+                        foreach (var (k, v) in o.ToList()) Swap(v!, whole, n => o[k] = n, k);
+                    if (node is JsonArray a)
+                        for (int i = 0; i < a.Count; i++) { int at = i; Swap(a[i]!, whole, n => a[at] = n, $"{key}[{i}]"); }
+                }
+                var root = JsonNode.Parse(text)!;
+                JsonNode? top = root;
+                Swap(root, () => top!.ToJsonString(), n => top = n, "");
+                Assert.True(places > 10);
+            }
+        string Wrong(string from, string to) => Assert.Throws<FormatException>(() => PixiConfig.Parse(Json.Replace(from, to))).Message;
+        Assert.Contains("\"ActLike\"", Wrong("\"ActLike\": 54", "\"ActLike\": \"54\""));
+        Assert.Contains("\"AsmFile\"", Wrong("\"thing.asm\"", "12"));
+        Assert.Contains("\"Palette\"", Wrong("\"Palette\": 5", "\"Palette\": 5.5"));
+        Assert.Contains("\"Map16\"", Wrong("\"AQIDBAUGBwg=\"", "3"));
+        Assert.Contains("\"Displays\"", Wrong("\"Displays\": [", "\"Displays\": 1, \"Else\": ["));
+        Assert.Contains("\"Extra Property Byte 1\"", Wrong("\"Extra Property Byte 1\": 7", "\"Extra Property Byte 1\": 99999999999"));
+        Assert.Contains("not an object", Assert.Throws<FormatException>(() => PixiConfig.Parse("[]")).Message);
+        Assert.Contains("\"palette\"", Assert.Throws<FormatException>(() => Overworld.ParseSpriteLook(look.Replace("\"palette\": 0", "\"palette\": 0.5"))).Message);
+        Assert.Throws<FormatException>(() => PixiConfig.Parse("\ud800"));                                // text that is not even text
+        Assert.Throws<FormatException>(() => Overworld.ParseSpriteLook("\ud800"));
+    }
+
+    [Fact]
+    public void a_folder_with_an_unreadable_config_imports_the_rest()
+    {
+        string dir = PixiFolder();
+        File.WriteAllText(Path.Combine(dir, "sprites", "thing.json"), "[1, 2]");
+        var f = PixiImport.ReadFolder(dir);
+        Assert.Equal(["bullets", "hammer", "puff", "sparkle", "walker"], f.Sprites.Keys.Order());
+        Assert.Contains(f.Problems, p => p.StartsWith("sprites/thing.json: ") && p.Contains("not an object"));
     }
 
     [Fact]
