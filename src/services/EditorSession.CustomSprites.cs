@@ -292,9 +292,9 @@ public sealed partial class EditorSession
         return Report2(Dirty($"added {name}"));
     }
 
-    /// <summary>A sprite that does nothing yet: the two entry points PIXI's format asks for, as
-    /// prints. A shooter or generator has only MAIN that matters, but INIT is still read; an
-    /// ASM-only sprite has MAIN alone.</summary>
+    /// <summary>A sprite that does nothing yet: the two entry points of PIXI's format, as
+    /// prints. Either may be left out, and a shooter or generator runs only MAIN; an ASM-only
+    /// sprite has MAIN alone.</summary>
     internal static string SpriteTemplate(string name, string kind) => kind == PixiImport.Overworld ? $"""
         ; {name}
         ;
@@ -325,7 +325,8 @@ public sealed partial class EditorSession
         ; {name}
         ;
         ; A custom {kind}. INIT runs once when it spawns, MAIN every frame; both end in RTL and are
-        ; entered with the data bank unset, so set it yourself (PHB : PHK : PLB ... PLB).
+        ; entered with the data bank unset, so set it yourself (PHB : PHK : PLB ... PLB). Either
+        ; may be left out.
 
         print "INIT ",pc
             RTL

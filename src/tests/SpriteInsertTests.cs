@@ -342,12 +342,50 @@ public class SpriteInsertTests : IDisposable
         Assert.Contains("nope", status);
     }
 
+    /// <summary>A sprite, shooter or generator may print one of INIT and MAIN alone: the other is an empty
+    /// entry's. That they then run is SpriteLoaderTests'.</summary>
     [AsarRomFact]
-    public void a_sprite_without_main_is_refused()
+    public void the_entry_a_sprite_does_not_print_is_an_empty_one()
     {
-        var (status, rom) = Build(dir, "print \"INIT \",pc\n    RTL\n");
+        var (status, rom) = Build(dir, more: (d, _, _) =>
+        {
+            foreach (var (kind, slot) in new[] { ("sprite", 0x20), ("shooter", 0xC2), ("generator", 0xD2) })
+                foreach (var (entry, i) in new[] { ("INIT", 0), ("MAIN", 1) })
+                {
+                    Add(d, kind + entry, kind, $"{slot + i:X2}", 0);
+                    d.Sprites[kind + entry].Source = $"print \"{entry} \",pc\n    NOP\n    RTL\n";
+                }
+        });
+        Assert.True(rom is not null, status);
+        int table = rom!.ReadValue(0x02FFEE, 3);
+        Assert.Equal(0x6B, rom.ReadByte(0x018021));                        // RTL
+        foreach (int slot in (int[])[0x20, 0xC2, 0xD2])
+            foreach (int printed in (int[])[0, 1])
+            {
+                int at = table + (slot + printed) * 0x10 + 8;
+                Assert.Equal(0xEA, rom.ReadByte(rom.ReadValue(at + 3 * printed, 3)));
+                Assert.Equal(0x018021, rom.ReadValue(at + 3 * (1 - printed), 3));
+            }
+    }
+
+    [AsarRomFact]
+    public void a_sprite_with_neither_init_nor_main_is_refused()
+    {
+        var (status, rom) = Build(dir, "    RTL\n");
         Assert.Null(rom);
-        Assert.Contains("no MAIN", status);
+        Assert.Contains("sprite probe: no INIT or MAIN", status);
+    }
+
+    [AsarRomFact]
+    public void an_asm_only_sprite_without_main_is_refused()
+    {
+        var (status, rom) = Build(dir, more: (d, _, _) =>
+        {
+            d.Sprites["spark"] = new() { Kind = "cluster", Source = "print \"INIT \",pc\n    RTL\n" };
+            d.SpriteSlots["cluster 00"] = "spark";
+        });
+        Assert.Null(rom);
+        Assert.Contains("cluster sprite spark: no MAIN", status);
     }
 
     [AsarRomFact]

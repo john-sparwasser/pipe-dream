@@ -37,7 +37,9 @@ Format facts only; promote to `CONTRACT.md` as **[CONFIRMED]** once measured in 
 3. **Assemble each sprite** with Asar: a wrapper giving it SA-1/base defines, the shared
    routines as `%Name()` macros, its folder's `_header.asm`, then `freecode` and the sprite.
    INIT and MAIN come back as Asar prints (`print "INIT ",pc`); status entry points
-   (`CARRIABLE`, `KICKED`, `CARRIED`, `MOUTH`, `GOAL`) likewise.
+   (`CARRIABLE`, `KICKED`, `CARRIED`, `MOUTH`, `GOAL`) likewise. A sprite, shooter or generator may
+   print only one of INIT and MAIN: the other is the empty entry below (since 2026-12-31; before, MAIN
+   was required, and INIT of a sprite). With neither the build is refused.
 4. **Insert routines once**: each routine used is put in freespace once and its address kept
    in a table, so every sprite's macro `JSL`s the same copy.
 5. **Write the tables**: the header at `$02FFE2` (`"STSD"`, version, flags, `dl` table,

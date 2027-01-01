@@ -18,7 +18,8 @@ public static partial class SpriteInsert
     /// <summary>Where the in-memory files sit. Nothing is written there; see PatchInsert.</summary>
     private static readonly string VirtualDir = Path.Combine(Path.GetTempPath(), "pipedream-sprites");
 
-    /// <summary>An empty table entry's INIT and MAIN: an RTL in bank 01, as PIXI fills them.</summary>
+    /// <summary>An empty table entry's INIT and MAIN, and the one a sprite does not print: an RTL in bank
+    /// 01, as PIXI fills them.</summary>
     private const int EmptyEntry = 0x018021;
 
     /// <summary>Insert every slotted sprite onto <paramref name="rom"/>: the sizes their records
@@ -183,11 +184,11 @@ public static partial class SpriteInsert
             if (!r.Ok) return $"sprite {name}: " + string.Join("; ", Local(r.Errors));
             warnings.AddRange(Local(r.Warnings).Select(w => $"sprite {name}: {w}"));
             written.AddRange(r.Blocks);
-            // A shooter or generator only runs MAIN; its INIT, if it prints one, is kept anyway.
+            // One of the two may be missing: that one does nothing. Neither is a print forgotten.
             int? init = Entry(r, "INIT"), main = Entry(r, "MAIN");
-            if (main is null || init is null && entry.Kind == "sprite")
-                return $"sprite {name}: no {(main is null ? "MAIN" : "INIT")} — the sprite must print it (print \"MAIN \",pc)";
-            entries[name] = (init ?? EmptyEntry, main.Value, [.. StatusEntries.Select(s => Entry(r, s) ?? 0)]);
+            if (init is null && main is null)
+                return $"sprite {name}: no INIT or MAIN — the sprite must print one or both (print \"MAIN \",pc)";
+            entries[name] = (init ?? EmptyEntry, main ?? EmptyEntry, [.. StatusEntries.Select(s => Entry(r, s) ?? 0)]);
         }
         return null;
     }

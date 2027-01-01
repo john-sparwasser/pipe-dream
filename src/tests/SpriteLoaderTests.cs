@@ -25,6 +25,9 @@ public class SpriteLoaderTests : IDisposable
     /// and a number with no sprite.</summary>
     private const int Spawner = 0x30, Tweaked = 0x31, Empty = 0x32;
 
+    /// <summary>Custom sprites that print only one of the two.</summary>
+    private const int OnlyInit = 0x33, OnlyMain = 0x34;
+
     // ---- The record after a spawn ----
 
     /// <summary>A record's column, and where the camera puts the loader: screen 3, column 2.</summary>
@@ -274,6 +277,8 @@ public class SpriteLoaderTests : IDisposable
         {
             Holds(Tweaked, 0x105, routine, "SMW INIT", "SMW MAIN");
             Holds(Spared, 0x105, routine, "INIT", "MAIN");
+            Holds(OnlyInit, 0x105, routine, "INIT", "RTL");
+            Holds(OnlyMain, 0x105, routine, "RTL", "MAIN");
             Holds(GoalTape, 0x105, routine, "INIT", "MAIN");                                 // spawned, 7B is the project's
             Holds(0xB0, 0x105, routine, "INIT", "MAIN");                                     // 105's own, then the global one
             Holds(0xB0, 0x106, routine, "INIT", "MAIN");
@@ -445,6 +450,10 @@ public class SpriteLoaderTests : IDisposable
         Add(d, "sprite", GoalTape, extraBytes: 2, extraBytesSet: 5);
         Add(d, "sprite", 0xB0);
         Add(d, "sprite", 0xB0, p190F: 0x40, level: "105:");
+        Add(d, "sprite", OnlyInit);
+        d.Sprites[$"s{OnlyInit:X2}"].Source = "print \"INIT \",pc\n    NOP\n    RTL\n";
+        Add(d, "sprite", OnlyMain);
+        d.Sprites[$"s{OnlyMain:X2}"].Source = "print \"MAIN \",pc\n    NOP\n    RTL\n";
         Add(d, "sprite", Spawner);
         d.Sprites[$"s{Spawner:X2}"].Source = "print \"INIT \",pc\n    NOP\n    PHB : PHK : PLB\n    LDA $0F5E|!addr\n    SEC\n    %SpawnSprite()\n    PLB\n    RTL\nprint \"MAIN \",pc\n    RTL\n";
         d.Sprites[$"s{Tweaked:X2}"] = new() { Config = new PixiConfig { Type = 0, ActLike = Goomba, Tweak = [1, 2, 3, 4, 5, 6], Prop1 = 7, Prop2 = 8 }.ToJson() };
