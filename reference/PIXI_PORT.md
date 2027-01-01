@@ -128,6 +128,10 @@ Each phase ends shippable.
     then a BPL that rebases `$CE` past `$80`), fixed at 3 bytes — nothing in the game read the
     size table before the driver. Ours steps by the table and chains to LM's code past those
     three bytes (or to `$02A82E` on SMW's own loader).
+    A record that spawned does not go through it: the sprite and shooter spawns step 3 bytes
+    themselves, to `$02A9DA` and `$02ABEE` (`INX : JMP $A82E`; the pack's own JML on SA-1). Since
+    2026-12-31 the driver hooks both and steps from there too; before, a spawned record's extra
+    bytes were read as the next records. Lunar Magic's goal tape work comes back to `$02A9DA`.
   - `$02A94B`/`$02A963` store `byte0 AND #$0D` into a position-high byte (`$14E0` vertical,
     `$14D4` from LM's horizontal path, whose caller then ANDs A with 1): the extra bits would
     land in the position. Ours keeps bit 0 there and the extra bits in `!extra_bits`.

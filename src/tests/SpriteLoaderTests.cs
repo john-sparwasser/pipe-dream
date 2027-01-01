@@ -15,6 +15,121 @@ public class SpriteLoaderTests : IDisposable
     private const int ShooterLoop = 0x02B387;
     private static readonly int[] Shooters = [0xC0, 0xC7, 0xCF];
 
+    /// <summary>Custom sprites 20-24 by their extra byte count with extra bits 2; 12 less it with 3.</summary>
+    private static readonly int[] ExtraBytes = [0, 1, 4, 5, 12];
+
+    // ---- The record after a spawn ----
+
+    /// <summary>A record's column, and where the camera puts the loader: screen 3, column 2.</summary>
+    private const int Column = 0x23, Camera = 0x0200, GoalTape = 0x7B, Goomba = 0x0F;
+
+    [AsarRomFact]
+    public void the_record_after_a_spawn_is_read_where_it_starts_on_lorom() => RecordsAfterSpawns(Build(sa1: false));
+
+    [Sa1BuildFact]
+    public void the_record_after_a_spawn_is_read_where_it_starts_on_sa1() => RecordsAfterSpawns(Build(sa1: true));
+
+    /// <summary>The same on a base without Lunar Magic's loader: the driver straight onto SMW.</summary>
+    [AsarRomFact]
+    public void the_record_after_a_spawn_is_read_where_it_starts_on_smws_loader()
+    {
+        var rom = Rom.Load(TestRom.RealRomPath);
+        rom.ExpandTo(0x100000);
+        var data = new ProjectFile();
+        AddSprites(data);
+        var r = SpriteInsert.Insert(rom, data);
+        Assert.True(r.Ok, string.Join("; ", r.Errors));
+        RecordsAfterSpawns(rom);
+    }
+
+    /// <summary>
+    /// A spawned record with extra bytes, then a Goomba in the same column: both spawn, under their own
+    /// numbers and record indexes, and nothing else does. The extra bytes are shaped as records of that
+    /// column, so reading from among them spawns something. Records of another column come first, as many
+    /// as put the spawned one on each side of Y = $80, where Lunar Magic's step rebases $CE.
+    /// </summary>
+    private static void RecordsAfterSpawns(Rom rom)
+    {
+        bool lm = rom.ReadByte(0x02A830) == 0x5C;
+        foreach (bool vertical in (bool[])[false, true])
+            foreach (int mode in lm ? (int[])[0x00, 0x80] : [0x00])              // $0BF4: $80 starts at LM's index of the screen
+                foreach (bool levelLoad in (bool[])[false, true])
+                    foreach (int before in levelLoad ? (int[])[0, 41] : [0, .. Enumerable.Range(36, 8)])
+                    {
+                        void Holds(params (int Number, int Extra)[] spawned)
+                        {
+                            var list = spawned.Append((Number: Goomba, Extra: 0)).ToList();
+                            string at = $"vertical {vertical} mode {mode:X2} level load {levelLoad} after {before}: ";
+                            var want = list.Select((s, i) => $"{s.Number:X2} #{before + i}").Order();
+                            var (cpu, _) = Load(rom, list, before, vertical, mode, levelLoad);
+                            Assert.Equal(at + string.Join(", ", want), at + string.Join(", ", Spawned(cpu).Order()));
+                        }
+                        for (int i = 0; i < ExtraBytes.Length; i++) { Holds((0x20 + i, 2)); Holds((0x20 + i, 3)); }
+                        foreach (int shooter in Shooters) { Holds((shooter, 2)); Holds((shooter, 3)); }
+                        Holds((0xC9, 0));                                      // SMW's own, no extra bytes
+                        Holds((0x0D, 0));
+                        Holds((0x24, 2), (0xC7, 2), (0x21, 2), (0x23, 2));
+                    }
+        // The goal tape's record: Lunar Magic's work for it ($01839C) still runs, then the next record.
+        var (goal, ranTape) = Load(rom, [(GoalTape, 0), (Goomba, 0)], 0, vertical: false, mode: 0, levelLoad: false);
+        Assert.Equal(["0F #1", "7B #0"], Spawned(goal).Order());
+        Assert.Equal(lm, ranTape);
+    }
+
+    /// <summary>Every sprite and shooter a load left: its number and the index of its record.</summary>
+    private static List<string> Spawned(Cpu65816 cpu)
+    {
+        var all = new List<string>();
+        for (int i = 0; i < cpu.SpriteSlots; i++)
+            if (cpu.Sprite(0x14C8, i) != 0)
+                all.Add($"{((Own(cpu, 0xAB10, 0x6040, i) & 8) != 0 ? Own(cpu, 0xAB9E, 0x6083, i) : cpu.Sprite(0x9E, i)):X2} #{cpu.Sprite(0x161A, i)}");
+        for (int i = 0; i < 8; i++)
+            if (cpu.At(0x7E1783 + i) is > 0 and var v) all.Add($"{ShooterNumber(v):X2} #{cpu.At(0x7E17B3 + i)}");
+        return all;
+    }
+
+    /// <summary>The number in a shooter's $1783: SMW's from C9 as 1, a custom one's as it is.</summary>
+    private static int ShooterNumber(int v) => v < 0x80 ? v + 0xC8 : v;
+
+    /// <summary>
+    /// The ROM's loader over <paramref name="before"/> Goombas of another column and then
+    /// <paramref name="list"/> in <see cref="Column"/>: one scrolling step ($02A7FC), or a level load's
+    /// pass over every column round the screen ($02AC5C). Also whether the goal tape's $01839C ran.
+    /// </summary>
+    private static (Cpu65816 Cpu, bool Tape) Load(Rom rom, List<(int Number, int Extra)> list, int before, bool vertical, int mode, bool levelLoad)
+    {
+        var cpu = new Cpu65816(rom);
+        cpu.RunAsSa1Cpu();
+        var bytes = new List<byte> { 0 };                                      // the header
+        void Record(int first, int column, int number, int extra)
+        {
+            bytes.AddRange([(byte)(first | extra << 2), (byte)column, (byte)number]);
+            int length = rom.SpriteEntrySize(extra, number) - 3;
+            for (int i = 0; i < length; i++) bytes.Add(i % 3 == 0 ? (byte)0x80 : i % 3 == 1 ? (byte)Column : (byte)0x0D);
+        }
+        // Another column of the same screen, or for a level load, which passes those too, of screen 1.
+        for (int i = 0; i < before; i++) Record(0x50, levelLoad ? 0x01 : 0x03, Goomba, 0);
+        foreach (var (number, extra) in list) Record(0x80, Column, number, extra);
+        for (int i = 0; i < 0x80; i++) bytes.Add(0xFF);
+        bytes.CopyTo(cpu.Ram7F, 0x0100);
+        cpu.At(0x7E00CE) = 0x00; cpu.At(0x7E00CF) = 0x01; cpu.At(0x7E00D0) = 0x7F;
+
+        int axis = vertical ? 0x7E001C : 0x7E001A;
+        cpu.At(axis + 1) = Camera >> 8;
+        cpu.At(0x7E005B) = (byte)(vertical ? 1 : 0);
+        cpu.At(0x7E0BF4) = (byte)mode;
+        cpu.At(0x7E13D7) = 0xB0; cpu.At(0x7E13D8) = 0x01;
+        cpu.PresetDbr(0x02);
+        if (rom.ReadByte(0x02ACA4) == 0x22) cpu.CallLong(rom.ReadValue(0x02ACA5, 3), 400_000);   // LM's sprite init, as a level load runs it
+        cpu.PresetP(0x30);
+        cpu.At(0x7E0055) = 2;                                                  // scrolling right: the column at the camera + $120
+        bool tape = false;
+        cpu.EachStep = () => tape |= (cpu.RecentPcs.LastOrDefault() & 0x7FFFFF) == 0x01839C;
+        if (list[0].Number != GoalTape) cpu.EachStep = null;
+        cpu.CallNear(levelLoad ? 0x02AC5C : 0x02A7FC, 2_000_000);
+        return (cpu, tape);
+    }
+
     // ---- The shooter loop ----
 
     [AsarRomFact]
@@ -70,6 +185,10 @@ public class SpriteLoaderTests : IDisposable
 
     // ---- Shared ----
 
+    /// <summary>A byte of the driver's own per-slot tables (defines.asm), by its LoROM $7F or SA-1 address.</summary>
+    private static int Own(Cpu65816 cpu, int lorom, int onSa1, int slot)
+        => cpu.Bwram.Length > 0 ? cpu.Bus(0, onSa1 + slot) : cpu.Ram7F[lorom + slot];
+
     /// <summary>Call <paramref name="entry"/> as SMW does in bank 02, the stack coming back as it was;
     /// the numbers among <paramref name="numbers"/> whose MAIN ran, in order.</summary>
     private static List<int> Mains(Rom rom, Cpu65816 cpu, int entry, int[] numbers)
@@ -90,7 +209,8 @@ public class SpriteLoaderTests : IDisposable
 
     private static void AddSprites(ProjectFile d)
     {
-        foreach (int n in Shooters) Add(d, "shooter", n);
+        for (int i = 0; i < ExtraBytes.Length; i++) Add(d, "sprite", 0x20 + i, ExtraBytes[i], 12 - ExtraBytes[i]);
+        foreach (int n in Shooters) Add(d, "shooter", n, extraBytes: n & 0x0F & 7, extraBytesSet: 2);
     }
 
     /// <summary>A custom sprite of its own in slot <paramref name="n"/>, with code that only returns.</summary>

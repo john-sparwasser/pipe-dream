@@ -32,6 +32,13 @@ org $02FFE2
 ; with extra bytes would be read from its middle. Step by the size table's length instead.
 org $02A846
     JML StepRecord
+; A record that spawned does not pass there: the sprite spawn and the shooter spawn each step 3
+; bytes themselves and end `INX : JMP $A82E`. Lunar Magic's goal tape work, which takes the place of
+; the sprite spawn's INY : LDX $02, comes back to that INX. On SA-1 the pack's own JML is at both.
+org $02A9DA
+    JML SpriteSpawned
+org $02ABEE
+    JML ShooterSpawned
 ; The spawn stores the record's first byte AND #$0D into a position's high byte: bit 0 is the
 ; position, bits 2-3 are the extra bits, which belong in a table of their own. $02A94B is the
 ; vertical-level store (into $14E0), $02A963 the one Lunar Magic's horizontal path calls (into
@@ -211,6 +218,24 @@ macro index_back()
     endif
 endmacro
 
+; After a spawn: X = the record's index ($02), Y = the record's start + 3. Back to its second byte and
+; on as from any other record, which also lets Lunar Magic's step rebase $CE. On SA-1 X and Y are
+; 16-bit: the sprite spawn still has the Y the pack pushed at $02A8E1 on the stack, and X's high byte
+; is whatever $03 held.
+SpriteSpawned:
+if !SA1
+    PLA
+    PLA
+endif
+ShooterSpawned:
+if !SA1
+    PHY
+    SEP #$10
+    REP #$10
+    PLY
+endif
+    DEY
+    DEY
 ; Y at the record's second byte; X counts records. 8-bit A/X/Y — but 16-bit X and Y on SA-1, where
 ; the pack runs the loader so (boost/sprite_load.asm), and Y then goes past 255.
 StepRecord:
