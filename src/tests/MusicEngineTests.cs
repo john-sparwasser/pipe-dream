@@ -469,11 +469,12 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
     [InlineData("$FC $10 $B3 c4 $F4 $01 $FB $02 $0C $04 $07 ^4 d4", "on0 pC8A gB8 off57 on59 p12CC pFD2 p12CC pFD2 p11BE")]   // which a step can begin, ending the releases
     [InlineData("$F4 $02 $FB $02 $0C $04 $07 c4 d4", "on0 pFD2 gB8 off11 on12 p12CC off23 on24 pFD2 off35 on36 p12CC off47 on48 p11BE off59 on60 p151E off71 on72 p11BE off83 on84 p151E off95 on96 pFD2")]   // light staccato
     [InlineData("c4 $FB $02 $0C $04 $07 ^8 $FB $00 $00 ^8 d4", "on0 pC8A gB8 off57 on59 p12CC off69 on71 pFD2 off94 off95 on96 pE16")]   // off again: the pitch stays
-    [InlineData("$FA $05 $B3 $FB $02 $0C $04 $07 c4 r4 d4", "on0 pFD2 gB8 off10 on12 p12CC off22 on24 pFD2 off34 on36 p12CC off46 gB3 on48 pFD2 gB8 off58 on60 p12CC off70 on72 pFD2 off82 on84 p12CC off94 gB3 on96 p11BE gB8")]   // each step writes the envelope again
+    [InlineData("$FA $05 $B3 $FB $02 $0C $04 $07 c4 r4 d4", "on0 pFD2 gB8 off10 on12 p12CC off22 on24 pFD2 off34 on36 p12CC off46 gB3 on48 pFD2 gB8 off58 on60 p12CC off70 on72 pFD2 off82 on84 p12CC off94 gB3 on96 p11BE gB8")]   // $FA $05 puts the envelope back at each key-on, a step's too
     [InlineData("$FB $80 $0C $03 c=10 d4 e4", "on0 pEEE gB8 off8 off9 on10 pE16 off20 on22 p10C2 off32 on34 pE16 off44 on46 p10C2 off56 off57 on58 pFD2 off68 on70 p12CC off80 on82 pFD2 off92 on94 p12CC")]   // from its second pitch too
     [InlineData("$FB $02 $0C $04 $07 d=40 @22 c=20 r4", "on0 p11BE gB8 off10 on12 p151E off22 on24 p11BE off34 on36 p151E off38 off39 on40 p15EE g40 off46 on48 p14B3 off58 off59 off60 on60 p18A3 off70 on72 p14B3 off82 on84 p18A3 off94 on96 p14B3")]   // a drum between two steps; they stay the note's
     [InlineData("$F4 $02 $FB $02 $02 $04 $07 c=8 d4", "on0 pFD2 gB8 off1 on2 p12CC off3 on4 pFD2 off5 on6 p12CC off7 on8 p11BE off9 on10 p151E off11 on12 p11BE off13 on14 p151E off15 on16 p11BE off17 on18 p151E off19 on20 p11BE off21 on22 p151E off23 on24 p11BE off25 on26 p151E off27 on28 p11BE off29 on30 p151E off31 on32 p11BE off33 on34 p151E off35 on36 p11BE off37 on38 p151E off39 on40 p11BE off41 on42 p151E off43 on44 p11BE off45 on46 p151E off47 on48 p11BE off49 on50 p151E off51 on52 p11BE off53 on54 p151E off55 on56 pFD2 on58 p12CC on60 pFD2 off62 on62 p12CC off63 on64 p11BE on66 p151E on68 p11BE on70 p151E on72 p11BE on74 p151E on76 p11BE on78 p151E on80 p11BE on82 p151E on84 p11BE on86 p151E on88 p11BE on90 p151E on92 p11BE on94 p151E on96 p11BE on98 p151E")]   // light staccato releases steps of two ticks
     [InlineData("$FB $02 $02 $04 $07 c=8 d4", "on0 pFD2 gB8 on2 p12CC on4 pFD2 off6 on6 p12CC off7 on8 p11BE on10 p151E on12 p11BE on14 p151E on16 p11BE on18 p151E on20 p11BE on22 p151E on24 p11BE on26 p151E on28 p11BE on30 p151E on32 p11BE on34 p151E on36 p11BE on38 p151E on40 p11BE on42 p151E on44 p11BE on46 p151E on48 p11BE on50 p151E on52 p11BE off54 on54 p151E off55 on56 pFD2 on58 p12CC on60 pFD2 off62 on62 p12CC off63 on64 p11BE on66 p151E on68 p11BE on70 p151E on72 p11BE on74 p151E on76 p11BE on78 p151E on80 p11BE on82 p151E on84 p11BE on86 p151E on88 p11BE on90 p151E on92 p11BE on94 p151E on96 p11BE on98 p151E")]   // which are not released otherwise
+    [InlineData("$FB $02 $0C $04 $07 c8 $F6 $07 $40 ^4 d4", "on0 pFD2 gB8 off10 on12 p12CC off22 on24 pFD2 g40 off34 on36 p12CC off46 on48 pFD2 off58 on60 p12CC off70 off71 on72 p11BE off82 on84 p151E off94 on96 p11BE")]   // and no envelope of its own
     public void arpeggio_steps_fall_on_addmusicks_ticks(string body, string expected)
         => Assert.Equal(expected, Steps(PlayOurs("#amk 1\n#0 t40 " + body, 3)));
 
@@ -491,6 +492,8 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.InRange(bend[1], 0x1400, 0x1480);
         Assert.Equal([0x12CC, 0x12CC], bend[2..]);                    // over before it got there
         Assert.Equal([0x191A, 0x12CC], Pitches("$FB $02 $18 $84 $07 c2 $DD $00 $08 $B0 d4", 12.5, 30.5));   // $84 is +4 as well
+        Assert.Equal([0x03F0], Pitches("$FA $02 $0C $EC $00 $06 $05 o1 c4 $DD $00 $08 $90 d4", 20.5));       // a note under the lowest, until transposed
+        Assert.Equal([0x5478], Pitches("o1 c4 $DD $00 $08 $C5 d4", 20.5));                                   // all the way up is no wrap
         Assert.Equal([0x0FD2, 0x12CC, 0x0FD2], Pitches("$DE $18 $10 $40 $F4 $01 $FB $02 $0C $04 $07 c2 d4", 11.5, 23.5, 35.5));   // never past the delay, held notes too
         var attack = Pitches("$EC $00 $06 $05 $FB $02 $0C $04 $07 c2 d4", 7.5, 12.5, 19.5);
         Assert.Equal([0x0FD2, 0x12CC], new[] { attack[0], attack[2] });
@@ -529,6 +532,7 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
     [InlineData("c4 $FB $81 $18 $01 ^4 d4", "on0 pC8A gB8 off69 on71 pD4A off93 off94 off95 on95 pE16 on96 p10C2")]
     [InlineData("$FA $FE $01 c8 r8 $FB $02 $0C $04 $07 ^8 d8", "on0 pC8A gB8 off22 off23 off24 off70 off71 on72 p11BE off82 on84 p151E off94 off95 on96 pFD2")]   // an $FB in the rest waits too
     [InlineData("$FA $FE $41 $FB $81 $0C $01 r4 c4 d4", "on0 pD4A gB8 off10 on12 pE16 off22 on24 pEEE off34 on36 pFD2 off46 off47 on48 pE16 off94 off95 off96")]
+    [InlineData("$FA $FE $41 $FB $81 $0C $01 r4 @22 c=12 @0 c=24 d4", "on0 pEA1 g40 off10 off11 on12 pD4A gB8 off22 on24 pE16 off34 off35 on36 off82 off83 off84")]
     public void the_patches_change_arpeggios(string body, string expected)
         => Assert.Equal(expected, Steps(PlayOurs("#amk 1\n#0 t40 " + body, 3)));
 
@@ -539,14 +543,23 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
     [InlineData("=60) c8 $DE $01 $10 $10 ^8 $DF ^8 r4 d4", "62")]     // each
     [InlineData("=48) c4 r4 d4 e4", "49")]                            // and a note on the tick it is due puts it off
     [InlineData("=60) c4 d4 r4 e4", "109")]
-    [InlineData("=3) $FB $02 $06 $04 $07 @21 c4 r4 c4", "3 8 14 20 26 32 38 44 51 56 62 68 74 80 86 92 99 105 111 117 123 129 135")]   // each step starts it
+    [InlineData("=3) $FB $02 $06 $04 $07 @21 c4 r4 c4", "3 8 14 20 26 32 38 44 51 56 62 68 74 80 86 92 99 105 111 117 123 129 135 141 147")]   // each step starts it
+    [InlineData("=6) $FB $02 $06 $04 $07 c4 d4", "6 12 18 24 30 36 42 54 60 66 72 78 84 90 102 108 114 120 126 132 138 150")]   // but a step does not
     public void event_1_waits_through_ties_and_rests(string body, string expected)
     {
         double tc = TickCycles(40);
         var t = PlayOurs("#amk 2\n(!1)[$F6 $0C $40]\n#0 t40 (!1, 1, " + body, 5);
         long start = t.KeyOns[0].Cycle;
-        Assert.Equal(expected, string.Join(" ", t.Global.Where(w => w.Reg == 0x0C && w.Value == 0x40 && w.Cycle > start && w.Cycle < start + 140 * tc)
+        Assert.Equal(expected, string.Join(" ", t.Global.Where(w => w.Reg == 0x0C && w.Value == 0x40 && w.Cycle > start && w.Cycle < start + 150 * tc)
             .Select(w => Math.Round((w.Cycle - start) / tc + 0.2))));
+    }
+
+    [AsarFact]
+    public void event_2_of_a_note_the_phrase_cut_off_does_not_run_in_the_next()
+    {
+        double tc = TickCycles(40);
+        var t = PlayOurs("#amk 2\n(!1)[$F6 $0C $40]\n#0 t40 (!1, 2, =10) c4 / c=8 c=8 c1\n#1 c4 / c1", 7);
+        Assert.Equal([37], t.Global.Where(w => w.Reg == 0x0C && w.Value == 0x40 && w.Cycle > t.KeyOns[0].Cycle).Select(w => (int)Math.Round((w.Cycle - t.KeyOns[0].Cycle) / tc + 0.2)));
     }
 
     [AsarFact]

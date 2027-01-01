@@ -770,6 +770,8 @@ ChannelTick:
     dec a
     mov !c_koff+x,a
     bne .dur
+    mov a,!c_legato+x                   ; (an arpeggio's step may have made it a held legato note since it was set)
+    bmi .dur
     mov a,!c_koff2+x                    ; both releases on one tick: only the later one's rule holds
     cmp a,#$01
     beq .dur
@@ -787,6 +789,8 @@ ChannelTick:
     dec a
     mov !c_koff2+x,a
     bne .dur2
+    mov a,!c_legato+x
+    bmi .dur2
     call ReleaseIsCode                  ; and instead of this one before a rest. Another note still needs the voice released
     beq .cut2
     call RestFollows
@@ -1101,6 +1105,8 @@ ReadData:
     mov a,!c_remType+x                  ; $FC event 2: code so many ticks before the release, of a rest or a tie too
     cmp a,#$02
     bne +
+    mov a,#$00                          ; (the count of a note the last phrase cut off goes)
+    mov !c_remWait+x,a
     mov a,!c_remArg+x
     beq +                               ; a 256-tick lead exceeds every note duration
     mov a,!c_koff+x
@@ -1263,9 +1269,6 @@ PlayNote:
     ret
 +   and a,#$01
     beq .sounds
-    mov a,#$00                          ; held from here: a step can come after the note's releases were set
-    mov !c_koff+x,a
-    mov !c_koff2+x,a
     mov a,#$81
 .sounds:
     mov !c_legato+x,a
@@ -1610,15 +1613,17 @@ ReadBend:                               ; after a note or its tie, without reset
     setc
     sbc a,!c_trans+x
     mov y,a
-+   mov !t0,y
-    mov a,!c_note+x                     ; from the note as it sounds, an arpeggio's step included (the sum wraps, as NoteValue's)
-    clrc
-    adc a,!c_arpOff+x
-    or a,#$80
-    mov !t1,a
-    mov a,!t0
++   mov a,y                             ; from the note as it sounds, an arpeggio's step included
     setc
-    sbc a,!t1
+    sbc a,!c_note+x
+    setc
+    sbc a,!c_arpOff+x
+    cmp a,#$48                          ; further than the notes reach either way: the sum had wrapped, as NoteValue's does
+    bcc +
+    cmp a,#$B9
+    bcs +
+    eor a,#$80
++   cmp a,#$00                          ; (its sign, for SetBendStep)
     ; fall into SetBendStep
 
 SetBendStep:                            ; A = signed semitones to bend by, X = channel; the delay and length are set
@@ -2088,7 +2093,9 @@ ArpTick:                                ; X = channel
     mov a,!c_legato+x
     and a,#$40
     bne .ret
-+   mov a,!hotpatch                     ; the 1.0.9 patch for one-note glissandos: a tick into it, no other note may start on it
++   mov a,!c_arpWait+x
+    beq .ret
+    mov a,!hotpatch                     ; the 1.0.9 patch for one-note glissandos: a tick into it, no other note may start on it
     and a,#$40
     beq +
     mov a,!c_arpType+x
@@ -2096,7 +2103,6 @@ ArpTick:                                ; X = channel
     bne +
     dec !c_arpType+x
 +   mov a,!c_arpWait+x
-    beq .ret
     dec a
     mov !c_arpWait+x,a
     beq ArpStep
