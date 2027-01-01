@@ -470,9 +470,42 @@ public class PixiTests
         Assert.Equal("sprites/loop.cfg: its ASM file loop.asm is not beside it", f.Problems[2]);
         Assert.StartsWith("sprites/nul.json: its ASM file n", f.Problems[3]);
         Assert.StartsWith("sprites/n\0l.json: ", f.Problems[4]);
-        Assert.Contains(f.Problems, p => p.StartsWith("routines/: Access to the path"));
-        Assert.Contains("routines/a/b.asm: it is outside the PIXI folder", f.Problems);
+        Assert.Contains(f.Problems, p => p.StartsWith("routines/closed/: Access to the path"));
+        Assert.Contains("routines/a\\b.asm: it is outside the PIXI folder", f.Problems);
         Assert.Contains(f.Problems, p => p.StartsWith("routines/Locked.asm: Access to the path"));
+    }
+
+    /// <summary>A locked folder, one that links out of the PIXI folder and ones that link back to themselves are
+    /// passed over, and every other folder is read, with list.txt or without.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void a_bad_folder_does_not_stop_the_others(bool listed)
+    {
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess) return;
+        string top = Directory.CreateTempSubdirectory("pipedream-pixi-").FullName, dir = Path.Combine(top, "pixi");
+        void Put(string path, string text) { Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(top, path))!); File.WriteAllText(Path.Combine(top, path), text); }
+        Put("private/Name.asm", "");
+        if (listed) Put("pixi/list.txt", "CLUSTER:\n00 a/x.asm\n01 z/x.asm\n");
+        foreach (string root in (string[])["routines", "cluster"])
+        {
+            foreach (string folder in (string[])["a", "closed", "m/deep", "z"]) Put($"pixi/{root}/{folder}/x.asm", "");
+            foreach (string loop in (string[])["left", "right"]) Directory.CreateSymbolicLink(Path.Combine(dir, root, loop), ".");
+            Directory.CreateSymbolicLink(Path.Combine(dir, root, "out"), Path.Combine(top, "private"));
+            Directory.CreateSymbolicLink(Path.Combine(dir, root, "same"), "z");
+            File.SetUnixFileMode(Path.Combine(dir, root, "closed"), UnixFileMode.None);
+        }
+
+        var f = PixiImport.ReadFolder(dir);
+        foreach (string root in (string[])["routines", "cluster"])
+            File.SetUnixFileMode(Path.Combine(dir, root, "closed"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        string[] all = ["a/x", "m/deep/x", "same/x", "z/x"];
+        Assert.Equal(all.Select(x => $"routines/{x}.asm"), f.Files.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(listed ? ["a/x", "z/x"] : all, f.Sprites.Keys.Order(StringComparer.Ordinal));
+        Assert.Contains("routines/out/: it is outside the PIXI folder", f.Problems);
+        Assert.Contains(f.Problems, p => p.StartsWith("routines/closed/: Access to the path"));
+        Assert.DoesNotContain(f.Problems, p => p.Contains("Name"));
     }
 
     [Fact]

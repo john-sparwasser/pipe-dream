@@ -125,7 +125,7 @@ internal static class PixiImport
 
     private static readonly string Slash = OperatingSystem.IsWindows() ? @"[\\/]" : "/";
     private static readonly Regex KindFolder = new(
-        $@"^(.*){Slash}(?:{string.Join('|', ((string[])["sprite", "shooter", "generator", .. AsmOnlyKinds]).Select(k => FolderOf(k).Replace("/", Slash)))})(?:{Slash}|$)",
+        $@"^(.*){Slash}(?:{string.Join('|', ((string[])["sprite", "shooter", "generator", .. AsmOnlyKinds]).Select(k => FolderOf(k).Replace("/", Slash)))})(?:{Slash}|\z)",
         RegexOptions.IgnoreCase);
 
     /// <summary>An ASM-only sprite (cluster, smoke…): its .asm and what that includes, no config.</summary>
@@ -199,7 +199,7 @@ internal static class PixiImport
     {
         var result = new Folder([], [], [], []);
         foreach (string kind in new[] { "sprite", "shooter", "generator" }.Concat(AsmOnlyKinds))
-            foreach (var (file, path) in AmkImport.Tree(dir, FolderOf(kind)))
+            foreach (var (file, path) in Tree(dir, FolderOf(kind), result.Problems))
             {
                 string ext = Path.GetExtension(file).ToLowerInvariant();
                 if (HasConfig(kind) ? ext is not (".json" or ".cfg")
@@ -208,6 +208,29 @@ internal static class PixiImport
             }
         if (result.Sprites.Count > 0) ReadShared(dir, result);
         return result;
+    }
+
+    /// <summary>The files in a folder of the PIXI folder and in its subfolders. One that may not be read, or that links
+    /// out of the PIXI folder, is a problem, and the rest are read; one that links to a folder it is in is that folder again.</summary>
+    private static List<(string File, string Path)> Tree(string dir, string folder, List<string> problems)
+    {
+        var found = new List<(string File, string Path)>();
+        string root = Path.Combine(dir, folder), top = PatchInsert.Real(dir)!;
+        int folders = 0;
+        void Walk(string at, string key, string[] above)
+        {
+            if (PatchInsert.Real(at) is not { } real || !PatchInsert.Under(top, real)) { problems.Add($"{folder}/{key}: it is outside the PIXI folder"); return; }
+            if (above.Contains(real)) return;
+            if (++folders > 10_000) throw new IOException($"{folder} has folders without end");
+            try
+            {
+                foreach (string f in Directory.GetFiles(at)) found.Add((key + Path.GetFileName(f), f));
+                foreach (string d in Directory.GetDirectories(at)) Walk(d, $"{key}{Path.GetFileName(d)}/", [.. above, real]);
+            }
+            catch (UnauthorizedAccessException e) { problems.Add($"{folder}/{key}: {e.Message}"); }
+        }
+        if (Directory.Exists(root)) Walk(root, "", []);
+        return [.. found.OrderBy(f => f.Path, StringComparer.Ordinal)];
     }
 
     private static string? ReadEntry(Folder result, string dir, string path, string file, string kind)
@@ -242,18 +265,9 @@ internal static class PixiImport
             try { result.Files[key] = File.ReadAllText(path); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { result.Problems.Add($"{key}: {e.Message}"); }
         }
-        void AddTree(string root, string prefix)
-        {
-            if (!Directory.Exists(root)) return;
-            try
-            {
-                foreach (string f in Directory.EnumerateFiles(root, "*.asm", SearchOption.AllDirectories))
-                    Add(f, prefix + Path.GetRelativePath(root, f).Replace('\\', '/'));
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { result.Problems.Add($"{prefix}: {e.Message}"); }
-        }
-        AddTree(Path.Combine(dir, "routines"), "routines/");
-        AddTree(Path.Combine(dir, "asm", "ExtraDefines"), "ExtraDefines/");
+        foreach (var (from, to) in new[] { ("routines", "routines/"), ("asm/ExtraDefines", "ExtraDefines/") })
+            foreach (var (file, path) in Tree(dir, from, result.Problems))
+                if (file.EndsWith(".asm", StringComparison.OrdinalIgnoreCase)) Add(path, to + file);
         foreach (string kind in (string[])["sprite", "shooter", "generator", .. AsmOnlyKinds])
             Add(Path.Combine(dir, FolderOf(kind), "_header.asm"), FolderOf(kind) + "/_header.asm");
     }

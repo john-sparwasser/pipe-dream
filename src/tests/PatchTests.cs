@@ -134,6 +134,10 @@ public class PatchTests
         File.WriteAllText(main, "incbin \"a\0.asm\"\n");                            // no name of a file
         Assert.Empty(PatchInsert.Includes(main, out _));
 
+        // A line of labels and no include is done with at once, not after trying each label both ways.
+        File.WriteAllText(main, string.Concat(Enumerable.Repeat(".a: #b: ?c: ?+ ", 100)) + "nop\n");
+        Assert.Empty(PatchInsert.Includes(main, out _));
+
         if (OperatingSystem.IsWindows()) return;                                  // where making a link takes a privilege
         foreach (string link in (string[])["left", "right"]) Directory.CreateSymbolicLink(Path.Combine(dir, link), ".");
         File.WriteAllText(main, "incsrc left/main.asm\nincsrc right/main.asm\n");

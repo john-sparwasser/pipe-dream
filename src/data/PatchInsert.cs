@@ -113,7 +113,7 @@ public static class PatchInsert
     /// (<c>gfx:</c>, <c>.sub</c>, <c>#main</c>, <c>+</c>) or the mark some editors
     /// start a file with. A bare name stops at a colon, which is incbin's range (<c>incbin data.bin:0-100</c>).</summary>
     private static readonly Regex Include = new(@"^[ \t\uFEFF]*(?:(?:[^\s""]+:|[.?#][^\s""]*|\??[+-]+)[ \t]+)*(incsrc|incbin)[ \t]+(?:""([^""\r\n\0]+)""|([^\s;:""\0]+))",
-                                                RegexOptions.Multiline | RegexOptions.IgnoreCase);
+                                                RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking);
 
     /// <summary>A relative path without "." and with ".." only at its start, by its text alone, as Asar takes
     /// it: a "../mine/x.asm" from the folder mine stays one, since the build's folder has another name.</summary>
@@ -137,7 +137,7 @@ public static class PatchInsert
 
     /// <summary>A path with every symbolic link in it followed, a part at a time as the system does: .NET
     /// follows one only in the last part. Null for links that go round in a circle.</summary>
-    private static string? Real(string path)
+    internal static string? Real(string path)
     {
         path = Path.GetFullPath(path);
         char[] slashes = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];      // a "\" is part of a name but on Windows
