@@ -151,7 +151,15 @@ public class Map16PropsTests(ITestOutputHelper log)
         Assert.True(m16.SetActsAs([0x4007], 0x130));
         Assert.Equal(0x130, rom.ReadValue(0x128000 + 7 * 2, 2));
 
+        Assert.True(m16.SetActsAs([0x300], 0x4005));
+        Assert.Equal(0x4005, m16.ActsAs(0x300));
+        Assert.Equal(0x25, m16.ActsAsResolved(0x300));
+        Assert.True(m16.Undo());
+        Assert.Equal(0x130, m16.ActsAs(0x300));
+
         rom.Data[rom.FileOffset(0x06F63C)] = 0xFF;                  // no second table
+        Assert.False(m16.SetActsAs([0x300], 0x4005));
+        Assert.Equal(0x130, m16.ActsAs(0x300));
         Assert.Equal(-1, rom.ActsAsAddr(0x4005));
         Assert.Equal(0x4005, rom.ActsAs(0x4005));
     }
@@ -174,9 +182,9 @@ public class Map16PropsTests(ITestOutputHelper log)
         Assert.Equal(0x130, m16.ActsAs(0x100));
         Assert.Empty(m16.CommittedTiles!);                 // and still reports nothing visual
 
-        // The value is masked to the table's 14 bits rather than overflowing into the next entry.
-        Assert.True(m16.SetActsAs([0x100], 0xFFFF));
-        Assert.Equal(0x3FFF, m16.ActsAs(0x100));
+        // An invalid target must not be silently mapped to a different foreground tile.
+        Assert.False(m16.SetActsAs([0x100], 0xFFFF));
+        Assert.Equal(0x130, m16.ActsAs(0x100));
     }
 
     /// <summary>Hovering a tile on the sheet names its behaviour in a card at the canvas corner,

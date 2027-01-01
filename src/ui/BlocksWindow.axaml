@@ -18,7 +18,7 @@
           </StackPanel>
           <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedLeft">
-              <MenuItem Header="Block files (.asm)…" Click="OnImport"/>
+              <MenuItem x:Name="ImportFiles" Header="Block files (.asm)…" Click="OnImport"/>
               <MenuItem Header="GPS folder…" Click="OnImportGps"
                         ToolTip.Tip="Import blocks, tile assignments and routines"/>
             </MenuFlyout>

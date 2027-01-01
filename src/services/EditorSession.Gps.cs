@@ -5,8 +5,7 @@ namespace PipeDream.Services;
 // The rest of the class: the other EditorSession.*.cs files.
 public sealed partial class EditorSession
 {
-    /// <summary>Import a GPS folder: its driver and routines into the project (replacing the
-    /// last import's), its blocks into the library (a block of the same name is replaced), and
+    /// <summary>Import a GPS folder: merge its files and blocks by name (the new copy wins), and
     /// its block assignments over the project's tiles — each tile's block into <see cref="ProjectFile.Blocks"/>,
     /// and each acts-like the list gives into the Map16 editor, where it is an ordinary acts-as
     /// edit (one undo step per value). Returns the status.</summary>
@@ -18,9 +17,28 @@ public sealed partial class EditorSession
             string? problem = GpsInsert.Import(folder, out var list, out var files, out var library);
             if (problem is not null) { Report("GPS import: " + problem); return; }
 
+            var missing = ForeignBlockTiles.Where(t => !list.ContainsKey(t)).ToArray();
+            if (missing.Length > 0)
+            {
+                Report($"GPS import: list.txt is missing {missing.Length} base ROM block(s), starting at tile ${missing[0]:X3}. Choose the GPS folder for this ROM.");
+                return;
+            }
+            if (list.Any(kv => kv.Key >= 0x4000 || kv.Value.ActsLike >= 0x4000) && Map16?.ActsAs(0x4000) is null)
+            {
+                Report("GPS import: block assignments or acts-like values use pages 40-7F, but the base ROM has no second acts-like table.");
+                return;
+            }
+
+            // Earlier assignments stay in the project, so keep their routines and includes too.
+            foreach (var (path, text) in Project.Data.GpsFiles) files.TryAdd(path, text);
             Project.Data.GpsFiles = files;
             foreach (var (name, asm) in library) Project.Data.BlockLibrary[name] = asm;
-            foreach (var (tile, e) in list) Project.Data.Blocks[tile.ToString("X3")] = e.File;
+            foreach (var (tile, e) in list)
+            {
+                string key = tile.ToString("X3");
+                Project.Data.Blocks[key] = e.File;
+                Project.Data.RemovedBaseBlocks?.Remove(key);
+            }
             var acts = list.Where(kv => kv.Value.ActsLike >= 0).GroupBy(kv => kv.Value.ActsLike).ToList();
             string actsNote = acts.Count == 0 ? ""
                 : Map16 is { HasActsAs: true }
@@ -44,20 +62,22 @@ public sealed partial class EditorSession
     /// <summary>Why custom blocks cannot be managed here, or null when they can: the base ROM
     /// already carries blocks gps.exe inserted, and until their GPS folder is imported the project
     /// does not have their ASM — a build would clean them out (<see cref="GpsInsert.ForeignBlocks"/>).</summary>
-    public string? BlocksLockedReason
+    public string? BlocksLockedReason => ForeignBlockTiles is { Length: > 0 } missing
+        ? GpsInsert.MissingSource(missing)
+        : null;
+
+    private int[] ForeignBlockTiles
     {
         get
         {
-            if (Project is null || Rom is null) return null;
-            // Cached on the two things the answer depends on: an import or a first block replaces GpsFiles.
+            if (Project is null || Rom is null) return [];
+            // While locked, only a folder import can change coverage. It replaces GpsFiles.
             if (blocksLock is not { } c || c.Rom != Rom || c.Files != Project.Data.GpsFiles)
-                blocksLock = c = (Rom, Project.Data.GpsFiles, GpsInsert.ForeignBlocks(Rom, Project.Data.GpsFiles));
-            return c.Count == 0 ? null
-                : $"This base ROM already has {c.Count} custom blocks inserted by GPS, and the project doesn't have their source. "
-                + "Use Import GPS folder… and point it at the GPS folder those blocks came from; then they can be managed here.";
+                blocksLock = c = (Rom, Project.Data.GpsFiles, GpsInsert.ForeignBlocks(Rom, Project.Data));
+            return c.Tiles;
         }
     }
-    private (Rom Rom, Dictionary<string, string> Files, int Count)? blocksLock;
+    private (Rom Rom, Dictionary<string, string> Files, int[] Tiles)? blocksLock;
 
     /// <summary>The library's block names, sorted.</summary>
     public IReadOnlyList<string> BlockNames =>
@@ -253,11 +273,14 @@ public sealed partial class EditorSession
         if (string.IsNullOrEmpty(name))
         {
             if (!Project.Data.Blocks.Remove(key)) return Report2($"tile {key} has no block");
+            if (Map16?.CustomBlock(tile) is not null)
+                (Project.Data.RemovedBaseBlocks ??= []).Add(key);
             Project.MarkDirty();
             return Report2($"tile {key}: block removed");
         }
         if (!Project.Data.BlockLibrary.ContainsKey(name)) return Report2($"{name} is not in the library");
         Project.Data.Blocks[key] = name;
+        Project.Data.RemovedBaseBlocks?.Remove(key);
         Project.MarkDirty();
         return Report2($"tile {key}: {name}");
     }

@@ -53,8 +53,9 @@ public static class GpsInsert
     public static Result Insert(Rom rom, IReadOnlyDictionary<string, string> gpsFiles,
                                 IReadOnlyDictionary<string, string> library, IReadOnlyDictionary<int, string> blocks)
     {
-        if (blocks.Keys.FirstOrDefault(t => t is < 0x200 or >= 0x8000, -1) is var bad and >= 0)
-            return Fail($"tile {bad:X3} cannot be a custom block (pages 02-7F only)");
+        foreach (int tile in blocks.Keys)
+            if (tile is < 0x200 or >= 0x8000)
+                return Fail($"tile {tile:X3} cannot be a custom block (pages 02-7F only)");
         if (!gpsFiles.ContainsKey("main.asm")) return Fail("no block driver (main.asm) in the project");
         if (blocks.FirstOrDefault(kv => !library.ContainsKey(kv.Value)) is { Value: not null } missing)
             return Fail($"tile {missing.Key:X3} runs {missing.Value}, which is not in the block library");
@@ -93,8 +94,14 @@ public static class GpsInsert
         if (!r.Ok) return new Result(false, r.Errors, r.Warnings, []);
 
         var (addrs, errors) = Assembled(rom, r, files);
-        if (errors.Count > 0) { rom.Data = before; RomPrep.ResetScanCaches(rom); return new Result(false, [.. errors], r.Warnings, []); }
-        FillTables(rom, blocks, files, addrs);
+        var gps = InstalledDriver(rom, r, blocks.Keys, errors);
+        if (gps is null || errors.Count > 0)
+        {
+            rom.Data = before;
+            RomPrep.ResetScanCaches(rom);
+            return new Result(false, [.. errors], r.Warnings, []);
+        }
+        FillTables(rom, gps, blocks, files, addrs);
         var prints = PrintsByBlock(r.Prints, files.Count);
         var inserted = blocks.OrderBy(kv => kv.Key).Select(kv =>
         {
@@ -121,14 +128,25 @@ public static class GpsInsert
         => Regex.Match(asm, @"^[ \t]*print[ \t]+""([^""]*)""[ \t]*(?:;.*)?$", RegexOptions.Multiline | RegexOptions.IgnoreCase)
             is { Success: true } m ? m.Groups[1].Value.Trim() : null;
 
-    /// <summary>How many custom blocks gps.exe already put on <paramref name="rom"/> that the
-    /// project cannot carry: all of them, unless <paramref name="gpsFiles"/> came from an imported
-    /// GPS folder. Insert cleans out the last insertion before its own, so building our blocks
-    /// over these would delete blocks whose ASM the project does not have.</summary>
-    // ponytail: trusts that the imported folder is the one those blocks came from
-    public static int ForeignBlocks(Rom rom, IReadOnlyDictionary<string, string> gpsFiles)
-        => gpsFiles.TryGetValue("main.asm", out var main) && main != Driver()["main.asm"] ? 0
-            : GpsBlocks.Read(rom)?.Blocks.Count ?? 0;
+    /// <summary>Reinsertion removes every base block. Each tile needs source in the project
+    /// or an explicit removal, even if a GPS driver was already imported.</summary>
+    public static int[] ForeignBlocks(Rom rom, ProjectFile data)
+    {
+        if (GpsBlocks.Read(rom) is not { } gps) return [];
+        return gps.Blocks.Keys.Where(tile =>
+        {
+            string key = tile.ToString("X3");
+            return data.RemovedBaseBlocks?.Contains(key) != true
+                && (!data.Blocks.TryGetValue(key, out string? file) || !data.BlockLibrary.ContainsKey(file));
+        }).ToArray();
+    }
+
+    internal static string MissingSource(int[] tiles)
+    {
+        string count = tiles.Length == 1 ? "one custom block" : $"{tiles.Length} custom blocks";
+        return $"The project lacks source for {count} on the base ROM (first tile ${tiles[0]:X3}). "
+            + "Use ASM → Custom blocks → Import → GPS folder…";
+    }
 
     private static Result Fail(string message) => new(false, [message], [], []);
 
@@ -225,12 +243,12 @@ public static class GpsInsert
             if (line == "@dsc") break;
             int split = line.IndexOfAny([' ', '\t']);
             if (split < 0) throw new FormatException($"Block assignments, line {n + 1}: missing space before the file name");
-            string spec = line[..split], file = line[split..].Trim();
+            string spec = line[..split], file = line[split..].Trim().Replace('\\', '/');
             int acts = -1;
             if (spec.IndexOf(':') is var colon and >= 0)
             {
                 acts = Hex(spec[(colon + 1)..], n);
-                if (acts >= 0x8000) throw new FormatException($"Block assignments, line {n + 1}: acts-like out of bounds");
+                if (acts is < 0 or >= 0x8000) throw new FormatException($"Block assignments, line {n + 1}: acts-like out of bounds");
                 spec = spec[..colon];
             }
             foreach (int tile in Tiles(spec, n))
@@ -343,9 +361,20 @@ public static class GpsInsert
         return (addrs, errors);
     }
 
-    private static void FillTables(Rom rom, IReadOnlyDictionary<int, string> blocks, List<string> files, int[] addrs)
+    private static GpsBlocks? InstalledDriver(Rom rom, Asar.Result patch, IEnumerable<int> tiles, List<string> errors)
     {
-        var t = GpsBlocks.Read(rom)!.Tables;
+        // A base may still contain the previous driver's marker. Require a fresh hook too.
+        int hook = rom.FileOffset(GpsBlocks.Hook + 7);
+        bool wroteHook = patch.Blocks.Any(b => (uint)(hook - rom.FileOffset(b.Snes)) < b.Length);
+        var gps = wroteHook ? GpsBlocks.Read(rom) : null;
+        if (gps is null) errors.Add("main.asm did not install a valid GPS hook and GPS_VeRsIoN marker.");
+        else if (!tiles.All(gps.CanStore)) errors.Add("main.asm installed GPS tables too small for the assigned tiles.");
+        return gps;
+    }
+
+    private static void FillTables(Rom rom, GpsBlocks gps, IReadOnlyDictionary<int, string> blocks, List<string> files, int[] addrs)
+    {
+        var t = gps.Tables;
         foreach (var (tile, file) in blocks)
         {
             int addr = addrs[files.IndexOf(file)];

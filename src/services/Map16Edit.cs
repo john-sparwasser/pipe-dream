@@ -288,8 +288,8 @@ public sealed class Map16Edit
     /// </summary>
     public bool SetActsAs(IEnumerable<int> tiles, int value)
     {
-        if (!HasActsAs) return false;
-        foreach (int t in tiles) StampActsAs(t, (ushort)(value & 0x3FFF));
+        if (rom.ActsAsAddr(value) < 0) return false;
+        foreach (int t in tiles) StampActsAs(t, (ushort)value);
         if (stroke.Count == 0) return false;
         EndStroke();
         return true;

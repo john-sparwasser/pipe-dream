@@ -32,12 +32,19 @@ public sealed class GpsBlocks
     /// <summary>The tables' SNES addresses, which a re-insert frees. Pointers2 is -1 without pages 40+.</summary>
     public (int Banks, int Pointers, int Pointers2) Tables { get; }
 
-    private GpsBlocks(int asmVersion, Dictionary<int, GpsBlock> blocks, (int, int, int) tables)
+    private readonly (int Banks, int Pointers, int Pointers2) lengths;
+
+    private GpsBlocks(int asmVersion, Dictionary<int, GpsBlock> blocks, (int, int, int) tables, (int, int, int) lengths)
     {
         AsmVersion = asmVersion;
         Blocks = blocks;
         Tables = tables;
+        this.lengths = lengths;
     }
+
+    /// <summary>Some drivers trim the tables. Check the marker's byte counts before writing.</summary>
+    internal bool CanStore(int tile) => tile >= 0x200 && tile < lengths.Banks
+        && (tile < 0x4000 ? tile * 2 + 1 < lengths.Pointers : (tile - 0x4000) * 2 + 1 < lengths.Pointers2);
 
     /// <summary>GPS's blocks on this ROM, or null when GPS is not installed. The marker is only
     /// looked for behind the hook's own JSL target, so a stray "GPS_VeRsIoN" elsewhere (a ROM
@@ -52,11 +59,13 @@ public sealed class GpsBlocks
         int at = d.AsSpan(exec, bankEnd - exec).IndexOf("GPS_VeRsIoN"u8);
         if (at < 0) return null;
         int m = exec + at;
+        if (m + 22 > bankEnd) return null;
 
         int Field(int off, int n) { int v = 0; for (int i = 0; i < n; i++) v |= d[m + off + i] << (8 * i); return v; }
         int asm = d[m + 11];
         int v = asm == 1 ? 0 : 1;                                 // version 1 has no pages 40+ byte
         bool pages40 = v == 1 && d[m + 12] == 1;
+        if (m + (pages40 ? 28 : 22 + v) > bankEnd) return null;
         var tables = (Banks: Field(12 + v, 3), Pointers: Field(15 + v, 3), Pointers2: pages40 ? Field(23, 3) : -1);
         int banks = rom.FileOffset(tables.Banks), bankLen = Field(18 + v, 2);
         int ptrs = rom.FileOffset(tables.Pointers), ptrLen = Field(20 + v, 2);
@@ -74,7 +83,7 @@ public sealed class GpsBlocks
             int addr = bank << 16 | d[table + idx] | d[table + idx + 1] << 8;
             if (Block(rom, tile, addr) is { } b) blocks[tile] = b;
         }
-        return new GpsBlocks(asm, blocks, tables);
+        return new GpsBlocks(asm, blocks, tables, (bankLen, ptrLen, ptr2Len));
     }
 
     /// <summary>One block's header and the contacts it acts on. A contact whose JMP lands on a

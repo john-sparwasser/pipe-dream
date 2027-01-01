@@ -141,8 +141,8 @@ Each phase ends shippable. The Asar ones waited on the licence, settled 2026-10-
   copy before swapping it in, so a bad folder keeps the last import and hands over no list. The
   assembly sits beside project.pdp, not in it, so blocks stay editable in the user's editor;
   sharing a project with blocks means sharing gps/ too. **Superseded 2026-10-16:** the import
-  now reads the folder into the .pdp — driver and routines into `GpsFiles` (replacing the last
-  import's), blocks/*.asm into `BlockLibrary` (merged by name), list.txt over `Blocks` — and a
+  now reads the folder into the .pdp — driver, routines and text includes into `GpsFiles`,
+  blocks/*.asm into `BlockLibrary`, list.txt over `Blocks` — and a
   project with the old gps/ folder has it read in on open (`Project.Open`; the folder is left on
   disk). The real GPS 1.4.5 folder inserted onto What The Shell 2!! this way is byte-identical
   to the folder-based inserter's output.
@@ -180,10 +180,22 @@ Each phase ends shippable. The Asar ones waited on the licence, settled 2026-10-
   leave `$06F65C`-`$06F7EF` entirely alone, and that ROM plays the same (see CONTRACT §PREP V30
   for the follow-up this suggests). The level save writes 8 runs, none near the dispatch.
 
+- **Import and build checks (2027-01-01).** The importer converts Windows path separators
+  in `list.txt` to forward slashes. Each import replaces files with matching paths and keeps
+  the other files, including routines and text includes that earlier blocks still use.
+  After assembly, the inserter checks that the driver wrote the hook, supplied a readable
+  GPS marker and allocated tables large enough for every assigned tile. A failed check
+  restores the original ROM image.
+
 ### 4. Acts-like has one owner  [DONE 2026-10-15]
 - `list.txt` acts-like values import into the project's Map16 acts-as, so the Map16 editor and
   the block list can never disagree; the build writes them once, as it does today. Fell out of
   moving list.txt into the project (phase 3's import): the inserter no longer writes acts-like.
+
+- The editor keeps all 15 bits of a foreground tile number. A chain such as
+  `$0200 → $4200 → $0025` needs bit 14 to select the second table. Dropping it would
+  send the lookup back to `$0200` forever. If the second table is absent, the importer
+  rejects assignments and acts-like targets on pages 40–7F before changing the project.
 
 ### 5. Blocks in the app  [SHIPPING 2026-10-17]
 - A Blocks list (tile, file, acts-like, handled contacts), assign a block to a tile, new block
@@ -212,16 +224,17 @@ Each phase ends shippable. The Asar ones waited on the licence, settled 2026-10-
   out with the first release after 2026-10-17 (v0.5.2 predates it).
 
 ### 6. ROMs that already carry GPS blocks
-- A base ROM inserted with `gps.exe` before it came to Pipe Dream: phase 1 reads it; phase 3
-  must free the old insertion (or adopt it) before claiming its own. Decide which, with real hacks.
-- **Decided (2026-10-16): refuse until the GPS folder is imported.** Insert frees the last
-  insertion before its own, so building our blocks over a gps.exe base would delete blocks whose
-  ASM the project does not have. `GpsInsert.ForeignBlocks` counts the base's GPS blocks unless
-  the project's driver came from an imported GPS folder; while it is non-zero,
-  `EditorSession.BlocksLockedReason` refuses every block action (new, import, edit, remove,
-  assign, open), the Blocks window shows the notice with only Import GPS folder… live, and the
-  build fails rather than clean them out. Import GPS folder… moved from the Debug menu into the
-  Blocks window's header, its only home. Adopting the old blocks without their folder is not done.
+
+Reinsertion frees all previous GPS blocks. A project with no driver or assignments leaves
+the base blocks intact. Before reinsertion, `GpsInsert.ForeignBlocks` checks each base tile
+for a project assignment with source in `BlockLibrary` or an explicit removal in
+`RemovedBaseBlocks`. Reassigning the tile clears its removal. Older projects have no
+removal records, so an omitted base tile needs its source again.
+
+While any tile lacks source, the editor keeps **Import → GPS folder…** available and locks
+individual block edits. The folder must supply every missing tile in `list.txt`. The importer
+reports the first missing tile and leaves the project unchanged if the list is incomplete.
+The check verifies coverage. It cannot establish that the supplied source matches the original code.
 
 ## The local oracle: GPS and Asar built on the Mac
 

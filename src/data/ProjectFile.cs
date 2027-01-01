@@ -47,6 +47,10 @@ public sealed class ProjectFile
     /// the Map16 editor and the build never disagree about it.</summary>
     public Dictionary<string, string> Blocks { get; set; } = new();
 
+    /// <summary>Base ROM tiles deliberately unassigned in the editor. A missing assignment
+    /// alone could mean that the imported GPS folder was incomplete.</summary>
+    public HashSet<string>? RemovedBaseBlocks { get; set; }
+
     /// <summary>The custom blocks the project has: name ("spin.asm", "sub/x.asm") → the block's
     /// ASM source. In the .pdp so sharing the file shares the blocks; a block no tile runs stays
     /// here and is not inserted.</summary>
@@ -237,7 +241,7 @@ public sealed class ProjectFile
         public Dictionary<string, string> Slots { get; set; } = new();
         /// <summary>Extended defs (tiles 0x200+): tile hex → 8 bytes hex.</summary>
         public Dictionary<string, string> Ext { get; set; } = new();
-        /// <summary>LM acts-as table values: tile hex → 14-bit acts value.</summary>
+        /// <summary>LM acts-as table values: tile hex → foreground tile (0000-7FFF).</summary>
         public Dictionary<string, int> ActsAs { get; set; } = new();
     }
 

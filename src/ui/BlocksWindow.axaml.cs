@@ -22,7 +22,7 @@ public partial class BlocksWindow : Window
 
     private readonly EditorSession session = null!;
     private ListBox library = null!;
-    private Button removeButton = null!, editButton = null!, openButton = null!, newButton = null!, importButton = null!;
+    private Button removeButton = null!, editButton = null!, openButton = null!, newButton = null!;
     private TextBlock hint = null!;
 
     /// <summary>Parameterless for the XAML loader; the real entry point is the other one.</summary>
@@ -37,7 +37,6 @@ public partial class BlocksWindow : Window
         openButton = this.GetControl<Button>("OpenButton");
         openButton.Content = $"Open in {session.TextEditorName ?? "editor"}";
         newButton = this.GetControl<Button>("NewButton");
-        importButton = this.GetControl<Button>("ImportButton");
         hint = this.GetControl<TextBlock>("Hint");
         Refresh();
     }
@@ -63,7 +62,7 @@ public partial class BlocksWindow : Window
         var locked = session.BlocksLockedReason;
         this.GetControl<Border>("LockNotice").IsVisible = locked is not null;
         this.GetControl<TextBlock>("LockText").Text = locked;
-        newButton.IsEnabled = importButton.IsEnabled = locked is null;
+        newButton.IsEnabled = this.GetControl<MenuItem>("ImportFiles").IsEnabled = locked is null;
         UpdateButtons();
     }
 

@@ -166,17 +166,43 @@ public class GpsInsertTests
         }
     }
 
-    /// <summary>Blocks gps.exe already put on a ROM count as foreign until a GPS folder is the
-    /// project's driver; our own driver, or none, cannot carry them.</summary>
     [AsarFact]
-    public void blocks_already_on_the_rom_are_foreign_until_their_gps_folder_is_imported()
+    public void the_driver_alone_does_not_account_for_the_base_roms_blocks()
     {
         var rom = LmSaved();
-        Assert.Equal(0, GpsInsert.ForeignBlocks(rom, GpsInsert.Driver()));                // nothing there yet
-        Assert.True(GpsInsert.Insert(rom, GpsFiles(), Library(), Blocks("200 above.asm\n2FF wall.asm\n")).Ok);   // as gps.exe would
-        Assert.Equal(2, GpsInsert.ForeignBlocks(rom, GpsInsert.Driver()));
-        Assert.Equal(2, GpsInsert.ForeignBlocks(rom, new Dictionary<string, string>()));
-        Assert.Equal(0, GpsInsert.ForeignBlocks(rom, GpsFiles()));                       // their folder is in
+        var data = new ProjectFile { GpsFiles = GpsFiles() };
+        Assert.Empty(GpsInsert.ForeignBlocks(rom, data));
+        Assert.True(GpsInsert.Insert(rom, GpsFiles(), Library(), Blocks("200 above.asm\n2FF wall.asm\n")).Ok);
+        Assert.Equal([0x200, 0x2FF], GpsInsert.ForeignBlocks(rom, data));
+        data.Blocks["200"] = "above.asm";
+        data.Blocks["2FF"] = "wall.asm";
+        data.BlockLibrary["above.asm"] = Above;
+        Assert.Equal([0x2FF], GpsInsert.ForeignBlocks(rom, data));
+        data.BlockLibrary["wall.asm"] = Wall;
+        Assert.Empty(GpsInsert.ForeignBlocks(rom, data));
+    }
+
+    [AsarFact]
+    public void an_incompatible_driver_fails_without_changing_the_rom_even_over_an_old_installation()
+    {
+        var rom = LmSaved();
+        var files = GpsFiles();
+        var blocks = Blocks("200 wall.asm");
+        foreach (bool installed in new[] { false, true })
+        {
+            if (installed) Assert.True(GpsInsert.Insert(rom, GpsFiles(), Library(), blocks).Ok);
+            var before = rom.Data.ToArray();
+            files["main.asm"] = "lorom\n";
+            var result = GpsInsert.Insert(rom, files, Library(), blocks);
+            Assert.False(result.Ok);
+            Assert.Contains("GPS_VeRsIoN", Assert.Single(result.Errors));
+            Assert.Equal(before, rom.Data);
+        }
+        files["main.asm"] = MainAsm.Replace("block_bank_byte_end-block_bank_byte", "$0200");
+        var shortTable = GpsInsert.Insert(rom, files, Library(), blocks);
+        Assert.False(shortTable.Ok);
+        Assert.Contains("too small", Assert.Single(shortTable.Errors));
+        Assert.Equal([0x200], GpsBlocks.Read(rom)!.Blocks.Keys);
     }
 
     [AsarFact]
@@ -284,7 +310,7 @@ public class GpsInsertTests
     [AsarFact]
     public void a_blocks_own_include_files_come_with_the_import_and_assemble()
     {
-        string src = Folder("200 pack/keyed.asm\n");
+        string src = Folder("200 pack\\keyed.asm\n");
         Directory.CreateDirectory(Path.Combine(src, "blocks", "pack"));
         Directory.CreateDirectory(Path.Combine(src, "blocks", "common"));
         File.WriteAllText(Path.Combine(src, "blocks", "pack", "Def.txt"), "!sfx = $01\n!vol = 2 : incsrc \"..\\pack\\More.txt\" ; : incsrc no.txt\n");
@@ -393,6 +419,63 @@ public class GpsInsertTests
         var data = new ProjectFile { Blocks = { ["200"] = "a.asm", ["2FF"] = "b.asm" } };
         Assert.Equal(new Dictionary<int, string> { [0x200] = "a.asm", [0x2FF] = "b.asm" }, GpsInsert.BlocksOf(data));
         Assert.Throws<FormatException>(() => GpsInsert.BlocksOf(new ProjectFile { Blocks = { ["zz"] = "a.asm" } }));
+    }
+
+    [AsarFact]
+    public void importing_a_second_folder_keeps_the_first_blocks_includes_and_routines()
+    {
+        if (!File.Exists(ReferenceRoms.Vanilla)) return;
+        var s = new EditorSession();
+        string dir = Directory.CreateTempSubdirectory("pipedream-gps-").FullName;
+        Assert.True(s.NewProject(Path.Combine(dir, "proj"), ReferenceRoms.Vanilla), s.Status);
+
+        string first = Folder("200 above.asm");
+        File.WriteAllText(Path.Combine(first, "blocks", "above.asm"), "incsrc \"settings.txt\"\n" + Above);
+        File.WriteAllText(Path.Combine(first, "blocks", "settings.txt"), "!setting = 1\n");
+        Assert.StartsWith("imported", s.ImportGps(first));
+
+        string second = Folder("201 wall.asm");
+        File.Delete(Path.Combine(second, "blocks", "above.asm"));
+        File.Delete(Path.Combine(second, "routines", "sparkle.asm"));
+        File.WriteAllText(Path.Combine(second, "routines", "unused.asm"), "; updated\nRTL\n");
+        Assert.StartsWith("imported", s.ImportGps(second));
+
+        var saved = Project.Open(s.Project!.FilePath);
+        Assert.StartsWith("; updated", saved.Data.GpsFiles["routines/unused.asm"]);
+        var (status, path) = RomBuilder.Build(saved);
+        Assert.True(path is not null, status);
+        Assert.Equal([0x200, 0x201], GpsBlocks.Read(Rom.Load(path))!.Blocks.Keys);
+    }
+
+    [AsarFact]
+    public void a_gps_acts_like_chain_can_cross_to_pages_40_and_up_without_becoming_a_self_loop()
+    {
+        if (!File.Exists(ReferenceRoms.Vanilla)) return;
+        var s = new EditorSession();
+        string dir = Directory.CreateTempSubdirectory("pipedream-gps-").FullName;
+        Assert.True(s.NewProject(Path.Combine(dir, "low"), ReferenceRoms.Vanilla), s.Status);
+        string src = Folder("200:4200 wall.asm");
+        foreach (var (name, text) in GpsInsert.Driver()) File.WriteAllText(Path.Combine(src, name), text);
+        Assert.Contains("no second acts-like table", s.ImportGps(src));
+        Assert.Empty(s.Project!.Data.Blocks);
+        Assert.False(s.HasGpsDriver);
+
+        // Give the base an LM second table. Its LDA long,X operand is the table minus $8000.
+        var rom = Rom.Load(s.Project.BaseRomPath);
+        rom.ExpandTo(0x200000);
+        int table = RatsWriter.Allocate(rom, new byte[0x8000], avoidBankCross: true);
+        for (int i = 0; i < 3; i++) rom.Data[rom.FileOffset(0x06F63A) + i] = (byte)((table - 0x8000) >> (8 * i));
+        string high = Path.Combine(dir, "high.smc");
+        RatsWriter.SaveAs(rom, high);
+
+        Assert.True(s.NewProject(Path.Combine(dir, "both"), high), s.Status);
+        File.AppendAllText(Path.Combine(src, "list.txt"), "\n4200:0025 wall.asm");
+        Assert.StartsWith("imported", s.ImportGps(src));
+        var (status, path) = RomBuilder.Build(Project.Open(s.Project!.FilePath));
+        Assert.True(path is not null, status);
+        var built = Rom.Load(path);
+        Assert.Equal(0x4200, built.ActsAs(0x200));
+        Assert.Equal(0x25, built.ActsAsResolved(0x200));
     }
 
     /// <summary>The block list as the Blocks window sees it: import fills it, Assign and New block
@@ -514,8 +597,8 @@ public class GpsInsertTests
         var s = new PipeDream.Services.EditorSession();
         Assert.True(s.OpenProject(p.FilePath), s.Status);
         string locked = s.BlocksLockedReason!;
-        Assert.StartsWith("This base ROM already has 2 custom blocks inserted by GPS", locked);
-        Assert.Contains("Import GPS folder", locked);
+        Assert.Contains("2 custom blocks", locked);
+        Assert.Contains("Import → GPS folder", locked);
         Assert.Equal(locked, s.NewBlock("spin", out var made));
         Assert.Null(made);
         Assert.Equal(locked, s.AssignBlock(0x201, "above.asm"));
@@ -524,14 +607,24 @@ public class GpsInsertTests
         Assert.True(w.GetControl<Border>("LockNotice").IsVisible);
         Assert.Equal(locked, w.GetControl<TextBlock>("LockText").Text);
         Assert.False(w.GetControl<Button>("NewButton").IsEnabled);
-        Assert.False(w.GetControl<Button>("ImportButton").IsEnabled);
+        var import = w.GetControl<Button>("ImportButton");
+        Assert.True(import.IsEnabled);
+        var menu = Assert.IsType<MenuFlyout>(import.Flyout);
+        Assert.False(w.GetControl<MenuItem>("ImportFiles").IsEnabled);
+        Assert.Contains(menu.Items.OfType<MenuItem>(), i => i.IsEnabled && i.Header?.ToString() == "GPS folder…");
+
+        string before = s.Project!.Data.ToJson();
+        Assert.Contains("missing 2", s.ImportGps(Folder("")));
+        Assert.Contains("tile $2FF", s.ImportGps(Folder("200 above.asm")));
+        Assert.Equal(before, s.Project.Data.ToJson());
+        Assert.Equal(locked, s.BlocksLockedReason);
 
         // A project that got blocks before this guard existed still cannot build over them.
         var stale = Project.Open(p.FilePath);
-        stale.Data.GpsFiles = GpsInsert.Driver();
+        stale.Data.GpsFiles = GpsFiles();
         stale.Data.BlockLibrary["x.asm"] = Wall;
         stale.Data.Blocks["300"] = "x.asm";
-        Assert.StartsWith("build failed: the base ROM already has 2 custom blocks from GPS", RomBuilder.Build(stale).status);
+        Assert.Equal("build failed: " + locked, RomBuilder.Build(stale).status);
         Assert.Equal(2, GpsBlocks.Read(Rom.Load(p.BaseRomPath))!.Blocks.Count);         // and they are still there
 
         s.ImportGps(Folder("200 above.asm\n2FF wall.asm\n"));
@@ -539,7 +632,18 @@ public class GpsInsertTests
         w = new PipeDream.Ui.BlocksWindow(s);
         Assert.False(w.GetControl<Border>("LockNotice").IsVisible);
         Assert.True(w.GetControl<Button>("NewButton").IsEnabled);
+        Assert.True(w.GetControl<MenuItem>("ImportFiles").IsEnabled);
         Assert.Equal("added spin.asm to the library", s.NewBlock("spin", out _));
+
+        Assert.Equal("tile 2FF: block removed", s.AssignBlock(0x2FF, null));
+        s.Save();
+        Assert.True(s.OpenProject(p.FilePath), s.Status);
+        Assert.Null(s.BlocksLockedReason);
+        var (status, path) = RomBuilder.Build(s.Project!);
+        Assert.True(path is not null, status);
+        Assert.Equal([0x200], GpsBlocks.Read(Rom.Load(path))!.Blocks.Keys);
+        s.AssignBlock(0x2FF, "wall.asm");
+        Assert.DoesNotContain("2FF", s.Project!.Data.RemovedBaseBlocks!);
     }
 
     /// <summary>The picker leads with "none", marks the tile's current block, and names the tiles.</summary>

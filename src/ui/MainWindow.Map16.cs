@@ -363,7 +363,8 @@ public partial class MainWindow
     private bool CommitM16Acts()
     {
         if (loadingM16Props || map16 is not { } m16 || m16ActsFor.Length == 0) return true;
-        if (!int.TryParse(m16Acts.Text, System.Globalization.NumberStyles.HexNumber, null, out int v)) return false;
+        if (!int.TryParse(m16Acts.Text, System.Globalization.NumberStyles.HexNumber, null, out int v)
+            || m16.ActsAs(v) is null) return false;
         m16.SetActsAs(m16ActsFor, v);
         return true;
     }
