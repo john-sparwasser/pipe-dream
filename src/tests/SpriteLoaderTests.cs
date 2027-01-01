@@ -235,7 +235,7 @@ public class SpriteLoaderTests : IDisposable
             cpu.RunAsSa1Cpu();
             cpu.At(0x7E010B) = (byte)level; cpu.At(0x7E010C) = (byte)(level >> 8);
             cpu.At(0x7E0F5E) = (byte)number;
-            int slot = 0x0B, had = 0x36;
+            int slot = cpu.SpriteSlots - 1, had = 0x36;
             string at = $"{number:X2} level {level:X3} {(routine ? "%SpawnSprite()" : "by hand")}: ";
             if (routine)
             {

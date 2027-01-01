@@ -1,10 +1,10 @@
 ; Spawn sprite A (C set: a custom one) at sprite X's position offset by $00, $01 (signed), with
-; X speed $02 and Y speed $03. In the first free slot from 0B down, whatever the level's sprite
-; memory allows. Status 1, so its INIT runs next; nothing else is set.
+; X speed $02 and Y speed $03. In the first free slot from the last (0B; 15 on SA-1) down, whatever
+; the level's sprite memory allows. Status 1, so its INIT runs next; nothing else is set.
 ; 8-bit A/X/Y, X = the parent; DB on low RAM. Returns C clear and Y = the new slot, or C set and
 ; Y = $FF when none is free; X and $00-$03 kept.
 ; Pipe Dream's, MIT, written from reference/PIXI_ROUTINES.md around SMW's $07F7D2.
-    LDY #$0B
+    LDY #!SprSize-1
     XBA                         ; the number waits in B; the first free slot, from there down
 -   LDA !14C8,y
     BEQ .found

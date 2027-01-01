@@ -527,6 +527,54 @@ public class PixiRoutineTests(ITestOutputHelper log)
             }
     }
 
+    // ---- The sprite tables the SA-1 Pack moves ----
+
+    [AsarRomFact]
+    public void spawn_sprite_searches_every_slot_on_lorom() => SpawnSpriteSlots(Rom.Load(TestRom.RealRomPath));
+
+    [AsarRomFact]
+    public void spawn_sprite_searches_every_slot_on_sa1() => SpawnSpriteSlots(Rom.Load(ReferenceRoms.Sa1LevelSave));
+
+    /// <summary>The highest free slot of SMW's 12 or the pack's 22, none with all taken; SpawnSpriteSafe the same
+    /// from the slot its caller names.</summary>
+    private static void SpawnSpriteSlots(Rom rom)
+    {
+        var at = Routines(rom);
+        foreach (string name in (string[])["SpawnSprite", "SpawnSpriteSafe"])
+        {
+            int slots = rom.Map is Sa1Map ? 22 : 12, from = name == "SpawnSprite" ? slots - 1 : 6;
+            for (int free = -1; free < slots; free++)
+            {
+                var cpu = Ready(rom);
+                for (int i = 0; i < slots; i++) cpu.Sprite(0x14C8, i) = (byte)(i <= free && i % 2 == free % 2 ? 0 : 8);
+                cpu.At(0x7E0004) = 6;
+                cpu.PresetRegs(0x0F, 2, 0);
+                cpu.CallLong(at[name], 200_000, anyBank: true);
+                int want = free <= from ? free : from - (free - from) % 2;
+                string trial = $"{name}, {free:X2} the highest free: ";
+                Assert.Equal($"{trial}{want & 0xFF:X2} C {(want < 0 ? 1 : 0)}", $"{trial}{cpu.Registers.Y:X2} C {cpu.Registers.P & 1}");
+                if (want >= 0) Assert.Equal((trial, 1, 0x0F), (trial, cpu.Sprite(0x14C8, want), cpu.Sprite(0x9E, want)));
+            }
+        }
+    }
+
+    private static Dictionary<string, int> Routines(Rom rom)
+    {
+        if (rom.Map is not Sa1Map) rom.ExpandTo(0x100000);
+        var at = SpriteInsert.AssembleRoutines(rom, SpriteInsert.BuiltinRoutines(), out string? error);
+        Assert.True(error is null, error);
+        return at;
+    }
+
+    private static Cpu65816 Ready(Rom rom)
+    {
+        var cpu = new Cpu65816(rom);
+        cpu.RunAsSa1Cpu();
+        cpu.PresetDbr(0x01);
+        cpu.PresetP(0x30);
+        return cpu;
+    }
+
     private sealed record Exit(int A, int X, int Y, int P, int SP, int DBR, int PBR, byte[] Ram7E, byte[] Ram7F, string? Error, string Entry);
 
     private static Exit Run(Rom rom, int at, Case c, int seed)

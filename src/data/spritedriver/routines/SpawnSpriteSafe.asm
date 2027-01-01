@@ -1,5 +1,5 @@
-; SpawnSprite, searching from slot $04 down rather than from 0B: for a caller keeping the upper
-; slots free. $04 is not kept across a custom sprite's tables.
+; SpawnSprite, searching from slot $04 down rather than from the last: for a caller keeping the
+; upper slots free. $04 is not kept across a custom sprite's tables.
 ; Pipe Dream's, MIT, written from reference/PIXI_ROUTINES.md around SMW's $07F7D2.
     LDY $04
     XBA                         ; the number waits in B; the first free slot, from there down
