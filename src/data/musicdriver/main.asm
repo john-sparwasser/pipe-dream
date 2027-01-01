@@ -634,6 +634,7 @@ ResetChannel:                           ; X = channel
     mov !c_arpType+x,a
     mov !c_arpWait+x,a
     mov !c_arpNote+x,a
+    mov !c_arpOff+x,a
     mov !c_remKonH+x,a
     mov !c_remType+x,a
     mov !c_remWait+x,a
@@ -730,6 +731,9 @@ KeyOn:                                  ; effects must also work when no music t
 ; ---------------------------------------------------------------- a channel tick (X = channel)
 ChannelTick:
     call ChannelFades
+    mov a,!c_dur+x                      ; a tick that reads on does not count: event 1 waits it out at a tie or a rest, and a
+    cmp a,#$01                          ; note starts its own (measured)
+    beq +
     mov a,!c_remLong+x
     beq .short
     mov a,#$00
@@ -1062,9 +1066,6 @@ ReadData:
     call ReadBend
     bra .arm
 .rest:
-    mov a,#$00
-    mov !c_remWait+x,a
-    mov !c_remLong+x,a
     mov a,!hotpatch
     and a,#$01
     beq .restRelease
@@ -1186,10 +1187,6 @@ EndOfData:
 ; A = note byte $80-$C5. Starts it, on the first step of an arpeggio and the next one of a trill or glissando.
 NoteOn:
     mov !c_arpNote+x,a
-    mov a,#$00
-    mov !c_remWait+x,a
-    mov !c_remLong+x,a
-    mov !t0,a
     mov a,!c_arpType+x
     beq .plain
     cmp a,#$02
@@ -1210,24 +1207,29 @@ NoteOn:
 .step:
     call TrillStep
 .set:
-    mov !t0,a
+    mov !c_arpOff+x,a
     mov a,!c_arpLen+x
     mov !c_arpWait+x,a
+    mov a,!c_arpNote+x
+    bra PlayNote
 .plain:
-    mov a,!t0
+    mov a,#$00
     mov !c_arpOff+x,a
     mov a,!c_arpNote+x
-    ; fall into PlayNote
+    call PlayNote
+    jmp ArpTick                         ; an $FB in the key-on event counts from this tick
 
 ; A = the note to play, !c_arpOff semitones away. Sets the voice's registers and keys it on: a note, a drum or a step of an arpeggio.
 PlayNote:
-    mov !c_note+x,a
+    push a
     mov a,!c_remKonH+x                  ; $FC event -1: code at every key-on, before the note's registers go out
     beq +
     mov y,a
     mov a,!c_remKonL+x
     call RunRemote
-+   mov a,!c_remType+x                  ; event 1: code so many ticks after the key-on
++   pop a                               ; (after it: an $FB there leaves this note as written)
+    mov !c_note+x,a
+    mov a,!c_remType+x                  ; event 1: code so many ticks after the key-on
     cmp a,#$01
     bne +
     mov a,!c_remArg+x
@@ -1289,9 +1291,6 @@ PercussionOn:
     sbc a,#$BB                          ; the instrument number
     mov !t5,a
     call SetInstrument
-    mov a,#$00
-    mov !c_remWait+x,a
-    mov !c_remLong+x,a
     mov a,!t5
     setc
     sbc a,#21
@@ -1611,11 +1610,15 @@ ReadBend:                               ; after a note or its tie, without reset
     setc
     sbc a,!c_trans+x
     mov y,a
-+   mov a,y                             ; from the note as it sounds, an arpeggio's step included
++   mov !t0,y
+    mov a,!c_note+x                     ; from the note as it sounds, an arpeggio's step included (the sum wraps, as NoteValue's)
+    clrc
+    adc a,!c_arpOff+x
+    or a,#$80
+    mov !t1,a
+    mov a,!t0
     setc
-    sbc a,!c_note+x
-    setc
-    sbc a,!c_arpOff+x
+    sbc a,!t1
     ; fall into SetBendStep
 
 SetBendStep:                            ; A = signed semitones to bend by, X = channel; the delay and length are set
@@ -2079,7 +2082,13 @@ CmdArpeggio:
 
 ; A tick that starts no note: release the step two ticks before the next (measured; light staccato: one), or play that one.
 ArpTick:                                ; X = channel
-    mov a,!hotpatch                     ; the 1.0.9 patch for one-note glissandos: a tick into it, no other note may start on it
+    mov a,!hotpatch                     ; the 1.0.9 patch for no steps in a rest: an $FB there waits for a note
+    and a,#$01
+    beq +
+    mov a,!c_legato+x
+    and a,#$40
+    bne .ret
++   mov a,!hotpatch                     ; the 1.0.9 patch for one-note glissandos: a tick into it, no other note may start on it
     and a,#$40
     beq +
     mov a,!c_arpType+x

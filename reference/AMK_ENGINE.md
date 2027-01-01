@@ -42,20 +42,23 @@ every instruction group and the timer counter's overflow agree to the cycle.
   commands stepped over, a loop call and its body too, to what is written after it; the end of a loop's own data counts as no
   tie). `$FA $FE $04` follows loops as they play instead.
 - **Remote code** (`$FC`; event 5, which `#amk 1`'s two gain commands make together, is event 3 to the engine):
+  - Event 1, so many ticks after the key-on: a tie or a rest does not stop it, but the tick that reads one is not counted. A
+    note or drum starts the count over, on the very tick it would run too. 0 is 256 ticks.
   - Event 2, so many ticks before the release: counted to the first release of each note, drum, rest and tie. When a tie
     follows, nothing runs; the tie counts to its own.
   - Event 3, instead of the release: at the first release unless a tie follows; at the one two ticks before the end if a rest
     follows (before another note the voice is keyed off there, as ever). That rest does not key off at its start, and a legato
     note sounds on through it. A rest's own releases are ordinary ones. Both on one tick: the later one's rule.
 - **Arpeggio, trill, glissando** (`$FB`): each step plays the last written note again at the step's offset.
-  - A step is a whole key-on: envelope written again, vibrato and tremolo ages from 0, `$EB`/`$EC` again, a `$DD` under way
-    over, `$FC` events -1 and 1 run. On a held legato note only the pitch moves. A rest stepped through counts as a note from
-    there, for event 3. Event 2 keeps its count.
+  - A step is a note like any other: vibrato and tremolo ages from 0, `$EB`/`$EC` again, a `$DD` under way over, `$FC`
+    events -1 and 1 run. On a held legato note all that still happens; there is only no key-on and no release. A rest stepped
+    through counts as a note from there, for event 3. Event 2 keeps its count.
   - Steps go on through ties, rests and drums. A note starts an arpeggio over, moves a trill on to its other pitch, and ends a
     glissando, except the first note after the command, which moves it on.
   - `$FB` works at once: on a note's tick the note is the first step; before a tie, rest or drum the next step is `len - 1`
     ticks away. A count of 0 stops the steps and leaves the pitch where it is.
-  - Each step is released two ticks before the next (light staccato: one); a step of 1 or 2 ticks is not.
+  - Each step is released two ticks before the next (light staccato: one), if that is after its key-on.
+  - `$FB` in event -1 leaves that note or step at the written pitch and starts the count over.
   - A drum plays as far off as the step before it, or not at all after a new `$FB`. Steps after it are of the last note written.
   - `$DD` bends from the step that sounds to the target written.
   - 1.0.9's patches (from its readme, not measured): bit 0 no steps in rests, bit 6 a glissando for one note only.
