@@ -108,13 +108,15 @@ internal static class PixiImport
     }
 
     /// <summary>The PIXI folder a sprite picked on its own is in: the one holding the nearest sprites/, shooters/,
-    /// misc_sprites/smoke/… above it, or without one the sprite's own folder. An overworld sprite has none.</summary>
+    /// misc_sprites/smoke/… above it, if it has PIXI's list.txt or routines/ too (Downloads/sprites/ is no reason
+    /// to read all of Downloads). Else the sprite's own folder. An overworld sprite has none.</summary>
     private static string PixiFolderOf(string path, string kind)
     {
         string own = Path.GetDirectoryName(Path.GetFullPath(path))!;
         if (kind == Overworld) return own;
-        var m = KindFolder.Match(own);
-        return m.Success ? Path.GetFullPath(m.Groups[1].Value + "/") : own;
+        if (KindFolder.Match(own) is not { Success: true } m) return own;
+        string pixi = Path.GetFullPath(m.Groups[1].Value + "/");
+        return AmkImport.FindFile(pixi, "list.txt") is not null || Directory.Exists(Path.Combine(pixi, "routines")) ? pixi : own;
     }
 
     private static readonly Regex KindFolder = new(
@@ -172,7 +174,7 @@ internal static class PixiImport
             result.Slots[slot] = name;
         }
         if (skipped > 0) result.Problems.Add($"{skipped} line(s) skipped under sections that are not PIXI's");
-        ReadShared(dir, result.Files);
+        ReadShared(dir, result);
         return result;
     }
 
@@ -192,7 +194,7 @@ internal static class PixiImport
                     : ext != ".asm" || Path.GetFileName(file).StartsWith('_')) continue;
                 ReadEntry(result, dir, path, file, kind);
             }
-        if (result.Sprites.Count > 0) ReadShared(dir, result.Files);
+        if (result.Sprites.Count > 0) ReadShared(dir, result);
         return result;
     }
 
@@ -219,9 +221,14 @@ internal static class PixiImport
         => sprites.ContainsKey(name) ? $"{name} ({kind})" : name;
 
     /// <summary>routines/ (subfolders and all), asm/ExtraDefines/, and each kind's folder's _header.asm.</summary>
-    private static void ReadShared(string dir, Dictionary<string, string> files)
+    private static void ReadShared(string dir, Folder result)
     {
-        void Add(string path, string key) { if (File.Exists(path)) files[key] = File.ReadAllText(path); }
+        void Add(string path, string key)
+        {
+            if (!File.Exists(path)) return;
+            if (PatchInsert.Inside(dir, path)) result.Files[key] = File.ReadAllText(path);
+            else result.Problems.Add($"{key}: it is outside the PIXI folder");
+        }
         void AddTree(string root, string prefix)
         {
             if (!Directory.Exists(root)) return;

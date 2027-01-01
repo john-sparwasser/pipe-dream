@@ -378,6 +378,23 @@ public class PixiTests
         one = PixiImport.ReadSprite(Path.Combine(dir, "misc_sprites", "smoke", "puff.asm"), "smoke", out missing);
         Assert.Equal(["../../shared/deep/t.bin"], one.Files.Keys);
 
+        // Without list.txt or routines/, the folder above sprites/ is any folder, and not the sprite's to read.
+        File.Delete(Path.Combine(dir, "list.txt"));
+        one = PixiImport.ReadSprite(Path.Combine(dir, "misc_sprites", "smoke", "puff.asm"), "smoke", out missing);
+        Assert.Empty(one.Files);
+        Directory.CreateDirectory(Path.Combine(dir, "routines"));
+        one = PixiImport.ReadSprite(Path.Combine(dir, "misc_sprites", "smoke", "puff.asm"), "smoke", out missing);
+        Assert.Single(one.Files);
+
+        // The shared files have the same limit.
+        if (!OperatingSystem.IsWindows())
+        {
+            File.CreateSymbolicLink(Path.Combine(dir, "routines", "Leak.asm"), Path.Combine(top, "secret.asm"));
+            f = PixiImport.ReadFolder(dir);
+            Assert.Empty(f.Files);
+            Assert.Contains("routines/Leak.asm: it is outside the PIXI folder", f.Problems);
+        }
+
         // In no folder of PIXI's, a sprite has its own folder only.
         Put("loose/mine/thing.asm", "incsrc ../a.asm\nincsrc ../mine/b.asm\n");
         Put("loose/a.asm", "");
