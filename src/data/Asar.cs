@@ -126,7 +126,7 @@ public static class Asar
             {
                 string asked = file[..(file.LastIndexOf('/') + 1)] + named, name = Spelled(asked);
                 // Files that include each other can make names without end.
-                if (name.Length > 1000 || seen.Count > 10_000 || Path.IsPathRooted(named) || !byPath.TryGetValue(Full(name), out var bytes)) continue;
+                if (name.Length > 4096 || seen.Count > 10_000 || Path.IsPathRooted(named) || !byPath.TryGetValue(Full(name), out var bytes)) continue;
                 // Asar spells these its way too: the name it asks for, and that name once more, as incsrc opens it.
                 if (seen.Add(asked) && name != Full(name)) names.AddRange([new(asked, bytes), new(name, bytes)]);
                 if (source && scanned.Add(name)) work.Push(name);

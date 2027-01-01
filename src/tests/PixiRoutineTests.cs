@@ -615,7 +615,7 @@ public class PixiRoutineTests(ITestOutputHelper log)
                   from line in file.Value.Split('\n').Select((text, i) => (Code: text.Split(';')[0], No: i + 1))
                   from command in Regex.Split(line.Code, @"\s:\s")
                   where !Regex.IsMatch(command, @"^\s*(\S+\s+)?d[bwl]\s")
-                  from Match m in Regex.Matches(command, @"(?<![#\w$])\$(?:7E(?=\w{4}))?([0-9A-Fa-f]+)(?:\+\w+)?(\|!)?")
+                  from Match m in Regex.Matches(command, @"(?<![#\w$])\$(?:7[Ee](?=\w{4}))?([0-9A-Fa-f]+)(?:\+\w+)?(\|!)?")
                   let address = Convert.ToInt32(m.Groups[1].Value, 16)
                   // The rest of low RAM keeps its place in the pack's, and has to be asked for there: |!addr.
                   where tables.Any(t => address >= t && address < t + 12) || address is >= 0x100 and < 0x2000 && !m.Groups[2].Success

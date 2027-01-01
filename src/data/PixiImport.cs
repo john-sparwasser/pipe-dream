@@ -123,8 +123,9 @@ internal static class PixiImport
         return AmkImport.FindFile(pixi, "list.txt") is not null || Directory.Exists(Path.Combine(pixi, "routines")) ? pixi : own;
     }
 
+    private static readonly string Slash = OperatingSystem.IsWindows() ? @"[\\/]" : "/";
     private static readonly Regex KindFolder = new(
-        $@"^(.*)[\\/](?:{string.Join('|', ((string[])["sprite", "shooter", "generator", .. AsmOnlyKinds]).Select(k => FolderOf(k).Replace("/", @"[\\/]")))})(?:[\\/]|$)",
+        $@"^(.*){Slash}(?:{string.Join('|', ((string[])["sprite", "shooter", "generator", .. AsmOnlyKinds]).Select(k => FolderOf(k).Replace("/", Slash)))})(?:{Slash}|$)",
         RegexOptions.IgnoreCase);
 
     /// <summary>An ASM-only sprite (cluster, smoke…): its .asm and what that includes, no config.</summary>
@@ -151,6 +152,12 @@ internal static class PixiImport
     public static Folder ReadFolder(string dir)
     {
         if (AmkImport.FindFile(dir, "list.txt") is not { } list) return ReadUnassigned(dir);
+        if (!PatchInsert.Inside(dir, list))
+        {
+            var unlisted = ReadUnassigned(dir);
+            unlisted.Problems.Insert(0, "list.txt: it is outside the PIXI folder");
+            return unlisted;
+        }
         var result = new Folder([], [], [], []);
         // The same file in two slots is one sprite; keyed by where it lives, named by its file.
         var byPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -209,10 +216,10 @@ internal static class PixiImport
         List<string> missing;
         try
         {
-            if (File.Exists(path) && !PatchInsert.Inside(dir, path)) throw new FormatException("it is outside the PIXI folder");
+            if (!PatchInsert.Under(dir, path) || File.Exists(path) && !PatchInsert.Inside(dir, path)) throw new FormatException("it is outside the PIXI folder");
             entry = ReadSprite(path, kind, out missing, dir);
         }
-        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or ArgumentException)     // a path with a NUL
         { result.Problems.Add($"{FolderOf(kind)}/{file}: {e.Message}"); return null; }
         string name = UniqueName(result.Sprites, Path.ChangeExtension(file, null).Replace('\\', '/'), kind);
         result.Sprites[name] = entry;
@@ -238,8 +245,12 @@ internal static class PixiImport
         void AddTree(string root, string prefix)
         {
             if (!Directory.Exists(root)) return;
-            foreach (string f in Directory.EnumerateFiles(root, "*.asm", SearchOption.AllDirectories))
-                Add(f, prefix + Path.GetRelativePath(root, f).Replace('\\', '/'));
+            try
+            {
+                foreach (string f in Directory.EnumerateFiles(root, "*.asm", SearchOption.AllDirectories))
+                    Add(f, prefix + Path.GetRelativePath(root, f).Replace('\\', '/'));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { result.Problems.Add($"{prefix}: {e.Message}"); }
         }
         AddTree(Path.Combine(dir, "routines"), "routines/");
         AddTree(Path.Combine(dir, "asm", "ExtraDefines"), "ExtraDefines/");

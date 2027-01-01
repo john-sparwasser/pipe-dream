@@ -82,12 +82,15 @@ public static class PatchInsert
             foreach (var (source, named) in Included(file.Text))
             {
                 string rel = Collapse($"{Path.GetDirectoryName(file.Rel)}/{named}"), path = Path.GetFullPath(Path.Combine(root, rel));
-                if (rel.Equals(self, StringComparison.OrdinalIgnoreCase)) continue;
-                if (!files.ContainsKey(rel) && (Path.IsPathRooted(named) || !File.Exists(path) || !(top is null ? Under(root, path) : Inside(top, path))))
+                bool rooted = Path.IsPathRooted(named);
+                if (!rooted && rel.Equals(self, StringComparison.OrdinalIgnoreCase)) continue;
+                if (rooted || !files.ContainsKey(rel) && (!Under(top ?? root, path) || !File.Exists(path) || top is not null && !Inside(top, path)))
                 {
                     if (!missing.Contains(named)) missing.Add(named);
                     continue;
                 }
+                // Folders that link to themselves give one file names without end.
+                if (files.Count >= 2_000) throw new IOException($"{self} includes more than {files.Count} files");
                 if (!files.ContainsKey(rel)) files[rel] = File.ReadAllBytes(path);
                 if (source && scanned.Add(rel)) work.Enqueue((rel, Encoding.UTF8.GetString(files[rel])));
             }
@@ -107,9 +110,9 @@ public static class PatchInsert
     private static readonly Regex Parts = new(@"""[^""\r\n]*""|'[^\r\n]'|;[^\r\n]*|[ \t]:(?=[ \t])");
 
     /// <summary>incsrc / incbin and the file they name, quoted or bare, with any labels before it
-    /// (<c>gfx:</c>, <c>.sub</c>, <c>#.sub</c>, <c>+</c>) or the mark some editors start a file with. A bare name stops at a colon, which is incbin's range
-    /// (<c>incbin data.bin:0-100</c>).</summary>
-    private static readonly Regex Include = new(@"^[ \t\uFEFF]*(?:(?:[^\s""]+:|[?#]?\.+\w+|\??[+-]+)[ \t]+)*(incsrc|incbin)[ \t]+(?:""([^""\r\n]+)""|([^\s;:""]+))",
+    /// (<c>gfx:</c>, <c>.sub</c>, <c>#main</c>, <c>+</c>) or the mark some editors
+    /// start a file with. A bare name stops at a colon, which is incbin's range (<c>incbin data.bin:0-100</c>).</summary>
+    private static readonly Regex Include = new(@"^[ \t\uFEFF]*(?:(?:[^\s""]+:|[.?#][^\s""]*|\??[+-]+)[ \t]+)*(incsrc|incbin)[ \t]+(?:""([^""\r\n\0]+)""|([^\s;:""\0]+))",
                                                 RegexOptions.Multiline | RegexOptions.IgnoreCase);
 
     /// <summary>A relative path without "." and with ".." only at its start, by its text alone, as Asar takes
@@ -125,9 +128,11 @@ public static class PatchInsert
 
     /// <summary>Whether <paramref name="path"/> is a file in <paramref name="folder"/>, wherever links lead.</summary>
     internal static bool Inside(string folder, string path)
-        => Real(folder) is { } top && Real(path) is { } file && File.Exists(file) && Under(top, file);
+        => !path.Contains('\0') && Under(folder, path) && Real(folder) is { } top && Real(path) is { } file && File.Exists(file) && Under(top, file);
 
-    private static bool Under(string folder, string path)
+    /// <summary>Whether a path is in <paramref name="folder"/> by its text alone: asked first, so that one on
+    /// another computer (<c>\\server\share</c>) is not looked for there.</summary>
+    internal static bool Under(string folder, string path)
         => Path.GetRelativePath(folder, path) is var rel && !Path.IsPathRooted(rel) && rel.Split('/', '\\')[0] != "..";
 
     /// <summary>A path with every symbolic link in it followed, a part at a time as the system does: .NET
@@ -135,7 +140,7 @@ public static class PatchInsert
     private static string? Real(string path)
     {
         path = Path.GetFullPath(path);
-        char[] slashes = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];      // a "\\" is part of a name but on Windows
+        char[] slashes = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];      // a "\" is part of a name but on Windows
         int links = 0;
         string real = Path.GetPathRoot(path)!;
         var rest = new Stack<string>(path[real.Length..].Split(slashes).Reverse());
@@ -146,7 +151,12 @@ public static class PatchInsert
             string next = Path.Combine(real, part);
             if (new FileInfo(next).LinkTarget is not { } target) { real = next; continue; }
             if (++links > 64) return null;
-            if (Path.IsPathRooted(target)) { real = Path.GetPathRoot(target)!; target = target[real.Length..]; }
+            if (Path.IsPathRooted(target))
+            {
+                string root = Path.GetPathRoot(target)!;
+                target = target[root.Length..];
+                real = Path.IsPathFullyQualified(root) ? root : Path.GetPathRoot(real)!;      // "\x" is on the link's own drive
+            }
             foreach (string p in target.Split(slashes).Reverse()) rest.Push(p);
         }
         return real;

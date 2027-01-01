@@ -70,7 +70,7 @@ public class PatchTests
     {
         string dir = Directory.CreateTempSubdirectory("pipedream-patch-").FullName;
         Directory.CreateDirectory(Path.Combine(dir, "sub", "deep"));
-        for (char c = 'a'; c <= 't'; c++) File.WriteAllText(Path.Combine(dir, "sub", $"{c}.bin"), $"{c}");
+        for (char c = 'a'; c <= 'z'; c++) File.WriteAllText(Path.Combine(dir, "sub", $"{c}.bin"), $"{c}");
         File.WriteAllText(Path.Combine(dir, "sub", "x ; y : z.bin"), "!");
         File.WriteAllText(Path.Combine(dir, "sub", "deep", "up.asm"), "incbin \"../../sub/n.bin\"\n");
         foreach (string no in (string[])["no1.bin", "no2.bin", "no3.bin", "no4.bin"]) File.WriteAllText(Path.Combine(dir, no), "no");
@@ -97,6 +97,15 @@ public class PatchTests
             %inner()
             incbin "sub/twice.asm" : incsrc "sub/twice.asm"
             incsrc "sub/bom.asm"
+            #bare incbin sub/u.bin
+            macro named(name)
+            ?bare incbin sub/v.bin
+            .<name> incbin sub/w.bin
+            endmacro
+            %named(foo)
+            !x = part
+            .!{x}y incbin sub/x.bin
+            incbin sub/y.bin -> there
             """);
         File.WriteAllText(Path.Combine(dir, "sub", "twice.asm"), "incbin s.bin\n");
         File.WriteAllText(Path.Combine(dir, "sub", "bom.asm"), "incbin t.bin\n", new UTF8Encoding(true));
@@ -104,12 +113,32 @@ public class PatchTests
         var files = PatchInsert.Includes(Path.Combine(dir, "main.asm"), out var missing);
 
         Assert.Empty(missing);
-        Assert.Equal(["a", "b", "bom.asm", "c", "d", "deep/up.asm", "e", "f", "g", "h", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "twice.asm", "x ; y : z"],
+        Assert.Equal(["a", "b", "bom.asm", "c", "d", "deep/up.asm", "e", "f", "g", "h", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "twice.asm", "u", "v", "w", "x", "x ; y : z", "y"],
                      files.Keys.Select(f => f["sub/".Length..].Replace(".bin", "")).Order(StringComparer.Ordinal));
         var rom = TestRom.Create(size: 0x100000);
         var built = PatchInsert.Apply(rom, new() { Name = "main.asm", Source = File.ReadAllText(Path.Combine(dir, "main.asm")), Files = files });
         Assert.True(built.Ok, string.Join("\n", built.Errors));
-        Assert.Equal("abcdefghijk;l\"m!nopqrincbin s.bin\nst", Encoding.ASCII.GetString(rom.Data, rom.FileOffset(0x108000), 36));
+        Assert.Equal("abcdefghijk;l\"m!nopqrincbin s.bin\nstuvwx", Encoding.ASCII.GetString(rom.Data, rom.FileOffset(0x108000), 40));
+    }
+
+    /// <summary>An absolute path is not the file of that name beside the patch, and folders that link to
+    /// themselves, which give one file names without end, stop the import.</summary>
+    [Fact]
+    public void an_absolute_include_is_missing_and_endless_ones_are_refused()
+    {
+        string dir = Directory.CreateTempSubdirectory("pipedream-patch-").FullName, main = Path.Combine(dir, "main.asm");
+        File.WriteAllText(Path.Combine(dir, "a.asm"), "incsrc b.asm\n");
+        File.WriteAllText(Path.Combine(dir, "b.asm"), "");
+        File.WriteAllText(main, "incbin a.asm\nincsrc \"/a.asm\"\nincsrc \"/main.asm\"\n");
+        Assert.Equal(["a.asm"], PatchInsert.Includes(main, out var missing).Keys);
+        Assert.Equal(["/a.asm", "/main.asm"], missing);
+        File.WriteAllText(main, "incbin \"a\0.asm\"\n");                            // no name of a file
+        Assert.Empty(PatchInsert.Includes(main, out _));
+
+        if (OperatingSystem.IsWindows()) return;                                  // where making a link takes a privilege
+        foreach (string link in (string[])["left", "right"]) Directory.CreateSymbolicLink(Path.Combine(dir, link), ".");
+        File.WriteAllText(main, "incsrc left/main.asm\nincsrc right/main.asm\n");
+        Assert.Contains("includes more than", Assert.Throws<IOException>(() => PatchInsert.Includes(main, out _)).Message);
     }
 
     [Fact]
