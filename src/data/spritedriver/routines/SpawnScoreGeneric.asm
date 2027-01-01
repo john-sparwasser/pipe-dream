@@ -1,8 +1,9 @@
-; Spawn score sprite B (the accumulator's high byte) at $04-$05 (X), $06-$07 (Y), offset by $00,
-; $01 (signed), rising at $30: in the first free score slot from 5 down, or, with none free, the
+; Spawn score sprite A at $04-$05 (X), $06-$07 (Y), offset by $00, $01 (signed),
+; rising at $30: in the first free score slot from 5 down, or, with none free, the
 ; next one round ($18F7), as SMW's $02AD34 chooses. Returns Y = the slot. 8-bit A/X/Y; X and
 ; $00-$07 kept. DB on low RAM. Pipe Dream's, MIT, from SMW's $02AD34 and
 ; reference/PIXI_ROUTINES.md.
+    XBA                         ; the number waits in B
     LDY #$05
 -   LDA $16E1|!addr,y
     BEQ .found

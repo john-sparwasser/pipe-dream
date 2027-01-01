@@ -1099,7 +1099,8 @@ Everything under "Conventions that apply to every routine" above still holds (Lo
 - **The spawn routines take the number in B, not A.** Every `Spawn/*Generic` routine stores the high
   byte of the accumulator (B) as the new sprite's number; the low byte of A on entry is ignored.
   The callers' macros in every `_header.asm` do `XBA` and then fill `$04-$07` with their own position,
-  so the number travels in B. A reimplementation must take it from B.
+  so the number travels in B. (PIXI 1.41 fixed this as a bug: the number is in A. So are ours since
+  2026-12-31; see "Where ours is deliberately not PIXI 1.40's" at the end.)
 
 ### BounceGetDrawInfo
 
@@ -1413,7 +1414,8 @@ Spawns a cluster sprite at an origin plus an offset.
 - **Edge case: the callers disagree.** Every `_header.asm` `%SpawnCluster()` macro puts the caller's
   position in `$04-$07`, as for the other `*Generic` spawns. With this routine's layout, that gives the
   new cluster sprite X = whatever is in `$02-$03` and Y = the caller's **X**. Implement the routine's
-  layout (`$02`/`$04`); what the header macros should pass is a separate matter.
+  layout (`$02`/`$04`); what the header macros should pass is a separate matter. (Ours takes
+  `$04`/`$06` since 2026-12-31, as the macros pass it.)
 
 ### SpawnExtendedGeneric (`Spawn/ExtendedGeneric.asm`)
 
@@ -1556,6 +1558,14 @@ Where ours is deliberately not PIXI 1.40's (each has a test of its own):
   tested against SMW's coin code itself, which it matches in every trial (drawn, erased or left,
   and where it is drawn, the same place and OAM index). PIXI's compares the wrong camera bytes and
   almost never draws.
+- **The seven `*Generic` spawns** take the number in A, and B on entry does not matter (since
+  2026-12-31, as PIXI 1.41 and later; 1.40's take it in B). On the way out B is 0 after a spawn into a
+  free slot, as 1.40's, and the number when there was none. **SpawnClusterGeneric** also takes its
+  origin in `$04-$05` (X) and `$06-$07` (Y), as the others do, and a spawn sets `$18B8` to 1, without
+  which SMW runs no cluster sprite; with no free slot it leaves `$18B8` alone. PIXI 1.40's own
+  `_header.asm` macros pass the number in B, so they need 1.40's routines beside them, as an imported
+  PIXI folder has them. `%SpawnMinorExtended()` has none there (next item): with 1.40's header it gets
+  ours, which reads the number from the wrong half.
 - **SpawnMinorExtendedGeneric** exists: PIXI 1.40's `_header.asm` files call it, but PIXI ships it
   only as `Spawn/Generic.asm` (`%SpawnGeneric()`). Ours has both names.
 

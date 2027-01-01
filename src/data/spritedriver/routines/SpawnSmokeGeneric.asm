@@ -1,7 +1,8 @@
-; Spawn smoke B (the accumulator's high byte) at $04 (X), $06 (Y) offset by $00, $01 (8-bit, as
-; smoke is), timer $02, in the first free smoke slot from 3 down: C clear and Y = the slot, or C
-; set and Y = $FF. 8-bit A/X/Y; X and $00-$07 kept. DB on low RAM.
+; Spawn smoke A at $04 (X), $06 (Y) offset by $00, $01 (8-bit, as smoke is), timer $02, in the
+; first free smoke slot from 3 down: C clear and Y = the slot, or C set and Y = $FF.
+; 8-bit A/X/Y; X and $00-$07 kept. DB on low RAM.
 ; Pipe Dream's, MIT, written from reference/PIXI_ROUTINES.md.
+    XBA                         ; the number waits in B
     LDY #$03
 -   LDA $17C0|!addr,y
     BEQ .found

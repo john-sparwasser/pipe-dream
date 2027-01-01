@@ -1,7 +1,8 @@
-; Spawn spinning coin B (the accumulator's high byte) at $04-$05 (X), $06-$07 (Y), offset by $00,
-; $01 (signed), with Y speed $03, in the first free coin slot from 3 down: C clear and Y = the
+; Spawn spinning coin A at $04-$05 (X), $06-$07 (Y), offset by $00, $01 (signed),
+; with Y speed $03, in the first free coin slot from 3 down: C clear and Y = the
 ; slot, or C set and Y = $FF. 8-bit A/X/Y; X and $00-$07 kept. DB on low RAM.
 ; Pipe Dream's, MIT, written from reference/PIXI_ROUTINES.md.
+    XBA                         ; the number waits in B
     LDY #$03
 -   LDA $17D0|!addr,y
     BEQ .found

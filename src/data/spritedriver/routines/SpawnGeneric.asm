@@ -1,9 +1,10 @@
-; Spawn minor extended sprite B (the accumulator's high byte) at $04-$05 (X), $06-$07 (Y), offset
-; by $00, $01 (signed), with X speed $02 and Y speed $03, in the first free slot from 11 down:
+; Spawn minor extended sprite A at $04-$05 (X), $06-$07 (Y), offset by $00, $01
+; (signed), with X speed $02 and Y speed $03, in the first free slot from 11 down:
 ; C clear and Y = the slot, or C set and Y = $FF. 8-bit A/X/Y; X and $00-$07 kept.
 ; DB on low RAM. Pipe Dream's, MIT, written from reference/PIXI_ROUTINES.md.
 ; (PIXI 1.40 calls this file Spawn/Generic.asm; SpawnMinorExtendedGeneric is the same, under the
 ; name its _header.asm files call.)
+    XBA                         ; the number waits in B
     LDY #$0B
 -   LDA $17F0|!addr,y
     BEQ .found

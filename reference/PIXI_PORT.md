@@ -346,7 +346,8 @@ Each phase ends shippable.
   1.40's own headers call and its routines lack. Same clean room (contracts in `PIXI_ROUTINES.md`)
   and the same test, now against every PIXI version on the machine: 1.2.x (BigEye) and 1.40
   (Secret, the newest here; its ROM's `STSD` says 140). Of the 27, only ExtendedGetDrawInfo changed
-  in 1.40, and ours is 1.40's. Three of 1.40's are kept out on purpose, each tested against what
+  in 1.40, and ours is 1.40's. The `*Generic` spawns are 1.41's since 2026-12-31: the number in A, not
+  B, and the cluster one's origin in `$04-$07`. Three of 1.40's are kept out on purpose, each tested against what
   ours does instead: MinorExtendedGetDrawInfo takes SMW's OAM index (PIXI's reads a byte early),
   SpinningCoinGetDrawInfo decides as SMW's coins do (PIXI's compares the wrong camera bytes;
   checked against SMW's own coin code), and ExtendedHurt (above). An imported routine now replaces
@@ -356,7 +357,8 @@ Each phase ends shippable.
   Not done: a real minor, cluster or bounce sprite run in Mesen; there is none on this machine. Probes
   of each kind are (2026-10-25, `tools/mesen/Test-Sa1Drivers.ps1`): spawned by a sprite's INIT, every
   ASM-only kind runs its MAIN each frame, an extended one its CAPE while the cape spins, on LoROM and
-  SA-1. A cluster sprite runs only while `$18B8` is set, which is the spawner's job, as in SMW.
+  SA-1. A cluster sprite runs only while `$18B8` is set: `%SpawnClusterGeneric()` sets it (since
+  2026-12-31), and a spawner that writes the slot itself must, as in SMW.
 
 ## Open questions
 
