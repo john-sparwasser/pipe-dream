@@ -145,5 +145,16 @@ public class OverworldSpriteTests
         }
         File.WriteAllText(Path.Combine(dir, "bird.json"), "{ \"no_tiles\": 1 }");
         Assert.Contains("bird.json does not read", Assert.Throws<FormatException>(() => PixiImport.ReadSprite(Path.Combine(dir, "bird.asm"), PixiImport.Overworld, out _)).Message);
+
+        // The one not picked is not read from another folder.
+        if (OperatingSystem.IsWindows()) return;                                  // where making a link takes a privilege
+        foreach (var (pick, other) in new[] { ("bird.asm", "bird.json"), ("bird.json", "bird.asm") })
+        {
+            string linked = Directory.CreateTempSubdirectory("pd-owlook").FullName;
+            File.WriteAllText(Path.Combine(linked, pick), pick.EndsWith("asm") ? "init:\nmain:\n    RTL\n" : Overworld.SpriteLookTemplate);
+            File.CreateSymbolicLink(Path.Combine(linked, other), Path.Combine(dir, other));
+            Assert.Equal($"its {other} is a link to another folder",
+                         Assert.Throws<FormatException>(() => PixiImport.ReadSprite(Path.Combine(linked, pick), PixiImport.Overworld, out _)).Message);
+        }
     }
 }

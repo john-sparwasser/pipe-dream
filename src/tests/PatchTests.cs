@@ -70,7 +70,7 @@ public class PatchTests
     {
         string dir = Directory.CreateTempSubdirectory("pipedream-patch-").FullName;
         Directory.CreateDirectory(Path.Combine(dir, "sub", "deep"));
-        for (char c = 'a'; c <= 'n'; c++) File.WriteAllText(Path.Combine(dir, "sub", $"{c}.bin"), $"{c}");
+        for (char c = 'a'; c <= 't'; c++) File.WriteAllText(Path.Combine(dir, "sub", $"{c}.bin"), $"{c}");
         File.WriteAllText(Path.Combine(dir, "sub", "x ; y : z.bin"), "!");
         File.WriteAllText(Path.Combine(dir, "sub", "deep", "up.asm"), "incbin \"../../sub/n.bin\"\n");
         foreach (string no in (string[])["no1.bin", "no2.bin", "no3.bin", "no4.bin"]) File.WriteAllText(Path.Combine(dir, no), "no");
@@ -88,17 +88,28 @@ public class PatchTests
             print "incsrc no2.bin : incbin no3.bin : "
             incbin "sub/x ; y : z.bin" : incsrc "sub/deep/up.asm"
             ; incbin no4.bin
+            #.hash incbin sub/o.bin
+            #plain: incbin sub/p.bin
+            macro inner()
+            ?own: incbin sub/q.bin
+            ?.sub incbin sub/r.bin
+            endmacro
+            %inner()
+            incbin "sub/twice.asm" : incsrc "sub/twice.asm"
+            incsrc "sub/bom.asm"
             """);
+        File.WriteAllText(Path.Combine(dir, "sub", "twice.asm"), "incbin s.bin\n");
+        File.WriteAllText(Path.Combine(dir, "sub", "bom.asm"), "incbin t.bin\n", new UTF8Encoding(true));
 
         var files = PatchInsert.Includes(Path.Combine(dir, "main.asm"), out var missing);
 
         Assert.Empty(missing);
-        Assert.Equal(["a", "b", "c", "d", "deep/up.asm", "e", "f", "g", "h", "j", "k", "l", "m", "n", "x ; y : z"],
+        Assert.Equal(["a", "b", "bom.asm", "c", "d", "deep/up.asm", "e", "f", "g", "h", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "twice.asm", "x ; y : z"],
                      files.Keys.Select(f => f["sub/".Length..].Replace(".bin", "")).Order(StringComparer.Ordinal));
         var rom = TestRom.Create(size: 0x100000);
         var built = PatchInsert.Apply(rom, new() { Name = "main.asm", Source = File.ReadAllText(Path.Combine(dir, "main.asm")), Files = files });
         Assert.True(built.Ok, string.Join("\n", built.Errors));
-        Assert.Equal("abcdefghijk;l\"m!n", Encoding.ASCII.GetString(rom.Data, rom.FileOffset(0x108000), 17));
+        Assert.Equal("abcdefghijk;l\"m!nopqrincbin s.bin\nst", Encoding.ASCII.GetString(rom.Data, rom.FileOffset(0x108000), 36));
     }
 
     [Fact]

@@ -114,22 +114,22 @@ public static class Asar
     private static List<KeyValuePair<string, byte[]>> Respelled(string asmPath, IReadOnlyDictionary<string, byte[]> files)
     {
         var names = new List<KeyValuePair<string, byte[]>>();
-        if (!files.Values.Any(b => b.AsSpan().IndexOf("../.."u8) >= 0 || b.AsSpan().IndexOf("..\\.."u8) >= 0)) return names;
+        if (!files.Values.Any(b => b.AsSpan().IndexOf(".."u8) >= 0)) return names;
         static string Full(string path) => Path.GetFullPath(path).Replace('\\', '/');
-        var byPath = new Dictionary<string, byte[]>();
+        var byPath = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);       // as the importer keeps them
         foreach (var (path, bytes) in files) byPath[Full(path)] = bytes;
         string main = Full(asmPath);
-        var seen = new HashSet<string> { main };
+        HashSet<string> seen = [main], scanned = [main];
         var work = new Stack<string>([main]);
         while (work.TryPop(out string? file))
             foreach (var (source, named) in PatchInsert.Included(System.Text.Encoding.UTF8.GetString(byPath.GetValueOrDefault(Full(file)) ?? [])))
             {
                 string asked = file[..(file.LastIndexOf('/') + 1)] + named, name = Spelled(asked);
                 // Files that include each other can make names without end.
-                if (name.Length > 1000 || seen.Count > 10_000 || Path.IsPathRooted(named) || !byPath.TryGetValue(Full(name), out var bytes) || !seen.Add(name)) continue;
+                if (name.Length > 1000 || seen.Count > 10_000 || Path.IsPathRooted(named) || !byPath.TryGetValue(Full(name), out var bytes)) continue;
                 // Asar spells these its way too: the name it asks for, and that name once more, as incsrc opens it.
-                if (name != Full(name)) names.AddRange([new(asked, bytes), new(name, bytes)]);
-                if (source) work.Push(name);
+                if (seen.Add(asked) && name != Full(name)) names.AddRange([new(asked, bytes), new(name, bytes)]);
+                if (source && scanned.Add(name)) work.Push(name);
             }
         return names;
     }

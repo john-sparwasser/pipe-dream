@@ -395,6 +395,15 @@ public class PixiTests
             Assert.Contains("routines/Leak.asm: it is outside the PIXI folder", f.Problems);
         }
 
+        // ".." after a link goes up from the link's own place, for the check and for the read.
+        if (!OperatingSystem.IsWindows())
+        {
+            Put("pixi/shared/secret.asm", "; not the secret\n");
+            Put("pixi/sprites/up.cfg", Cfg("../shared/away/../secret.asm"));
+            one = PixiImport.ReadSprite(Path.Combine(dir, "sprites", "up.cfg"), "sprite", out missing);
+            Assert.Equal("; not the secret\n", one.Source);
+        }
+
         // In no folder of PIXI's, a sprite has its own folder only.
         Put("loose/mine/thing.asm", "incsrc ../a.asm\nincsrc ../mine/b.asm\n");
         Put("loose/a.asm", "");
@@ -402,6 +411,42 @@ public class PixiTests
         one = PixiImport.ReadSprite(Path.Combine(top, "loose", "mine", "thing.asm"), "cluster", out missing);
         Assert.Equal(["../mine/b.asm"], one.Files.Keys);
         Assert.Equal(["../a.asm"], missing);
+    }
+
+    /// <summary>A link that leads to itself or to nothing, one with a backslash in its name, and a file that may not
+    /// be read each cost their own sprite or file, and the rest of the folder comes in.</summary>
+    [Fact]
+    public void a_bad_file_does_not_stop_the_folder()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        string top = Directory.CreateTempSubdirectory("pipedream-pixi-").FullName, dir = Path.Combine(top, "pixi");
+        string At(string path) { path = Path.Combine(dir, path); Directory.CreateDirectory(Path.GetDirectoryName(path)!); return path; }
+        void Put(string path, string text) => File.WriteAllText(At(path), text);
+        File.WriteAllText(Path.Combine(top, "secret.asm"), "; secret\n");
+        Put("list.txt", "00 good.cfg\n01 locked.cfg\n02 loop.cfg\n");
+        foreach (string s in (string[])["good", "locked", "loop"]) Put($"sprites/{s}.cfg", $"1\n36\n0 0 0 0 0 0\n0 0\n{s}.asm\n0:0\n");
+        Put("sprites/good.asm", "incsrc round.asm\nincsrc gone.asm\nincsrc \"back\\slash.asm\"\n");
+        Put("sprites/locked.asm", "");
+        Put("routines/Fine.asm", "");
+        Put("routines/Locked.asm", "");
+        File.CreateSymbolicLink(At("sprites/round.asm"), "round.asm");
+        File.CreateSymbolicLink(At("sprites/gone.asm"), "nothing.asm");
+        File.CreateSymbolicLink(At("sprites/loop.asm"), "loop.asm");
+        File.CreateSymbolicLink(At("routines/a\\b.asm"), "../../secret.asm");
+        File.SetUnixFileMode(At("sprites/locked.asm"), UnixFileMode.None);
+        File.SetUnixFileMode(At("routines/Locked.asm"), UnixFileMode.None);
+        if (Environment.IsPrivilegedProcess) return;                              // may read them all the same
+
+        var f = PixiImport.ReadFolder(dir);
+
+        Assert.Equal(["good"], f.Sprites.Keys);
+        Assert.Equal(["routines/Fine.asm"], f.Files.Keys);
+        Assert.Equal(5, f.Problems.Count);
+        Assert.StartsWith("good: not found beside it: round.asm, gone.asm, back/slash.asm", f.Problems[0]);
+        Assert.StartsWith("sprites/locked.cfg: Access to the path", f.Problems[1]);
+        Assert.Equal("sprites/loop.cfg: its ASM file loop.asm is not beside it", f.Problems[2]);
+        Assert.Contains("routines/a/b.asm: it is outside the PIXI folder", f.Problems);
+        Assert.Contains(f.Problems, p => p.StartsWith("routines/Locked.asm: Access to the path"));
     }
 
     [Fact]

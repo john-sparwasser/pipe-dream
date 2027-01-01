@@ -378,6 +378,7 @@ public class SpriteInsertTests : IDisposable
             string pixi = Path.Combine(dir, from);
             void Put(string path, string text) { Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(pixi, path))!); File.WriteAllText(Path.Combine(pixi, path), text); }
             string folder = PixiImport.FolderOf(kind) + "/a/b";
+            Put("list.txt", "");                                       // which makes it a PIXI folder
             Put($"{folder}/s.cfg", "1\n36\n0 0 0 0 0 0\n0 0\ns.asm\n0:0\n");
             Put($"{folder}/s.asm", "print \"MAIN \",pc\n    RTL\nincsrc \"../../../shared/one.asm\"\nincbin ../../c/three.bin : incbin \"../b/four.bin\"\n");
             Put("shared/one.asm", $"t: incbin two.bin : incsrc \"../{folder}/sub/deep/five.asm\"\n");
@@ -401,6 +402,27 @@ public class SpriteInsertTests : IDisposable
         Assert.True(rom is not null, status);
         string built = System.Text.Encoding.Latin1.GetString(rom!.Data);
         foreach (char mark in "ABCD") Assert.Contains($"\x6B{mark}2{mark}6{mark}3{mark}4", built);
+    }
+
+    /// <summary>Up two folders, each spelling in a build of its own: one is not to help another.</summary>
+    [AsarRomFact]
+    public void a_file_two_folders_up_is_found_however_it_is_written()
+    {
+        string own = Path.Combine(dir, "up", "sprites", "a");
+        Directory.CreateDirectory(own);
+        File.WriteAllText(Path.Combine(dir, "up", "list.txt"), "");
+        File.WriteAllText(Path.Combine(dir, "up", "two.bin"), "found it");
+        File.WriteAllText(Path.Combine(own, "s.cfg"), "1\n36\n0 0 0 0 0 0\n0 0\ns.asm\n0:0\n");
+        int at = 0;
+        foreach (string path in (string[])["../../two.bin", "..\\..\\two.bin", ".././../two.bin", "../..\\two.bin", "..\\../two.bin", "..//../two.bin", "./../../two.bin", "../x/../../two.bin"])
+        {
+            File.WriteAllText(Path.Combine(own, "s.asm"), $"print \"MAIN \",pc\n    RTL\nincbin \"{path}\"\n");
+            var entry = PixiImport.ReadSprite(Path.Combine(own, "s.cfg"), "sprite", out var missing);
+            Assert.Empty(missing);
+            var (status, rom) = Build(Directory.CreateDirectory(Path.Combine(dir, $"build{at++}")).FullName, more: (d, _, _) => { d.Sprites["up"] = entry; d.SpriteSlots["20"] = "up"; });
+            Assert.True(rom is not null, $"{path}: {status}");
+            Assert.Contains("\x6B" + "found it", System.Text.Encoding.Latin1.GetString(rom!.Data));
+        }
     }
 
     [AsarRomFact]

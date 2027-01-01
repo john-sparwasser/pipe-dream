@@ -75,20 +75,21 @@ public static class PatchInsert
     {
         string full = Path.GetFullPath(patchPath), root = Path.GetDirectoryName(full)!, self = Path.GetFileName(full);
         var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        var scanned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         missing = [];
         var work = new Queue<(string Rel, string Text)>([(self, File.ReadAllText(full))]);
         while (work.TryDequeue(out var file))
             foreach (var (source, named) in Included(file.Text))
             {
                 string rel = Collapse($"{Path.GetDirectoryName(file.Rel)}/{named}"), path = Path.GetFullPath(Path.Combine(root, rel));
-                if (rel.Equals(self, StringComparison.OrdinalIgnoreCase) || files.ContainsKey(rel)) continue;
-                if (Path.IsPathRooted(named) || !File.Exists(path) || !(top is null ? Under(root, path) : Inside(top, path)))
+                if (rel.Equals(self, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!files.ContainsKey(rel) && (Path.IsPathRooted(named) || !File.Exists(path) || !(top is null ? Under(root, path) : Inside(top, path))))
                 {
                     if (!missing.Contains(named)) missing.Add(named);
                     continue;
                 }
-                files[rel] = File.ReadAllBytes(path);
-                if (source) work.Enqueue((rel, Encoding.UTF8.GetString(files[rel])));
+                if (!files.ContainsKey(rel)) files[rel] = File.ReadAllBytes(path);
+                if (source && scanned.Add(rel)) work.Enqueue((rel, Encoding.UTF8.GetString(files[rel])));
             }
         return files;
     }
@@ -106,9 +107,9 @@ public static class PatchInsert
     private static readonly Regex Parts = new(@"""[^""\r\n]*""|'[^\r\n]'|;[^\r\n]*|[ \t]:(?=[ \t])");
 
     /// <summary>incsrc / incbin and the file they name, quoted or bare, with any labels before it
-    /// (<c>gfx:</c>, <c>.sub</c>, <c>+</c>). A bare name stops at a colon, which is incbin's range
+    /// (<c>gfx:</c>, <c>.sub</c>, <c>#.sub</c>, <c>+</c>) or the mark some editors start a file with. A bare name stops at a colon, which is incbin's range
     /// (<c>incbin data.bin:0-100</c>).</summary>
-    private static readonly Regex Include = new(@"^[ \t]*(?:(?:[^\s""]+:|\.+\w+|\??[+-]+)[ \t]+)*(incsrc|incbin)[ \t]+(?:""([^""\r\n]+)""|([^\s;:""]+))",
+    private static readonly Regex Include = new(@"^[ \t\uFEFF]*(?:(?:[^\s""]+:|[?#]?\.+\w+|\??[+-]+)[ \t]+)*(incsrc|incbin)[ \t]+(?:""([^""\r\n]+)""|([^\s;:""]+))",
                                                 RegexOptions.Multiline | RegexOptions.IgnoreCase);
 
     /// <summary>A relative path without "." and with ".." only at its start, by its text alone, as Asar takes
@@ -122,27 +123,31 @@ public static class PatchInsert
         return string.Join('/', parts);
     }
 
-    /// <summary>Whether a file that exists is in <paramref name="folder"/>, wherever links lead.</summary>
-    internal static bool Inside(string folder, string path) => Under(Real(folder), Real(path));
+    /// <summary>Whether <paramref name="path"/> is a file in <paramref name="folder"/>, wherever links lead.</summary>
+    internal static bool Inside(string folder, string path)
+        => Real(folder) is { } top && Real(path) is { } file && File.Exists(file) && Under(top, file);
 
     private static bool Under(string folder, string path)
         => Path.GetRelativePath(folder, path) is var rel && !Path.IsPathRooted(rel) && rel.Split('/', '\\')[0] != "..";
 
     /// <summary>A path with every symbolic link in it followed, a part at a time as the system does: .NET
-    /// follows one only in the last part.</summary>
-    private static string Real(string path)
+    /// follows one only in the last part. Null for links that go round in a circle.</summary>
+    private static string? Real(string path)
     {
         path = Path.GetFullPath(path);
+        char[] slashes = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];      // a "\\" is part of a name but on Windows
+        int links = 0;
         string real = Path.GetPathRoot(path)!;
-        var rest = new Stack<string>(path[real.Length..].Split('/', '\\').Reverse());
+        var rest = new Stack<string>(path[real.Length..].Split(slashes).Reverse());
         while (rest.TryPop(out var part))
         {
             if (part is "" or ".") continue;
             if (part == "..") { real = Path.GetDirectoryName(real) ?? real; continue; }
             string next = Path.Combine(real, part);
             if (new FileInfo(next).LinkTarget is not { } target) { real = next; continue; }
+            if (++links > 64) return null;
             if (Path.IsPathRooted(target)) { real = Path.GetPathRoot(target)!; target = target[real.Length..]; }
-            foreach (string p in target.Split('/', '\\').Reverse()) rest.Push(p);
+            foreach (string p in target.Split(slashes).Reverse()) rest.Push(p);
         }
         return real;
     }

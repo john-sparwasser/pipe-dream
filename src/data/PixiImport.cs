@@ -89,7 +89,11 @@ internal static class PixiImport
     public static ProjectFile.SpriteEntry ReadSprite(string configPath, string kind, out List<string> missing, string? pixi = null)
     {
         if (kind == Overworld && Path.GetExtension(configPath).Equals(".json", StringComparison.OrdinalIgnoreCase))
+        {
             configPath = Path.ChangeExtension(configPath, ".asm");      // its look picked: the sprite is the .asm beside it
+            if (File.Exists(configPath) && !PatchInsert.Inside(Path.GetDirectoryName(Path.GetFullPath(configPath))!, configPath))
+                throw new FormatException($"its {Path.GetFileName(configPath)} is a link to another folder");
+        }
         pixi ??= PixiFolderOf(configPath, kind);
         if (!HasConfig(kind)) return ReadAsm(configPath, kind, out missing, pixi);
         string name = Path.GetFileNameWithoutExtension(configPath);
@@ -101,7 +105,7 @@ internal static class PixiImport
         var entry = new ProjectFile.SpriteEntry { Kind = kind, Config = config.ToJson() };
         if (config.Type == 0) return entry;                  // a tweak has no code
         string asm = Path.Combine(Path.GetDirectoryName(configPath)!, config.AsmFile);
-        if (!File.Exists(asm) || !PatchInsert.Inside(pixi, asm)) throw new FormatException($"its ASM file {config.AsmFile} is not beside it");
+        if (!PatchInsert.Inside(pixi, asm)) throw new FormatException($"its ASM file {config.AsmFile} is not beside it");
         entry.Source = File.ReadAllText(asm);
         entry.Files = PatchInsert.Includes(asm, out missing, pixi);
         return entry;
@@ -132,11 +136,12 @@ internal static class PixiImport
         var entry = new ProjectFile.SpriteEntry { Kind = kind, Source = File.ReadAllText(asm) };
         entry.Files = PatchInsert.Includes(asm, out missing, pixi);
         // An overworld sprite's look: BOWSIE's tooltip JSON, beside its .asm under the same name.
-        if (kind == Overworld && File.Exists(Path.ChangeExtension(asm, ".json")))
+        if (kind == Overworld && Path.ChangeExtension(asm, ".json") is var look && File.Exists(look))
         {
-            entry.Config = File.ReadAllText(Path.ChangeExtension(asm, ".json"));
+            if (!PatchInsert.Inside(pixi, look)) throw new FormatException($"its {Path.GetFileName(look)} is a link to another folder");
+            entry.Config = File.ReadAllText(look);
             try { PipeDream.Overworld.ParseSpriteLook(entry.Config); }
-            catch (FormatException e) { throw new FormatException($"its {Path.GetFileNameWithoutExtension(asm)}.json does not read: {e.Message}"); }
+            catch (FormatException e) { throw new FormatException($"its {Path.GetFileName(look)} does not read: {e.Message}"); }
         }
         return entry;
     }
@@ -207,7 +212,7 @@ internal static class PixiImport
             if (File.Exists(path) && !PatchInsert.Inside(dir, path)) throw new FormatException("it is outside the PIXI folder");
             entry = ReadSprite(path, kind, out missing, dir);
         }
-        catch (Exception e) when (e is FormatException or IOException)
+        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         { result.Problems.Add($"{FolderOf(kind)}/{file}: {e.Message}"); return null; }
         string name = UniqueName(result.Sprites, Path.ChangeExtension(file, null).Replace('\\', '/'), kind);
         result.Sprites[name] = entry;
@@ -226,8 +231,9 @@ internal static class PixiImport
         void Add(string path, string key)
         {
             if (!File.Exists(path)) return;
-            if (PatchInsert.Inside(dir, path)) result.Files[key] = File.ReadAllText(path);
-            else result.Problems.Add($"{key}: it is outside the PIXI folder");
+            if (!PatchInsert.Inside(dir, path)) { result.Problems.Add($"{key}: it is outside the PIXI folder"); return; }
+            try { result.Files[key] = File.ReadAllText(path); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { result.Problems.Add($"{key}: {e.Message}"); }
         }
         void AddTree(string root, string prefix)
         {

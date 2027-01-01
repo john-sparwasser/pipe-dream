@@ -613,9 +613,12 @@ public class PixiRoutineTests(ITestOutputHelper log)
         Assert.Contains(0xC2, tables);
         var raw = from file in SpriteInsert.BuiltinRoutines()
                   from line in file.Value.Split('\n').Select((text, i) => (Code: text.Split(';')[0], No: i + 1))
-                  from Match m in Regex.Matches(line.Code, @"(?<![#\w$])\$(?:7E(?=\w{4}))?([0-9A-Fa-f]+)")
+                  from command in Regex.Split(line.Code, @"\s:\s")
+                  where !Regex.IsMatch(command, @"^\s*(\S+\s+)?d[bwl]\s")
+                  from Match m in Regex.Matches(command, @"(?<![#\w$])\$(?:7E(?=\w{4}))?([0-9A-Fa-f]+)(?:\+\w+)?(\|!)?")
                   let address = Convert.ToInt32(m.Groups[1].Value, 16)
-                  where !Regex.IsMatch(line.Code, @"\bd[bwl]\b") && tables.Any(t => address >= t && address < t + 12)
+                  // The rest of low RAM keeps its place in the pack's, and has to be asked for there: |!addr.
+                  where tables.Any(t => address >= t && address < t + 12) || address is >= 0x100 and < 0x2000 && !m.Groups[2].Success
                   select $"{file.Key}, line {line.No}: {line.Code.Trim()}";
         Assert.Equal("", string.Join("\n", raw));
     }
