@@ -76,6 +76,8 @@ public static partial class SpriteInsert
             incsrc "defines.asm"
             !SizeTable = ${rom.LmSpriteSizeBase:X6}
             !LmStep = ${lmStep:X6}
+            !LongRecords = {(LongRecords(rom, 0x400) ? 1 : 0)}
+            !LongPlainRecords = {(LongRecords(rom, 0x100) ? 1 : 0)}
             !SpawnSetup = ${rom.ReadValue(0x02A9CA, 3):X6}
             incsrc "main.asm"
             freedata
@@ -242,6 +244,11 @@ public static partial class SpriteInsert
     private static string? ForeignDriver(Rom rom)
         => rom.Data.AsSpan(rom.FileOffset(0x02FFE2), 4).SequenceEqual("STSD"u8)
             ? "the base ROM already has PIXI's sprite driver — custom sprites need a base without it" : null;
+
+    /// <summary>Whether a record is longer than SMW's 3 bytes in the size table's first <paramref name="length"/>
+    /// entries: 0x100 per value of the extra bits, 0 first. Without a table, as far as we know.</summary>
+    private static bool LongRecords(Rom rom, int length)
+        => rom.LmSpriteSizeBase <= 0 || rom.Data.AsSpan(rom.FileOffset(rom.LmSpriteSizeBase), length).ContainsAnyExceptInRange((byte)0, (byte)3);
 
     /// <summary>What $02A846 does in this base: SMW's own step (<paramref name="lmStep"/> 0), or a
     /// JML to Lunar Magic's, which our step chains into past its first three bytes.</summary>

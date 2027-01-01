@@ -141,7 +141,11 @@ Each phase ends shippable.
   - `$02A846` is Lunar Magic's record step on a prepped base (`JML $1E9185`: `INX : INY : INY`,
     then a BPL that rebases `$CE` past `$80`), fixed at 3 bytes — nothing in the game read the
     size table before the driver. Ours steps by the table and chains to LM's code past those
-    three bytes (or to `$02A82E` on SMW's own loader).
+    three bytes (or to `$02A82E` on SMW's own loader). Since 2027-01-01 it is hooked only when the
+    size table has a record over 3 bytes, and then a record without extra bits still takes Lunar
+    Magic's step if none of those is long: the loader passes every record up to the camera's there.
+    An 85-record run costs 22% less without long records and 16% less with (26% and 21% on SA-1),
+    in estimated cycles of our interpreter.
     A record that spawned does not go through it: the sprite and shooter spawns step 3 bytes
     themselves, to `$02A9DA` and `$02ABEE` (`INX : JMP $A82E`; the pack's own JML on SA-1). Since
     2026-12-31 the driver hooks both and steps from there too; before, a spawned record's extra

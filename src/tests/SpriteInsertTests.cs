@@ -44,7 +44,7 @@ public class SpriteInsertTests : IDisposable
         var sd = SpriteData.Parse(baseRom, 0x105);
         var edit = new Services.SpriteEdit(sd, null, false);
         Assert.True(edit.Place(0x1A, 12, 22));
-        Assert.True(edit.SetData(sd.Sprites.Count - 1, 0x1A, 2, [0xAB, 0xCD]));
+        Assert.True(edit.SetData(sd.Sprites.Count - 1, 0x1A, 2, extraBytes == 0 ? [] : [0xAB, 0xCD]));
         more?.Invoke(p.Data, edit, sd);
         var st = p.Data.Level(0x105);
         st.Objects = LevelParser.Parse(baseRom, 0x105).Objects.Select(ProjectFile.ObjectDto.From).ToList();

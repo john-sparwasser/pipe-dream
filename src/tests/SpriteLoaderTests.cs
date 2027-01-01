@@ -77,6 +77,47 @@ public class SpriteLoaderTests : IDisposable
         Assert.Equal(lm, ranTape);
     }
 
+    [AsarRomFact]
+    public void without_extra_bytes_the_loaders_own_step_stays_on_lorom() => PlainRecords(sa1: false);
+
+    [Sa1BuildFact]
+    public void without_extra_bytes_the_loaders_own_step_stays_on_sa1() => PlainRecords(sa1: true);
+
+    /// <summary>When no sprite takes extra bytes the driver leaves the loader's step between records as it was,
+    /// and custom sprites, shooters and SMW's own still load, past any number of records.</summary>
+    private void PlainRecords(bool sa1)
+    {
+        var rom = Build(sa1, d => { Add(d, "sprite", 0x20); Add(d, "shooter", 0xC7); }, extraBytes: 0);
+        Assert.Equal(0x5C, rom.ReadByte(0x02A846));
+        Assert.Equal(0xC8C8E8, rom.ReadValue(rom.ReadValue(0x02A847, 3), 3));         // Lunar Magic's INX : INY : INY
+        foreach (bool vertical in (bool[])[false, true])
+            foreach (bool levelLoad in (bool[])[false, true])
+                foreach (int before in (int[])[0, 41, 42, 43, 84])
+                {
+                    var (cpu, _) = Load(rom, [(0x20, 2), (0x0D, 0), (0x20, 3), (0xC7, 2), (Goomba, 0)], before, vertical, mode: 0, levelLoad);
+                    Assert.Equal(new[] { $"20 #{before}", $"0D #{before + 1}", $"20 #{before + 2}", $"C7 #{before + 3}", $"0F #{before + 4}" }.Order(), Spawned(cpu).Order());
+                }
+    }
+
+    [AsarRomFact]
+    public void long_and_plain_records_are_passed_in_any_order_on_lorom() => PassedRecords(Build(sa1: false));
+
+    [Sa1BuildFact]
+    public void long_and_plain_records_are_passed_in_any_order_on_sa1() => PassedRecords(Build(sa1: true));
+
+    /// <summary>Records of other columns, some with extra bytes, before the one that spawns.</summary>
+    private static void PassedRecords(Rom rom)
+    {
+        Assert.NotEqual(0xC8C8E8, rom.ReadValue(rom.ReadValue(0x02A847, 3), 3));
+        foreach (var passed in new (int, int)[][] { [(0x24, 2)], [(0x24, 2), (Goomba, 0)], [(Goomba, 0), (0x21, 3), (0x0D, 0), (0x23, 2)], [(0x20, 2), (0x24, 2), (Goomba, 1)] })
+            foreach (bool vertical in (bool[])[false, true])
+                foreach (int before in Enumerable.Range(1, 40))
+                {
+                    var (cpu, _) = Load(rom, [(0x22, 2), (Goomba, 0)], before, vertical, mode: 0, levelLoad: false, passed: passed);
+                    Assert.Equal([$"0F #{before + 1}", $"22 #{before}"], Spawned(cpu).Order());
+                }
+    }
+
     /// <summary>Every sprite and shooter a load left: its number and the index of its record.</summary>
     private static List<string> Spawned(Cpu65816 cpu)
     {
@@ -94,13 +135,15 @@ public class SpriteLoaderTests : IDisposable
     private static int ShooterNumber(int v) => v < 0x80 ? v + 0xC8 : (v & 0x3F) + 0xBF;
 
     /// <summary>
-    /// The ROM's loader over <paramref name="before"/> Goombas of another column and then
+    /// The ROM's loader over <paramref name="before"/> records of another column (Goombas, or <paramref name="passed"/>
+    /// over and over) and then
     /// <paramref name="list"/> in <see cref="Column"/>: one scrolling step ($02A7FC), or a level load's
     /// pass over every column round the screen ($02AC5C). Also whether the goal tape's $01839C ran.
     /// </summary>
     private static (Cpu65816 Cpu, bool Tape) Load(Rom rom, List<(int Number, int Extra)> list, int before, bool vertical, int mode, bool levelLoad,
-                                                  Action<Cpu65816>? given = null)
+                                                  Action<Cpu65816>? given = null, (int Number, int Extra)[]? passed = null)
     {
+        passed ??= [(Goomba, 0)];
         var cpu = new Cpu65816(rom);
         cpu.RunAsSa1Cpu();
         var bytes = new List<byte> { 0 };                                      // the header
@@ -111,7 +154,7 @@ public class SpriteLoaderTests : IDisposable
             for (int i = 0; i < length; i++) bytes.Add(i % 3 == 0 ? (byte)0x80 : i % 3 == 1 ? (byte)Column : (byte)0x0D);
         }
         // Another column of the same screen, or for a level load, which passes those too, of screen 1.
-        for (int i = 0; i < before; i++) Record(0x50, levelLoad ? 0x01 : 0x03, Goomba, 0);
+        for (int i = 0; i < before; i++) Record(0x50, levelLoad ? 0x01 : 0x03, passed[i % passed.Length].Number, passed[i % passed.Length].Extra);
         foreach (var (number, extra) in list) Record(0x80, Column, number, extra);
         for (int i = 0; i < 0x80; i++) bytes.Add(0xFF);
         bytes.CopyTo(cpu.Ram7F, 0x0100);
@@ -490,13 +533,13 @@ public class SpriteLoaderTests : IDisposable
         return rom;
     }
 
-    private Rom Build(bool sa1)
+    private Rom Build(bool sa1, Action<ProjectFile>? sprites = null, int extraBytes = 2)
     {
         var pack = BuiltinPatches.Sa1;
         if (sa1) Assert.True(TestConfigDir.SeedSa1());
-        var (status, rom) = SpriteInsertTests.Build(dir, more: (d, _, _) =>
+        var (status, rom) = SpriteInsertTests.Build(dir, extraBytes: extraBytes, more: (d, _, _) =>
         {
-            AddSprites(d);
+            (sprites ?? AddSprites)(d);
             if (sa1) d.BuiltinPatches.Add(new() { Id = pack.Id, Version = pack.Version, Sha256 = pack.Sha256 });
         });
         Assert.True(rom is not null, status);

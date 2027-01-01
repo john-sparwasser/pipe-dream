@@ -58,6 +58,11 @@ before the full collision test. It also optimizes sprite movement, terrain check
 Savings depend on the level. The patch checks the original code at its hooks and stops the build
 if it finds an incompatible change.
 
+**[Sprite dispatch optimization](src/data/patches/sprite-dispatch.asm)** finds the code of 36 sprites, such as
+Rex, Mega Mole and Swooper, with a table instead of a chain of comparisons. Six Rexes cost 4% less per frame.
+It works with the collision patch, in any order, and with the SA-1 Pack. It also stops the build if the
+original code is not there.
+
 ## UberASM patches
 
 In **ASM → UberASM**, each patch has one row. Select the arrow to see the files in the patch.

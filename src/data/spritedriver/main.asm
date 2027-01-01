@@ -5,6 +5,7 @@
 ; this after every sprite, with defines.asm and a generated file that sets:
 ;   !SizeTable  Lunar Magic's sprite size table (0x400 bytes, record length per extra bits/number)
 ;   !LmStep     where $02A846 jumped before (Lunar Magic's own record step), or 0 on a vanilla loader
+;   !LongRecords, !LongPlainRecords  whether the size table has a record over 3 bytes, and one with extra bits 0
 ; and holds SpriteTable: 0x100 entries of 0x10 bytes — type, acts-like, the six tweaker bytes,
 ; INIT and MAIN (long), the two extra property bytes — and StatusTable, laid out the same, each
 ; entry the sprite's status entry points (see StatusSlot).
@@ -29,9 +30,12 @@ org $02FFE2
 
 ; ---- The level loader ----
 ; $02A846 steps Y from one record's second byte to the next record: 3 bytes in SMW, so a record
-; with extra bytes would be read from its middle. Step by the size table's length instead.
+; with extra bytes would be read from its middle. Step by the size table's length instead. The loader
+; passes every record up to the camera's here, so with no long record the quicker step stays.
+if !LongRecords
 org $02A846
     JML StepRecord
+endif
 ; A record that spawned does not pass there: the sprite spawn and the shooter spawn each step 3
 ; bytes themselves and end `INX : JMP $A82E`. Lunar Magic's goal tape work, which takes the place of
 ; the sprite spawn's INY : LDX $02, comes back to that INX. On SA-1 the pack's own JML is at both.
@@ -245,6 +249,15 @@ endif
 ; Y at the record's second byte; X counts records. 8-bit A/X/Y — but 16-bit X and Y on SA-1, where
 ; the pack runs the loader so (boost/sprite_load.asm), and Y then goes past 255.
 StepRecord:
+if !LmStep != 0 && !LongPlainRecords == 0
+    DEY                         ; most records have no extra bits, and Lunar Magic's own step is right for them
+    LDA [$CE],y
+    INY
+    AND #$0C
+    BNE +
+    JML !LmStep
++
+endif
     PHX
     DEY
     LDA [$CE],y                 ; extra bits → the table's high byte

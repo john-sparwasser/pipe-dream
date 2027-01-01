@@ -62,10 +62,10 @@ Counter-example done right: `FindFreeSprSlot`/`FindFreeSlotLowPri` $02A9E4/$02A9
 
 ## 4. Dispatch inefficiency
 
-- **`Bnk3CallSprMain` $03A118 is a linear CMP/BNE chain over ~30 sprite numbers** ($A1–$C8), run
-  per sprite per frame — worst case ~30 compares, with the `PLB/RTL` epilogue copy-pasted into every
+- **`Bnk3CallSprMain` $03A118 is a linear CMP/BNE chain over 36 sprite numbers** ($1B, $51, $7A, $7C,
+  $A1–$C8), run per sprite per frame — worst case 36 compares, with the `PLB/RTL` epilogue copy-pasted into every
   arm. The same bank uses proper `ExecutePtr` jump tables elsewhere (`BowserFightPtrs` $03A32B).
-  Single biggest per-frame dispatch waste.
+  Single biggest per-frame dispatch waste. The bundled `sprite-dispatch.asm` makes it a table.
 - `HandleSprite` hardcodes statuses 0 and 8, yet `SpriteStatusRtPtr` still carries those two
   (now-unreachable) entries.
 - Pointer-table padding: `GeneratorPtrs` has 3 slots all → `GenParaEnemy`; `BounceSpritePtrs`
