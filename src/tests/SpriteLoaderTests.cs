@@ -18,6 +18,9 @@ public class SpriteLoaderTests : IDisposable
     /// <summary>Custom sprites 20-24 by their extra byte count with extra bits 2; 12 less it with 3.</summary>
     private static readonly int[] ExtraBytes = [0, 1, 4, 5, 12];
 
+    /// <summary>Custom sprites whose $190F bit 6 is set and clear, where SMW's for the number is the opposite.</summary>
+    private const int Spared = 0x26, Coined = 0x29;
+
     // ---- The record after a spawn ----
 
     /// <summary>A record's column, and where the camera puts the loader: screen 3, column 2.</summary>
@@ -31,16 +34,7 @@ public class SpriteLoaderTests : IDisposable
 
     /// <summary>The same on a base without Lunar Magic's loader: the driver straight onto SMW.</summary>
     [AsarRomFact]
-    public void the_record_after_a_spawn_is_read_where_it_starts_on_smws_loader()
-    {
-        var rom = Rom.Load(TestRom.RealRomPath);
-        rom.ExpandTo(0x100000);
-        var data = new ProjectFile();
-        AddSprites(data);
-        var r = SpriteInsert.Insert(rom, data);
-        Assert.True(r.Ok, string.Join("; ", r.Errors));
-        RecordsAfterSpawns(rom);
-    }
+    public void the_record_after_a_spawn_is_read_where_it_starts_on_smws_loader() => RecordsAfterSpawns(SmwsLoader(sa1: false));
 
     /// <summary>
     /// A spawned record with extra bytes, then a Goomba in the same column: both spawn, under their own
@@ -97,7 +91,8 @@ public class SpriteLoaderTests : IDisposable
     /// <paramref name="list"/> in <see cref="Column"/>: one scrolling step ($02A7FC), or a level load's
     /// pass over every column round the screen ($02AC5C). Also whether the goal tape's $01839C ran.
     /// </summary>
-    private static (Cpu65816 Cpu, bool Tape) Load(Rom rom, List<(int Number, int Extra)> list, int before, bool vertical, int mode, bool levelLoad)
+    private static (Cpu65816 Cpu, bool Tape) Load(Rom rom, List<(int Number, int Extra)> list, int before, bool vertical, int mode, bool levelLoad,
+                                                  Action<Cpu65816>? given = null)
     {
         var cpu = new Cpu65816(rom);
         cpu.RunAsSa1Cpu();
@@ -120,6 +115,7 @@ public class SpriteLoaderTests : IDisposable
         cpu.At(0x7E005B) = (byte)(vertical ? 1 : 0);
         cpu.At(0x7E0BF4) = (byte)mode;
         cpu.At(0x7E13D7) = 0xB0; cpu.At(0x7E13D8) = 0x01;
+        given?.Invoke(cpu);
         cpu.PresetDbr(0x02);
         if (rom.ReadByte(0x02ACA4) == 0x22) cpu.CallLong(rom.ReadValue(0x02ACA5, 3), 400_000);   // LM's sprite init, as a level load runs it
         cpu.PresetP(0x30);
@@ -129,6 +125,58 @@ public class SpriteLoaderTests : IDisposable
         if (list[0].Number != GoalTape) cpu.EachStep = null;
         cpu.CallNear(levelLoad ? 0x02AC5C : 0x02A7FC, 2_000_000);
         return (cpu, tape);
+    }
+
+    // ---- The silver P-switch ----
+
+    [AsarRomFact]
+    public void a_silver_switch_reads_a_custom_records_own_byte_on_lorom()
+    {
+        SilverSwitch(Build(sa1: false));
+        SilverSwitch(SmwsLoader(sa1: false));
+    }
+
+    [Sa1BuildFact]
+    public void a_silver_switch_reads_a_custom_records_own_byte_on_sa1()
+    {
+        SilverSwitch(Build(sa1: true));
+        SilverSwitch(SmwsLoader(sa1: true));
+    }
+
+    /// <summary>With the switch running, a record is SMW's silver coin unless bit 6 of its $190F byte is set:
+    /// a custom one's own byte (a level's own sprite's in its level), SMW's table's for the rest.</summary>
+    private static void SilverSwitch(Rom rom)
+    {
+        foreach (bool levelLoad in (bool[])[false, true])
+        {
+            void Holds(int level, int number, int extra, bool coin)
+            {
+                var (cpu, _) = Load(rom, [(number, extra), (Spared, 2)], 0, vertical: false, mode: 0, levelLoad, given: c =>
+                {
+                    c.At(0x7E14AE) = 0x40;
+                    c.At(0x7E010B) = (byte)level; c.At(0x7E010C) = (byte)(level >> 8);
+                });
+                string at = $"level {level:X3} {number:X2} extra bits {extra} level load {levelLoad}: ";
+                int slot = Enumerable.Range(0, cpu.SpriteSlots).Single(i => cpu.Sprite(0x14C8, i) != 0 && cpu.Sprite(0x161A, i) == 0);
+                bool custom = extra >= 2 && !coin;
+                string want = coin ? "21 status 08 palette 2 extra bits 0" : $"{(custom ? 0x36 : number):X2} status 01 extra bits {extra << 2}";
+                Assert.Equal(at + want, at + $"{cpu.Sprite(0x9E, slot):X2} status {cpu.Sprite(0x14C8, slot):X2}"
+                    + (coin ? $" palette {cpu.Sprite(0x15F6, slot) & 0x0E}" : "") + $" extra bits {Own(cpu, 0xAB10, 0x6040, slot)}");
+                if (custom) Assert.Equal((at, number, 0x80), (at, Own(cpu, 0xAB9E, 0x6083, slot), Own(cpu, 0xAB40, 0x6099, slot)));
+                Assert.Contains($"{Spared:X2} #1", Spawned(cpu));                          // and the list goes on
+            }
+            foreach (int extra in (int[])[2, 3])
+            {
+                Assert.Equal((0, 0x40), (rom.ReadByte(0x07F659 + Spared) & 0x40, rom.ReadByte(0x07F659 + Coined) & 0x40));   // SMW's say the opposite
+                Holds(0x105, Spared, extra, coin: false);
+                Holds(0x105, Coined, extra, coin: true);
+                Holds(0x105, 0xB0, extra, coin: false);                                     // 105's own B0, then the global one
+                Holds(0x106, 0xB0, extra, coin: true);
+            }
+            foreach (int number in (int[])[0x00, Goomba, 0x1E, Spared, Coined, 0x35, 0x5F, 0xB0, 0xC8])
+                foreach (int extra in (int[])[0, 1])
+                    Holds(0x105, number, extra, coin: (rom.ReadByte(0x07F659 + number) & 0x40) == 0);
+        }
     }
 
     // ---- The shooter loop ----
@@ -239,14 +287,40 @@ public class SpriteLoaderTests : IDisposable
         for (int i = 0; i < ExtraBytes.Length; i++) Add(d, "sprite", 0x20 + i, ExtraBytes[i], 12 - ExtraBytes[i]);
         foreach (int n in Shooters) Add(d, "shooter", n, extraBytes: n & 7, extraBytesSet: 2);
         foreach (int n in Generators) Add(d, "generator", n, extraBytes: 1);
+        Add(d, "sprite", Spared, extraBytes: 1, extraBytesSet: 1, p190F: 0x40);
+        Add(d, "sprite", Coined, extraBytes: 1, extraBytesSet: 1);
+        Add(d, "sprite", 0xB0);
+        Add(d, "sprite", 0xB0, p190F: 0x40, level: "105:");
     }
 
-    /// <summary>A custom sprite of its own in slot <paramref name="n"/>, with code that only returns.</summary>
-    private static void Add(ProjectFile d, string kind, int n, int extraBytes = 0, int extraBytesSet = 0)
+    /// <summary>A custom sprite of its own in slot <paramref name="n"/> (of a level: "105:"), with code that
+    /// only returns.</summary>
+    private static void Add(ProjectFile d, string kind, int n, int extraBytes = 0, int extraBytesSet = 0, byte p190F = 0, string level = "")
     {
         var config = new PixiConfig { Type = kind == "sprite" ? 1 : 2, ActLike = 0x36, AsmFile = $"s{n:X2}.asm", ExtraBytes = extraBytes, ExtraBytesSet = extraBytesSet };
-        d.Sprites[$"s{n:X2}"] = new() { Kind = kind, Config = config.ToJson(), Source = "print \"INIT \",pc\n    NOP\n    RTL\nprint \"MAIN \",pc\n    NOP\n    RTL\n" };
-        d.SpriteSlots[$"{n:X2}"] = $"s{n:X2}";
+        config.Tweak[5] = p190F;
+        string slot = $"{level}{n:X2}", name = "s" + slot.Replace(':', '_');
+        d.Sprites[name] = new() { Kind = kind, Config = config.ToJson(), Source = "print \"INIT \",pc\n    NOP\n    RTL\nprint \"MAIN \",pc\n    NOP\n    RTL\n" };
+        d.SpriteSlots[slot] = name;
+    }
+
+    /// <summary>The driver straight onto SMW, or onto SMW with the SA-1 Pack: no Lunar Magic loader.</summary>
+    private static Rom SmwsLoader(bool sa1)
+    {
+        var rom = Rom.Load(TestRom.RealRomPath);
+        rom.ExpandTo(0x100000);
+        if (sa1)
+        {
+            Assert.True(TestConfigDir.SeedSa1());
+            var pack = Asar.Patch(rom, Path.Combine(BuiltinPatches.Folder(BuiltinPatches.Sa1), "sa1.asm"));
+            Assert.True(pack.Ok, string.Join("; ", pack.Errors));
+        }
+        var data = new ProjectFile();
+        AddSprites(data);
+        var r = SpriteInsert.Insert(rom, data);
+        Assert.True(r.Ok, string.Join("; ", r.Errors));
+        Assert.Equal(sa1, rom.Map is Sa1Map);
+        return rom;
     }
 
     private Rom Build(bool sa1)

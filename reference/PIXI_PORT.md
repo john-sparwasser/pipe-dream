@@ -138,6 +138,10 @@ Each phase ends shippable.
     land in the position. Ours keeps bit 0 there and the extra bits in `!extra_bits`.
   - `$02A9C9` is the spawn's `JSL $07F7D2` (clear the slot, then SMW's tweakers by `$9E`);
     `$07F785` is that clear's tail, where the custom state is cleared with it.
+  - `$02A9A7`, with the silver P-switch running (`$14AE`), is the loader's `LDA $07F659,x` by the
+    record's number: bit 6 of that `$190F` byte clear makes the sprite a silver coin (21). Since
+    2026-12-31 a custom record gives its own entry's byte there, a level's own B0-BF included; before,
+    the SMW sprite of that number decided. On SA-1 the hook takes the place of the pack's own JML.
   - `$0187A7` is sprite 9B's INIT stub (via `$0182B3`); it moves to a copy at `$01FFF0`, and
     `$0187A7` becomes the "give this slot its custom tables" call spawning sprites make.
   - Custom INIT/MAIN are entered through `JML [$00]` from a JSL, and come back to bank 01 through
@@ -146,8 +150,7 @@ Each phase ends shippable.
   first extra byte `$AB`, MAIN counted exactly 60 in 60 frames — 3/3; the level's own sprites
   still load and live walking right. Testing this found an existing bug, fixed separately: the
   build wrote a level's sprites unsorted, and the loader never reaches a record placed left of
-  an earlier one. Not yet: the `CARRIABLE`/`KICKED`… status entry points, `VERG` checks, the
-  silver-POW coin path reading SMW's table by the custom number.
+  an earlier one. Not yet: the `CARRIABLE`/`KICKED`… status entry points, `VERG` checks.
 
 ### 3. Sprites window and the level editor
 - ASM ▸ Custom sprites…: rows by slot (number, name, type, acts-like), New…, Import (file or

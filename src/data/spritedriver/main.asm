@@ -52,6 +52,12 @@ org $02A963
 ; The spawn's JSL to the table setup: for a custom sprite, its own tables after SMW's.
 org $02A9C9
     JSL Spawn
+; The silver P-switch's look at a record as it spawns: SMW's $190F byte for the number in $9E
+; (LDA $07F659,x, with the slot pushed), of which AND #$40 then spares the sprite from being a coin. $9E
+; is still the record's number there, so a custom one needs its own table's byte. On SA-1 the pack's
+; own JML is here, for the 16-bit X.
+org $02A9A7
+    JSL Value190F
 ; The first test of a record's number (CMP #$E7 : BCC), before SMW sorts it into scroll sprites,
 ; generators (CB-D9), shooters (C9-CA) and the rest: a custom C0-CF is a shooter, D0-DF a
 ; generator, whatever SMW would have made of the number.
@@ -321,6 +327,32 @@ Spawn:
     JSR ExtraBytes
     JSL SetTables
 .done
+    RTL
+
+; The slot is on the stack, Y at the record's number → A = that sprite's $190F byte. X is free: the PLX
+; that follows gets the slot back. On SA-1 it is 16-bit, so it only takes a whole A.
+Value190F:
+    REP #$20
+    LDA $04,s                   ; past our return address
+    AND #$00FF
+    TAX
+    SEP #$20
+    LDA !extra_bits,x
+    AND #$08
+    BNE .custom
+    REP #$20
+    LDA !9E,x
+    AND #$00FF
+    TAX
+    SEP #$20
+    LDA.l $07F659,x
+    RTL
+.custom
+    LDA [$CE],y
+    %index16()
+    JSR EntryOf
+    LDA.l SpriteTable+7,x
+    %index_back()
     RTL
 
 ; The placement's extra bytes: up to four copied out, more than four given as a pointer.
