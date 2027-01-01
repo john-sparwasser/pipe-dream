@@ -37,6 +37,7 @@ public class SpriteAuxFilesTests
         d.Sprites["b"] = new ProjectFile.SpriteEntry { Config = b.ToJson() };
         d.SpriteSlots["0A"] = "b";
         d.SpriteSlots["05"] = "a";
+        d.SpriteSlots["7B"] = "a";                                        // a placed 7B is the goal tape
         d.SpriteSlots["105:B0"] = "a";                                    // per level: not in LM's lists
         return d;
     }

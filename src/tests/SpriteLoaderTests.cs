@@ -127,6 +127,76 @@ public class SpriteLoaderTests : IDisposable
         return (cpu, tape);
     }
 
+    // ---- The goal tape ----
+
+    [AsarRomFact]
+    public void a_placed_7b_is_the_goal_tape_on_lorom()
+    {
+        GoalTapes(Build(sa1: false));
+        GoalTapes(SmwsLoader(sa1: false));
+    }
+
+    [Sa1BuildFact]
+    public void a_placed_7b_is_the_goal_tape_on_sa1()
+    {
+        GoalTapes(Build(sa1: true));
+        GoalTapes(SmwsLoader(sa1: true));
+    }
+
+    /// <summary>With a custom sprite in slot 7B, a placed 7B still runs SMW's INIT and MAIN, and passing it
+    /// opens the exit its extra bits name ($141C, from $187B). SMW's own loader keeps those bits in the
+    /// Y position, which a vertical level has none of.</summary>
+    private static void GoalTapes(Rom rom)
+    {
+        bool lm = rom.ReadByte(0x02A830) == 0x5C;
+        foreach (bool vertical in lm ? (bool[])[false, true] : [false])
+            foreach (bool levelLoad in (bool[])[false, true])
+                foreach (bool silver in (bool[])[false, true])
+                    for (int extra = 0; extra < 4; extra++)
+                    {
+                        string at = $"lm {lm} vertical {vertical} level load {levelLoad} silver {silver} extra bits {extra}: ";
+                        var (cpu, _) = Load(rom, [(GoalTape, extra), (Spared, 2)], 0, vertical, mode: 0, levelLoad,
+                                            given: c => c.At(0x7E14AE) = (byte)(silver ? 1 : 0));
+                        Assert.Equal(at + $"{Spared:X2} #1, 7B #0", at + string.Join(", ", Spawned(cpu).Order()));
+                        int slot = Enumerable.Range(0, cpu.SpriteSlots).Single(i => cpu.Sprite(0x14C8, i) != 0 && cpu.Sprite(0x161A, i) == 0);
+                        int high = cpu.Sprite(0x14D4, slot) & (vertical ? 0xFF : 0x01);
+                        Assert.Empty(Turn(rom, cpu, slot, GoalTape));
+                        Assert.Equal((at, 0x08, GoalTape), (at, cpu.Sprite(0x14C8, slot), cpu.Sprite(0x9E, slot)));
+                        Assert.Equal((at, extra, high), (at, cpu.Sprite(0x187B, slot) >> 2, cpu.Sprite(0x14D4, slot)));
+                        Assert.Empty(Turn(rom, cpu, slot, GoalTape));
+                    }
+    }
+
+    /// <summary>One sprite's turn in SMW's loop (the status dispatch, $018127): which of the custom INIT and
+    /// MAIN of <paramref name="number"/> ran.</summary>
+    private static List<string> Turn(Rom rom, Cpu65816 cpu, int slot, int number)
+    {
+        int entry = rom.ReadValue(0x02FFEE, 3) + number * 0x10;
+        var ran = new List<string>();
+        cpu.EachStep = () =>
+        {
+            int pc = cpu.RecentPcs.LastOrDefault() & 0x7FFFFF;
+            if (pc == (rom.ReadValue(entry + 8, 3) & 0x7FFFFF)) ran.Add("INIT");
+            if (pc == (rom.ReadValue(entry + 11, 3) & 0x7FFFFF)) ran.Add("MAIN");
+        };
+        cpu.At(0x7E15E9) = (byte)slot;
+        // The pack's sprite loop points these at the slot's $9E, $D8 and $E4, and keeps its $9E in $87.
+        if (rom.Map is Sa1Map)
+        {
+            foreach (var (pointer, table) in new[] { (0xB4, 0x3200), (0xCC, 0x3216), (0xEE, 0x322C) })
+                (cpu.Iram[pointer], cpu.Iram[pointer + 1]) = ((byte)(table + slot), (byte)(table >> 8));
+            cpu.Iram[0x87] = cpu.Sprite(0x9E, slot);
+        }
+        cpu.PresetDbr(0x01);
+        cpu.PresetP(0x30);
+        cpu.PresetRegs(0, slot, 0);
+        int sp = cpu.Registers.SP;
+        cpu.CallNear(0x018127, 200_000);
+        Assert.Equal(sp, cpu.Registers.SP);
+        cpu.EachStep = null;
+        return ran;
+    }
+
     // ---- The silver P-switch ----
 
     [AsarRomFact]
@@ -289,6 +359,7 @@ public class SpriteLoaderTests : IDisposable
         foreach (int n in Generators) Add(d, "generator", n, extraBytes: 1);
         Add(d, "sprite", Spared, extraBytes: 1, extraBytesSet: 1, p190F: 0x40);
         Add(d, "sprite", Coined, extraBytes: 1, extraBytesSet: 1);
+        Add(d, "sprite", GoalTape, extraBytes: 2, extraBytesSet: 5);
         Add(d, "sprite", 0xB0);
         Add(d, "sprite", 0xB0, p190F: 0x40, level: "105:");
     }

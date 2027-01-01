@@ -119,6 +119,8 @@ public static partial class SpriteInsert
             if (!perLevel.TryGetValue(level, out var numbers)) perLevel[level] = numbers = [];
             numbers[Convert.ToInt32(slot[(colon + 1)..], 16)] = name;
         }
+        if (global.GetValueOrDefault(Sprite.GoalTape) is { } tape)
+            warnings.Add($"slot 7B: the goal tape uses this number, so {tape} cannot be placed in a level, only spawned by another sprite");
         return (global, perLevel, listed);
     }
 
@@ -129,12 +131,13 @@ public static partial class SpriteInsert
     /// Custom placements have extra bits 2 (custom) or 3 (custom with the extra bit), and the
     /// loader steps each record by the table's length for those. A record's length is per
     /// number in every level, so with per-level sprites B0-BF are all 4 extra bytes, as PIXI has
-    /// them, and a per-level sprite cannot ask for more. Returns an error naming it, or null.
+    /// them, and a per-level sprite cannot ask for more. A placed 7B is the goal tape, which
+    /// stays 3 bytes. Returns an error naming it, or null.
     /// </summary>
     private static string? SetRecordSizes(Rom rom, SortedDictionary<int, string> slots,
         SortedDictionary<int, SortedDictionary<int, string>> perLevel, Dictionary<string, PixiConfig> configs)
     {
-        foreach (var (n, name) in slots)
+        foreach (var (n, name) in slots.Where(s => s.Key != Sprite.GoalTape))
         {
             rom.SetSpriteEntrySize(2, n, 3 + configs[name].ExtraBytes);
             rom.SetSpriteEntrySize(3, n, 3 + configs[name].ExtraBytesSet);

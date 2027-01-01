@@ -136,6 +136,13 @@ Each phase ends shippable.
   - `$02A94B`/`$02A963` store `byte0 AND #$0D` into a position-high byte (`$14E0` vertical,
     `$14D4` from LM's horizontal path, whose caller then ANDs A with 1): the extra bits would
     land in the position. Ours keeps bit 0 there and the extra bits in `!extra_bits`.
+    Number 7B is the exception (2026-12-31): a placed one is always SMW's goal tape, whose extra bits
+    choose the exit it opens (`$187B` >> 2, to `$141C`), so its custom bit is dropped there and its
+    record stays 3 bytes, whatever the config in slot 7B says. SMW's own INIT takes the bits from `$14D4`
+    (`$01C089`), so on SMW's loader they stay there for it (until then the driver dropped them, and a
+    tape's secret exit with them); Lunar Magic passes them itself (`$1E8F2D` to `$01839C`) and NOPs
+    that. A sprite in slot 7B builds with a warning, for another sprite to spawn; the Sprites catalog
+    and Lunar Magic's aux files leave it out, and the level shows a 7B as the tape.
   - `$02A9C9` is the spawn's `JSL $07F7D2` (clear the slot, then SMW's tweakers by `$9E`);
     `$07F785` is that clear's tail, where the custom state is cleared with it.
   - `$02A9A7`, with the silver P-switch running (`$14AE`), is the loader's `LDA $07F659,x` by the

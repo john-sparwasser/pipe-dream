@@ -295,21 +295,42 @@ endif
 
 KeepBitsX:
     PHA
+    JSR KeepExtraBits
+    PLA
     AND #$01
     STA !14E0,x
-    PLA
-    AND #$0C
-    STA !extra_bits,x
     RTL
 
 KeepBitsY:
     PHA
-    AND #$0C
-    STA !extra_bits,x
+    JSR KeepExtraBits
+if read1($01C08C) == $9D        ; SMW's goal tape INIT takes its exit from this byte (STA $187B,x), then
+    LDA $05                     ; clears the bits out of it. Lunar Magic NOPs that and passes them itself.
+    CMP #$7B
+    BNE +
+    PLA
+    AND #$0D
+    STA !14D4,x
+    RTL
++
+endif
     PLA
     AND #$01
     STA !14D4,x
     RTL
+
+; A = a record's first byte, $05 = its number. 7B is always SMW's goal tape, whatever the project has
+; in that slot: its extra bits choose the exit, so none of them makes it custom.
+KeepExtraBits:
+    AND #$0C
+    STA !extra_bits,x
+    LDA $05
+    CMP #$7B
+    BNE +
+    LDA !extra_bits,x
+    AND #$04
+    STA !extra_bits,x
++   RTS
 
 ; Y at the record's number. SMW's setup clears the slot (and with it the bits KeepBits put there),
 ; so they are kept across it. The setup is whatever the hook displaced (!SpawnSetup): SMW's $07F7D2,

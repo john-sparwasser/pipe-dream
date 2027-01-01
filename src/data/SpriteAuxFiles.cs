@@ -36,6 +36,7 @@ public static class SpriteAuxFiles
             try { sprites[Convert.ToInt32(slot, 16)] = PixiConfig.Parse(s.Config); }
             catch (FormatException) { }
         }
+        sprites.Remove(Sprite.GoalTape);                   // placed, that number is SMW's
         if (sprites.Count == 0) return [];
 
         var ssc = new StringBuilder();

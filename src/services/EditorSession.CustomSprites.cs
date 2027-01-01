@@ -214,6 +214,7 @@ public sealed partial class EditorSession
     /// as the number with the custom extra bits (3 for an entry with the extra bit) and the entry's
     /// extra bytes, as many as the config gives that extra bit. A sprite with no entries is listed
     /// once under its name. A level's own sprite hides the global one in its slot, as in the game.
+    /// One in slot 7B is left out: placed, that number is the goal tape.
     /// </summary>
     private IEnumerable<CatalogItem> CustomSpriteCatalog()
     {
@@ -223,7 +224,7 @@ public sealed partial class EditorSession
         var items = new List<CatalogItem>();
         foreach (var (n, (name, kind, c)) in LevelCustomSprites())
         {
-            if (kind != "sprite") continue;
+            if (kind != "sprite" || n == Sprite.GoalTape) continue;
             var entries = c.Collection.Count > 0 ? c.Collection : [new PixiConfig.CollectionEntry { Name = name }];
             foreach (var e in entries)
             {
