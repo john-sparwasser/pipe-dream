@@ -118,6 +118,7 @@ base $0400
 !restMode = $E6                         ; extension bit 0: key off rests only in readahead
 !immune = $E4                           ; $F4 $07: ignore the timer's tempo increase for this song
 !lookLeft = $E5                         ; bound lookahead even for cyclic command-only loops
+!lookFor = $E7                          ; the byte lookahead is after: $C6 a tie, $C7 a rest
 !c_yoshi = $E8                          ; per channel (eight bytes): this channel is Yoshi's drums
 !c_offL = $40                           ; per channel (eight bytes each, in the direct page): the pitch effects' offset last sent
 !c_offH = $48
@@ -136,7 +137,7 @@ base $0400
 !c_remKonH = $B0
 !c_remL = $B8                           ;   the other event's code,
 !c_remH = $C0
-!c_remType = $C8                        ;   its type (0 none, 1 after the key-on, 2 before the release, 3 at the release),
+!c_remType = $C8                        ;   its type (0 none, 1 after the key-on, 2 before the release, 3 instead of the release),
 !c_remArg = $D0                         ;   its ticks,
 !c_remWait = $D8                        ;   and ticks until it runs
 
@@ -202,7 +203,7 @@ base $0400
 !c_envDelay = $03D0
 !c_envLen = $03D8
 !c_envSemis = $03E0
-!c_legato = $03E8                       ; $F4 $01: bit 0 legato on, bit 7 a legato note is sounding
+!c_legato = $03E8                       ; $F4 $01: bit 0 legato on, bit 7 a legato note is sounding, bit 6 (not legato's) this is a rest
 
 macro dsp(reg)                          ; write A to a DSP register
     mov $F2,#<reg>
@@ -742,10 +743,13 @@ ChannelTick:
     dec a
     mov !c_remWait+x,a
     bne +
-    mov a,!c_remH+x
-    mov y,a
-    mov a,!c_remL+x
-    call RunRemote
+    mov a,!c_remType+x                  ; a release that a tie puts off puts off the code before it: the tie has its own
+    cmp a,#$02
+    bne .due
+    call TieFollows
+    bne +
+.due:
+    call RunEvent
 +
     mov a,!c_arpKoff+x                  ; an arpeggio step's release
     beq +
@@ -773,21 +777,30 @@ ChannelTick:
     dec a
     mov !c_koff+x,a
     bne .dur
-    mov a,!c_remType+x                  ; $FC event 3: code instead of this release (the one two ticks before the end stays)
-    cmp a,#$03
-    bne +
-    mov a,!c_remH+x
-    mov y,a
-    mov a,!c_remL+x
-    call RunRemote
+    mov a,!c_koff2+x                    ; both releases on one tick: only the later one's rule holds
+    cmp a,#$01
+    beq .dur
+    call ReleaseIsCode                  ; $FC event 3: code instead of this release
+    beq .cut
+    call TieFollows
+    bne .dur
+    call RunEvent
     bra .dur
-+   call CutIfNoTie
+.cut:
+    call CutIfNoTie
 .dur:
     mov a,!c_koff2+x
     beq .dur2
     dec a
     mov !c_koff2+x,a
     bne .dur2
+    call ReleaseIsCode                  ; and instead of this one before a rest. Another note still needs the voice released
+    beq .cut2
+    call RestFollows
+    beq .cut2
+    call RunEvent
+    bra .dur2
+.cut2:
     call CutIfNoTie
 .dur2:
     mov a,!c_dur+x
@@ -807,6 +820,25 @@ ChannelTick:
 .ret:
     ret
 
+ReleaseIsCode:                          ; Z clear in a note whose release $FC event 3 replaces (a rest is released as ever)
+    mov a,!c_legato+x
+    and a,#$40
+    bne .no
+    mov a,!c_remType+x
+    cmp a,#$03
+    bne .no
+    mov a,#$01
+    ret
+.no:
+    mov a,#$00
+    ret
+
+RunEvent:                               ; the channel's $FC code
+    mov a,!c_remH+x
+    mov y,a
+    mov a,!c_remL+x
+    jmp RunRemote
+
 CutIfNoTie:                             ; a tie carries the note on: no key-off
     call TieFollows
     bne .ret
@@ -814,10 +846,15 @@ CutIfNoTie:                             ; a tie carries the note on: no key-off
 .ret:
     ret
 
-; Z clear if the next note is a tie. With the 1.0.9 patch, follow the same control flow as
+; Z clear if the next note is a tie (or, for RestFollows, a rest). With the 1.0.9 patch, follow the same control flow as
 ; EndOfData, CmdCall and CmdSubloop on scratch pointers. Never consume a real repeat.
 ; t0:t1 = cursor, t2:t3 = return, t4 = calls left, t5:t6 = subloop start, t7 = repeats.
+RestFollows:
+    mov !lookFor,#$C7
+    bra Follows
 TieFollows:
+    mov !lookFor,#$C6
+Follows:
     mov a,!c_ptrl+x
     mov !t0,a
     mov a,!c_ptrh+x
@@ -844,7 +881,7 @@ TieFollows:
     mov y,#$00
     mov a,(!t0)+y
     incw !t0
-    cmp a,#$C6
+    cmp a,!lookFor
     beq .yes
     cmp a,#$00
     beq .end
@@ -1021,22 +1058,6 @@ ReadData:
     bra .next
 .note:
     call NoteOn
-    call ReadBend
-    mov a,!c_len+x
-    mov !c_dur+x,a
-    call ArmKeyOff
-    mov a,!c_remType+x                  ; $FC event 2: code so many ticks before this note's release
-    cmp a,#$02
-    bne +
-    mov a,!c_remArg+x
-    beq +                               ; a 256-tick lead exceeds every note duration
-    mov a,!c_koff+x
-    setc
-    sbc a,!c_remArg+x
-    beq +
-    bcc +
-    mov !c_remWait+x,a
-+   ret
 .tie:
     call ReadBend
     bra .arm
@@ -1061,7 +1082,13 @@ ReadData:
     mov !konMask,a
 .restRelease:
     mov a,!c_legato+x
-    and a,#$01
+    or a,#$40
+    mov !c_legato+x,a
+    mov a,!c_remType+x                  ; $FC event 3 has been this release already, and a legato note sounds on
+    cmp a,#$03
+    beq .arm
+    mov a,!c_legato+x
+    and a,#$41
     mov !c_legato+x,a
     mov a,!restMode
     bne .arm
@@ -1073,18 +1100,28 @@ ReadData:
     mov a,!c_len+x
     mov !c_dur+x,a
     call ArmKeyOff
-    ret
+    mov a,!c_remType+x                  ; $FC event 2: code so many ticks before the release, of a rest or a tie too
+    cmp a,#$02
+    bne +
+    mov a,!c_remArg+x
+    beq +                               ; a 256-tick lead exceeds every note duration
+    mov a,!c_koff+x
+    setc
+    sbc a,!c_remArg+x
+    beq +
+    bcc +
+    mov !c_remWait+x,a
++   ret
 .end:
     mov a,!inRemote
     beq +
     ret                                 ; the end of remote code
 +   jmp EndOfData
 
-; A note is released ((length x fraction) >> 8) ticks in, and again two ticks before it ends; under legato, neither.
+; A note is released ((length x fraction) >> 8) ticks in, and again two ticks before it ends; while legato holds it, neither.
 ArmKeyOff:
     mov a,!c_legato+x
-    and a,#$01
-    beq +
+    bpl +
     mov a,#$00
     mov !c_koff+x,a
     mov !c_koff2+x,a
@@ -1211,12 +1248,15 @@ NoteOn:
     call Tremolo
 +   mov a,!c_legato+x                   ; legato: once a note is sounding, the next ones only change its pitch
     bpl +
+    and a,#$81                          ; (and this is no rest)
+    mov !c_legato+x,a
     ret
 +   and a,#$01
-    beq +
+    beq .sounds
     mov a,#$81
+.sounds:
     mov !c_legato+x,a
-+   mov a,!c_yoshi+x                    ; Yoshi's drums stay silent until he is there ($1DFA $02); the first note after
+    mov a,!c_yoshi+x                    ; Yoshi's drums stay silent until he is there ($1DFA $02); the first note after
     beq +                               ; that is still silent, as in AddmusicK
     mov a,!drums
     beq ++
@@ -2976,7 +3016,7 @@ CmdF4:                                  ; $F4 n
     bne +
     mov a,!c_legato+x                   ; $01: legato on or off for this channel (off: the next note keys on again)
     eor a,#$01
-    and a,#$01
+    and a,#$41
     mov !c_legato+x,a
     jmp ReadData
 +   cmp a,#$02

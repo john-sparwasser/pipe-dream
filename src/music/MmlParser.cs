@@ -811,6 +811,8 @@ public static class MmlParser
 
         /// <summary>The <c>$FC</c> ticks <see cref="OldGain"/> has on in each channel, as the text is read.</summary>
         private readonly byte[] oldGain = new byte[8];
+        /// <summary>And whether its <c>$FA $05</c> is on.</summary>
+        private readonly bool[] oldRelease = new bool[8];
         private int oldGainChannel;
 
         /// <summary>#amk 1's <c>$FC ticks gain</c> (a gain so long before a note ends) and <c>$FA $05 gain</c> (a gain at its release),
@@ -821,12 +823,15 @@ public static class MmlParser
             byte gain = bytes[2];
             ref byte before = ref oldGain[oldGainChannel];
             bool release = bytes[0] == 0xFA;
-            if (!release) before = bytes[1];
-            if (gain == 0 && (release || before == 0)) { before = 0; into.Add(new RemoteCallCmd(l, cc, 0, 0, null, 0)); return; }
+            ref bool atRelease = ref oldRelease[oldGainChannel];
+            if (release) atRelease = gain != 0;
+            else before = bytes[1];
+            if (gain == 0 && (release || (before == 0 && !atRelease))) { before = 0; into.Add(new RemoteCallCmd(l, cc, 0, 0, null, 0)); return; }
 
             into.Add(new RemoteCallCmd(l, cc, Define(OldGainIds, [0xF4, 0x09]), -1, null, 0));
             int code = Define(OldGainIds + 1 + gain, [0xFA, 0x01, gain]);
-            into.Add(before > 0 ? new RemoteCallCmd(l, cc, code, 2, null, before) : new RemoteCallCmd(l, cc, code, 3, null, 0));
+            // With both on, the last gain given comes at the release (measured).
+            into.Add(before > 0 && !atRelease ? new RemoteCallCmd(l, cc, code, 2, null, before) : new RemoteCallCmd(l, cc, code, 3, null, 0));
 
             int Define(int id, byte[] hex)
             {

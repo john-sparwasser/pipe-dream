@@ -40,6 +40,15 @@ every instruction group and the timer counter's overflow agree to the cycle.
 - **Quantisation:** a note is released at tick `max(len × T[q] >> 8, 1)` and again at `len − 2`, T = `33 66 80 99 B3 CC E6 FF`.
   Rests are released at their start and get the same two. A release is skipped when a tie follows (durations, `q` bytes and
   commands stepped over; a call, loop, arpeggio or the end of data counts as no tie).
+- **Remote code** (`$FC`; event 5, which `#amk 1`'s two gain commands make together, is event 3 to the engine):
+  - Event 2, so many ticks before the release: counted to the first release of each note, drum, rest and tie. When a tie
+    follows, nothing runs; the tie counts to its own.
+  - Event 3, instead of the release: at the first release unless a tie follows; at the one two ticks before the end if a rest
+    follows (before another note the voice is keyed off there, as ever). That rest does not key off at its start, and a legato
+    note sounds on through it. A rest's own releases are ordinary ones. Both on one tick: the later one's rule.
+  - Not matched: in an arpeggio AddmusicK also writes the envelope again at each step, and treats a rest it steps through as
+    a note.
+- **Legato** (`$F4 $01`): no release while a legato note is held; a rest ends that and has its own two.
 - **Pitch:** the top octave from a 12-entry table (`085F ... 0FCD`, then `10BE`), a fraction of a semitone interpolating
   between neighbours there (truncated), each octave below half the one above, then × the instrument's tuning
   (`P × whole + (P × fraction >> 8)`).

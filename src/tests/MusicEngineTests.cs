@@ -371,6 +371,30 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
     }
 
     [AsarFact]
+    public void remote_code_waits_for_the_release_of_a_tied_note()
+    {
+        double tc = TickCycles(40);
+        var before = PlayOurs("#amk 2\n(!1)[v100]\n(!2)[v255]\n#0 t40 (!2, -1) (!1, 2, 16) c4 ^4 ^4 d4", 4);
+        Assert.Equal([0x2B, 0x2B, 0x06, 0x2B], LeftVolumes(before, tc, 40, 88, 132, 145));
+        var at = PlayOurs("#amk 2\n(!1)[v100]\n(!2)[v255]\n#0 t40 (!2, -1) (!1, 3) c4 ^4 d4", 4);
+        Assert.Equal([0x2B, 0x06, 0x2B], LeftVolumes(at, tc, 60, 95.5, 97));
+    }
+
+    [AsarFact]
+    public void remote_code_instead_of_the_release_leaves_the_note_sounding_into_a_rest()
+    {
+        double tc = TickCycles(40);
+        int KeyOffsIn(SpcTrace t, double from, double to)
+            => t.KeyOffs.Count(k => k.Cycle > t.KeyOns[0].Cycle + from * tc && k.Cycle < t.KeyOns[0].Cycle + to * tc);
+        var rest = PlayOurs("#amk 2\n(!1)[v100]\n(!2)[v255]\n#0 t40 (!2, -1) (!1, 3) c4 r4 d4 e4", 4);
+        Assert.Equal(0, KeyOffsIn(rest, 1, 90));
+        Assert.Equal(2, KeyOffsIn(rest, 90, 96));                     // the rest's own two
+        Assert.Equal(1, KeyOffsIn(rest, 97, 143.5));                  // and d4, with a note after it, one
+        var legato = PlayOurs("#amk 2\n(!1)[v100]\n(!2)[v255]\n#0 t40 $F4 $01 (!2, -1) (!1, 3) c4 r4 d4 r4", 3);
+        Assert.Single(legato.KeyOns.Where(k => k.Cycle < legato.KeyOns[0].Cycle + 190 * tc));
+    }
+
+    [AsarFact]
     public void remote_code_runs_once_now_and_can_be_turned_off()
     {
         double tc = TickCycles(40);
