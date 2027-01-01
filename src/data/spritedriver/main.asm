@@ -62,8 +62,8 @@ org $02ABA0
     JML ShooterNumber
     NOP
 endif
-; The shooter run's `DEC : JSL $0086DF`, by $1783,x: a custom one (C0-CF) runs its MAIN.
-org $02B3AB
+; The shooter loop's `LDY $17AB,x : BEQ`, with A = $1783,x: a custom one (C0-CF) runs its MAIN.
+org $02B395
     JML ShooterRun
     NOP
 ; The generator run's `LDA $18B9 : BEQ`: a custom one (D0-DF; SMW's are 1-F) runs its MAIN.

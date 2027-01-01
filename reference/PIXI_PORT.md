@@ -116,7 +116,8 @@ Each phase ends shippable.
   where SMW's are 1-2, and runs from `$02B395` with its timer counted down as SMW's are (PIXI's
   shooters test and set it, never count it); a generator keeps D0-DF in `$18B9` where SMW's are
   1-F, and runs from `$02AFFE` unless sprites are frozen. `$02B3AB` could not be the shooter
-  hook: the `JSL $0086DF` after it reads its own return address as the table.
+  hook: the `JSL $0086DF` after it reads its own return address as the table. (Corrected
+  2026-12-31: the driver hooked `$02B3AB` all the same, and the game hung at SMW's own shooters.)
   Measured in Mesen, 3/3 each, on level 105: level 105's own B0 ran where a global B0 also
   exists; a custom shooter C0 and a generator D0 each ran MAIN 60 times in 60 frames.
 - Global sprites, first pass:
