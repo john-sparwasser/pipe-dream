@@ -1,0 +1,266 @@
+using PipeDream.Ui.Tests;
+using Xunit;
+
+namespace PipeDream.Tests;
+
+/// <summary>
+/// The level's sprite loader and the shooters and generators it starts, with the driver in
+/// (reference/PIXI_PORT.md, phase 2): SMW's own code at each hook run in <see cref="Cpu65816"/>.
+/// </summary>
+public class SpriteLoaderTests : IDisposable
+{
+    private readonly string dir = Directory.CreateTempSubdirectory("pdloader-").FullName;
+    public void Dispose() { try { Directory.Delete(dir, recursive: true); } catch { } }
+
+    private const int ShooterLoop = 0x02B387, GeneratorRun = 0x02AFFE;
+    private static readonly int[] Shooters = [0xC0, 0xC7, 0xCF], Generators = [0xD0, 0xD7, 0xDF];
+
+    /// <summary>Custom sprites 20-24 by their extra byte count with extra bits 2; 12 less it with 3.</summary>
+    private static readonly int[] ExtraBytes = [0, 1, 4, 5, 12];
+
+    // ---- The record after a spawn ----
+
+    /// <summary>A record's column, and where the camera puts the loader: screen 3, column 2.</summary>
+    private const int Column = 0x23, Camera = 0x0200, GoalTape = 0x7B, Goomba = 0x0F;
+
+    [AsarRomFact]
+    public void the_record_after_a_spawn_is_read_where_it_starts_on_lorom() => RecordsAfterSpawns(Build(sa1: false));
+
+    [Sa1BuildFact]
+    public void the_record_after_a_spawn_is_read_where_it_starts_on_sa1() => RecordsAfterSpawns(Build(sa1: true));
+
+    /// <summary>The same on a base without Lunar Magic's loader: the driver straight onto SMW.</summary>
+    [AsarRomFact]
+    public void the_record_after_a_spawn_is_read_where_it_starts_on_smws_loader()
+    {
+        var rom = Rom.Load(TestRom.RealRomPath);
+        rom.ExpandTo(0x100000);
+        var data = new ProjectFile();
+        AddSprites(data);
+        var r = SpriteInsert.Insert(rom, data);
+        Assert.True(r.Ok, string.Join("; ", r.Errors));
+        RecordsAfterSpawns(rom);
+    }
+
+    /// <summary>
+    /// A spawned record with extra bytes, then a Goomba in the same column: both spawn, under their own
+    /// numbers and record indexes, and nothing else does. The extra bytes are shaped as records of that
+    /// column, so reading from among them spawns something. Records of another column come first, as many
+    /// as put the spawned one on each side of Y = $80, where Lunar Magic's step rebases $CE.
+    /// </summary>
+    private static void RecordsAfterSpawns(Rom rom)
+    {
+        bool lm = rom.ReadByte(0x02A830) == 0x5C;
+        foreach (bool vertical in (bool[])[false, true])
+            foreach (int mode in lm ? (int[])[0x00, 0x80] : [0x00])              // $0BF4: $80 starts at LM's index of the screen
+                foreach (bool levelLoad in (bool[])[false, true])
+                    foreach (int before in levelLoad ? (int[])[0, 41] : [0, .. Enumerable.Range(36, 8)])
+                    {
+                        void Holds(params (int Number, int Extra)[] spawned)
+                        {
+                            var list = spawned.Append((Number: Goomba, Extra: 0)).ToList();
+                            string at = $"vertical {vertical} mode {mode:X2} level load {levelLoad} after {before}: ";
+                            var want = list.Select((s, i) => $"{s.Number:X2} #{before + i}").Order();
+                            var (cpu, _) = Load(rom, list, before, vertical, mode, levelLoad);
+                            Assert.Equal(at + string.Join(", ", want), at + string.Join(", ", Spawned(cpu).Order()));
+                        }
+                        for (int i = 0; i < ExtraBytes.Length; i++) { Holds((0x20 + i, 2)); Holds((0x20 + i, 3)); }
+                        foreach (int shooter in Shooters) { Holds((shooter, 2)); Holds((shooter, 3)); }
+                        Holds((0xC9, 0));                                      // SMW's own, no extra bytes
+                        Holds((0x0D, 0));
+                        Holds((0x24, 2), (0xC7, 2), (0x21, 2), (0x23, 2));
+                    }
+        // The goal tape's record: Lunar Magic's work for it ($01839C) still runs, then the next record.
+        var (goal, ranTape) = Load(rom, [(GoalTape, 0), (Goomba, 0)], 0, vertical: false, mode: 0, levelLoad: false);
+        Assert.Equal(["0F #1", "7B #0"], Spawned(goal).Order());
+        Assert.Equal(lm, ranTape);
+    }
+
+    /// <summary>Every sprite and shooter a load left: its number and the index of its record.</summary>
+    private static List<string> Spawned(Cpu65816 cpu)
+    {
+        var all = new List<string>();
+        for (int i = 0; i < cpu.SpriteSlots; i++)
+            if (cpu.Sprite(0x14C8, i) != 0)
+                all.Add($"{((Own(cpu, 0xAB10, 0x6040, i) & 8) != 0 ? Own(cpu, 0xAB9E, 0x6083, i) : cpu.Sprite(0x9E, i)):X2} #{cpu.Sprite(0x161A, i)}");
+        for (int i = 0; i < 8; i++)
+            if (cpu.At(0x7E1783 + i) is > 0 and var v) all.Add($"{ShooterNumber(v):X2} #{cpu.At(0x7E17B3 + i)}");
+        return all;
+    }
+
+    /// <summary>The number in a shooter's $1783: SMW's from C9 as 1, a custom one's from C0 as 81 (C1 with
+    /// the extra bit).</summary>
+    private static int ShooterNumber(int v) => v < 0x80 ? v + 0xC8 : (v & 0x3F) + 0xBF;
+
+    /// <summary>
+    /// The ROM's loader over <paramref name="before"/> Goombas of another column and then
+    /// <paramref name="list"/> in <see cref="Column"/>: one scrolling step ($02A7FC), or a level load's
+    /// pass over every column round the screen ($02AC5C). Also whether the goal tape's $01839C ran.
+    /// </summary>
+    private static (Cpu65816 Cpu, bool Tape) Load(Rom rom, List<(int Number, int Extra)> list, int before, bool vertical, int mode, bool levelLoad)
+    {
+        var cpu = new Cpu65816(rom);
+        cpu.RunAsSa1Cpu();
+        var bytes = new List<byte> { 0 };                                      // the header
+        void Record(int first, int column, int number, int extra)
+        {
+            bytes.AddRange([(byte)(first | extra << 2), (byte)column, (byte)number]);
+            int length = rom.SpriteEntrySize(extra, number) - 3;
+            for (int i = 0; i < length; i++) bytes.Add(i % 3 == 0 ? (byte)0x80 : i % 3 == 1 ? (byte)Column : (byte)0x0D);
+        }
+        // Another column of the same screen, or for a level load, which passes those too, of screen 1.
+        for (int i = 0; i < before; i++) Record(0x50, levelLoad ? 0x01 : 0x03, Goomba, 0);
+        foreach (var (number, extra) in list) Record(0x80, Column, number, extra);
+        for (int i = 0; i < 0x80; i++) bytes.Add(0xFF);
+        bytes.CopyTo(cpu.Ram7F, 0x0100);
+        cpu.At(0x7E00CE) = 0x00; cpu.At(0x7E00CF) = 0x01; cpu.At(0x7E00D0) = 0x7F;
+
+        int axis = vertical ? 0x7E001C : 0x7E001A;
+        cpu.At(axis + 1) = Camera >> 8;
+        cpu.At(0x7E005B) = (byte)(vertical ? 1 : 0);
+        cpu.At(0x7E0BF4) = (byte)mode;
+        cpu.At(0x7E13D7) = 0xB0; cpu.At(0x7E13D8) = 0x01;
+        cpu.PresetDbr(0x02);
+        if (rom.ReadByte(0x02ACA4) == 0x22) cpu.CallLong(rom.ReadValue(0x02ACA5, 3), 400_000);   // LM's sprite init, as a level load runs it
+        cpu.PresetP(0x30);
+        cpu.At(0x7E0055) = 2;                                                  // scrolling right: the column at the camera + $120
+        bool tape = false;
+        cpu.EachStep = () => tape |= (cpu.RecentPcs.LastOrDefault() & 0x7FFFFF) == 0x01839C;
+        if (list[0].Number != GoalTape) cpu.EachStep = null;
+        cpu.CallNear(levelLoad ? 0x02AC5C : 0x02A7FC, 2_000_000);
+        return (cpu, tape);
+    }
+
+    // ---- The shooter loop ----
+
+    [AsarRomFact]
+    public void shooters_run_as_smws_loop_runs_them_on_lorom() => ShootersRun(sa1: false);
+
+    [Sa1BuildFact]
+    public void shooters_run_as_smws_loop_runs_them_on_sa1() => ShootersRun(sa1: true);
+
+    /// <summary>SMW's Bullet Bill (1) and Torpedo Ted (2) shooters leave what the same ROM without the
+    /// driver leaves: the timer, the shot and its sound. A custom one runs its MAIN every frame, its
+    /// timer counted down every other frame.</summary>
+    private void ShootersRun(bool sa1)
+    {
+        var rom = Build(sa1);
+        var stock = Rom.Load(sa1 ? ReferenceRoms.Sa1LevelSave : ReferenceRoms.Vanilla);
+        foreach (int timer in (int[])[0, 1, 9])
+            foreach (int frame in (int[])[6, 7])
+            {
+                foreach (int kind in (int[])[1, 2])
+                {
+                    var (want, _) = RunShooter(stock, kind, timer, frame);
+                    var (got, mains) = RunShooter(rom, kind, timer, frame);
+                    Assert.Empty(mains);
+                    Assert.Equal($"{kind} {timer} {frame}: {Left(want)}", $"{kind} {timer} {frame}: {Left(got)}");
+                    Assert.Equal(timer - (timer == 0 ? 0 : frame & 1) == 0, Left(got).Contains("sprite"));   // on screen: it fires when due
+                }
+                var (cpu, ran) = RunShooter(rom, 0x81, timer, frame);
+                Assert.Equal([0xC0], ran);
+                Assert.Equal(timer == 0 ? 0 : timer - (frame & 1), cpu.At(0x7E17AB + 2));
+            }
+    }
+
+    /// <summary>The loop once, with shooter <paramref name="value"/> ($1783) in slot 2, on screen and
+    /// away from the player; and the custom shooters whose MAIN ran.</summary>
+    private static (Cpu65816 Cpu, List<int> Mains) RunShooter(Rom rom, int value, int timer, int frame)
+    {
+        var cpu = new Cpu65816(rom);
+        cpu.RunAsSa1Cpu();
+        cpu.At(0x7E0013) = (byte)frame;
+        cpu.At(0x7E0094) = 0x10;
+        cpu.At(0x7E1783 + 2) = (byte)value;
+        cpu.At(0x7E178B + 2) = 0x60;
+        cpu.At(0x7E179B + 2) = 0x80;
+        cpu.At(0x7E17AB + 2) = (byte)timer;
+        return (cpu, Mains(rom, cpu, ShooterLoop, Shooters));
+    }
+
+    /// <summary>What a shooter left: its timer, the sound, and the sprites.</summary>
+    private static string Left(Cpu65816 cpu)
+        => $"timer {cpu.At(0x7E17AB + 2)} sound {cpu.At(0x7E1DFC)}" + string.Concat(Enumerable.Range(0, cpu.SpriteSlots)
+            .Where(i => cpu.Sprite(0x14C8, i) != 0)
+            .Select(i => $", sprite {cpu.Sprite(0x9E, i):X2} at {cpu.Sprite(0xE4, i):X2} {cpu.Sprite(0xD8, i):X2}"));
+
+    // ---- What a shooter's and a generator's MAIN reads ----
+
+    [AsarRomFact]
+    public void shooters_and_generators_keep_their_extra_bit_and_number_on_lorom() => NumbersKept(Build(sa1: false));
+
+    [Sa1BuildFact]
+    public void shooters_and_generators_keep_their_extra_bit_and_number_on_sa1() => NumbersKept(Build(sa1: true));
+
+    /// <summary>Placed through the loader: $1783 and $18B9 get bit 7, the extra bit in bit 6 and the number
+    /// from 1, and the MAIN that then runs is that number's. SMW's own stay SMW's.</summary>
+    private static void NumbersKept(Rom rom)
+    {
+        foreach (int number in Shooters.Concat(Generators))
+            foreach (int extra in (int[])[2, 3])
+            {
+                bool shooter = number < 0xD0;
+                var (cpu, _) = Load(rom, [(number, extra)], 0, vertical: false, mode: 0, levelLoad: false);
+                int kept = shooter ? Enumerable.Range(0, 8).Max(i => cpu.At(0x7E1783 + i)) : cpu.At(0x7E18B9);
+                int want = (extra == 3 ? 0xC0 : 0x80) | number - (shooter ? 0xBF : 0xCF);
+                Assert.Equal($"{number:X2} extra bits {extra}: {want:X2}", $"{number:X2} extra bits {extra}: {kept:X2}");
+                Assert.Equal([number], Mains(rom, cpu, shooter ? ShooterLoop : GeneratorRun, [.. Shooters, .. Generators]));
+            }
+        foreach (var (number, at, want) in new[] { (0xC9, 0x7E1783 + 7, 1), (0xCA, 0x7E1783 + 7, 2), (0xCB, 0x7E18B9, 1), (0xD9, 0x7E18B9, 0x0F) })
+            Assert.Equal(want, Load(rom, [(number, 0)], 0, vertical: false, mode: 0, levelLoad: false).Cpu.At(at));
+    }
+
+    // ---- Shared ----
+
+    /// <summary>A byte of the driver's own per-slot tables (defines.asm), by its LoROM $7F or SA-1 address.</summary>
+    private static int Own(Cpu65816 cpu, int lorom, int onSa1, int slot)
+        => cpu.Bwram.Length > 0 ? cpu.Bus(0, onSa1 + slot) : cpu.Ram7F[lorom + slot];
+
+    /// <summary>Call <paramref name="entry"/> as SMW does in bank 02, the stack coming back as it was;
+    /// the numbers among <paramref name="numbers"/> whose MAIN ran, in order.</summary>
+    private static List<int> Mains(Rom rom, Cpu65816 cpu, int entry, int[] numbers)
+    {
+        int table = rom.ReadValue(0x02FFEE, 3);
+        var marks = rom.ReadValue(0x02FFE2, 4) == 0x44535453                         // "STSD": the driver is in
+            ? numbers.ToDictionary(n => rom.ReadValue(table + n * 0x10 + 11, 3) & 0x7FFFFF) : [];
+        var ran = new List<int>();
+        cpu.EachStep = () => { if (marks.TryGetValue(cpu.RecentPcs.LastOrDefault() & 0x7FFFFF, out int n)) ran.Add(n); };
+        cpu.PresetDbr(0x02);
+        cpu.PresetP(0x30);
+        int sp = cpu.Registers.SP;
+        cpu.CallNear(entry, 200_000);
+        Assert.Equal(sp, cpu.Registers.SP);
+        cpu.EachStep = null;
+        return ran;
+    }
+
+    private static void AddSprites(ProjectFile d)
+    {
+        for (int i = 0; i < ExtraBytes.Length; i++) Add(d, "sprite", 0x20 + i, ExtraBytes[i], 12 - ExtraBytes[i]);
+        foreach (int n in Shooters) Add(d, "shooter", n, extraBytes: n & 7, extraBytesSet: 2);
+        foreach (int n in Generators) Add(d, "generator", n, extraBytes: 1);
+    }
+
+    /// <summary>A custom sprite of its own in slot <paramref name="n"/>, with code that only returns.</summary>
+    private static void Add(ProjectFile d, string kind, int n, int extraBytes = 0, int extraBytesSet = 0)
+    {
+        var config = new PixiConfig { Type = kind == "sprite" ? 1 : 2, ActLike = 0x36, AsmFile = $"s{n:X2}.asm", ExtraBytes = extraBytes, ExtraBytesSet = extraBytesSet };
+        d.Sprites[$"s{n:X2}"] = new() { Kind = kind, Config = config.ToJson(), Source = "print \"INIT \",pc\n    NOP\n    RTL\nprint \"MAIN \",pc\n    NOP\n    RTL\n" };
+        d.SpriteSlots[$"{n:X2}"] = $"s{n:X2}";
+    }
+
+    private Rom Build(bool sa1)
+    {
+        var pack = BuiltinPatches.Sa1;
+        if (sa1) Assert.True(TestConfigDir.SeedSa1());
+        var (status, rom) = SpriteInsertTests.Build(dir, more: (d, _, _) =>
+        {
+            AddSprites(d);
+            if (sa1) d.BuiltinPatches.Add(new() { Id = pack.Id, Version = pack.Version, Sha256 = pack.Sha256 });
+        });
+        Assert.True(rom is not null, status);
+        Assert.DoesNotContain("also writes", status);
+        Assert.Equal(sa1, rom!.Map is Sa1Map);
+        return rom;
+    }
+}

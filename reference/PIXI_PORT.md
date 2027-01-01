@@ -112,11 +112,13 @@ Each phase ends shippable.
   number × 16 (`EntryOf`). With any per-level sprite, B0-BF records are 4 extra bytes in every
   level, as PIXI has them: the size table is per number, not per level. Custom shooters and
   generators branch off at `$02A866`, SMW's first test of the number, before it would read
-  D0-D9 as its own generators or DA-DF as shells: a shooter keeps its number (C0-CF) in `$1783`
+  D0-D9 as its own generators or DA-DF as shells: a shooter keeps its number in `$1783`
+  (bit 7, the extra bit in bit 6, and the number from C0 as 1; the plain C0-CF until 2026-12-31)
   where SMW's are 1-2, and runs from `$02B395` with its timer counted down as SMW's are (PIXI's
-  shooters test and set it, never count it); a generator keeps D0-DF in `$18B9` where SMW's are
+  shooters test and set it, never count it); a generator keeps its own, from D0 as 1, the same way in `$18B9` where SMW's are
   1-F, and runs from `$02AFFE` unless sprites are frozen. `$02B3AB` could not be the shooter
-  hook: the `JSL $0086DF` after it reads its own return address as the table.
+  hook: the `JSL $0086DF` after it reads its own return address as the table. (Corrected
+  2026-12-31: the driver hooked `$02B3AB` all the same, and the game hung at SMW's own shooters.)
   Measured in Mesen, 3/3 each, on level 105: level 105's own B0 ran where a global B0 also
   exists; a custom shooter C0 and a generator D0 each ran MAIN 60 times in 60 frames.
 - Global sprites, first pass:
@@ -127,6 +129,10 @@ Each phase ends shippable.
     then a BPL that rebases `$CE` past `$80`), fixed at 3 bytes — nothing in the game read the
     size table before the driver. Ours steps by the table and chains to LM's code past those
     three bytes (or to `$02A82E` on SMW's own loader).
+    A record that spawned does not go through it: the sprite and shooter spawns step 3 bytes
+    themselves, to `$02A9DA` and `$02ABEE` (`INX : JMP $A82E`; the pack's own JML on SA-1). Since
+    2026-12-31 the driver hooks both and steps from there too; before, a spawned record's extra
+    bytes were read as the next records. Lunar Magic's goal tape work comes back to `$02A9DA`.
   - `$02A94B`/`$02A963` store `byte0 AND #$0D` into a position-high byte (`$14E0` vertical,
     `$14D4` from LM's horizontal path, whose caller then ANDs A with 1): the extra bits would
     land in the position. Ours keeps bit 0 there and the extra bits in `!extra_bits`.
@@ -194,9 +200,12 @@ Each phase ends shippable.
 - **Status entry points (2026-10-19): done.** A sprite may print `CARRIABLE` (status 09),
   `KICKED` (0A), `CARRIED` (0B), `MOUTH` (07) and `GOAL` (0C), as PIXI's README has them; the
   printed code then runs in that status in place of SMW's, entered with the data bank set to its
-  own, and a status it does not print runs SMW's code as before. The second extra property
-  byte still overrides: bit 7 runs MAIN instead, bit 6 runs MAIN first (then the sprite's entry
-  or SMW's). The pointers are a `StatusTable` of our own, laid out as the sprite table (five
+  own. A status it does not print runs SMW's code, and then, in the same frame, MAIN in status
+  09 and up, or in 02-07 when the second extra property byte's bit 6 is set. Its bit 7 runs MAIN
+  alone, in place of both. MAIN is entered with X = the slot and A = the status its turn began
+  with (INIT with A = 01), whatever SMW's code left. (Corrected 2026-12-31: MAIN did not run in
+  09 and up, bit 6 ran it before SMW's code or the entry, and A was the code's bank.) The
+  pointers are a `StatusTable` of our own, laid out as the sprite table (five
   longs and a pad byte per entry, per-level blocks included) so `EntryOf` finds both; the
   `STSD` header's status pointer stays `$FFFFFF`, since a tool reading it would expect PIXI's
   layout. Measured in Mesen on level 105, 3/3: a sprite whose INIT sets status 09 ran

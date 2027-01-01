@@ -187,7 +187,7 @@ public class SpriteInsertTests : IDisposable
 
     /// <summary>The driver's StatusTable, found as LevelBlocks is: the operand of CallStatus's
     /// `ADC $00 : TAX : SEP #$20 : LDA StatusTable+2,x`.</summary>
-    private static int StatusTableOf(Rom r)
+    internal static int StatusTableOf(Rom r)
     {
         byte[] pattern = [0x65, 0x00, 0xAA, 0xE2, 0x20, 0xBF];
         int at = r.Data.AsSpan().IndexOf(pattern);
