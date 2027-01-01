@@ -437,7 +437,7 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.Equal(expected, string.Join(" ", events.Select(e => $"{e.Name}{Math.Round((e.Cycle - start) / tc + 0.2)}")));
     }
 
-    /// <summary>What voice 0 does in 100 ticks: key-ons and key-offs by tick, and each new pitch and gain.</summary>
+    /// <summary>What voice 0 does in 100 ticks: key-ons and key-offs by tick, and each new pitch (with its tick when no key-on has it) and gain.</summary>
     private static string Steps(SpcTrace t)
     {
         double tc = TickCycles(40);
@@ -449,8 +449,9 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
             bool Now(long cycle) => Math.Round((cycle - start) / tc + 0.2) == k;
             long mid = start + (long)((k + 0.5) * tc);
             if (k > 0 && t.KeyOffs.Any(o => (o.Mask & 1) != 0 && Now(o.Cycle))) steps.Add($"off{k}");
-            if (t.KeyOns.Any(o => o.Voice == 0 && Now(o.Cycle))) steps.Add($"on{k}");
-            if (t.PitchAt(0, mid) != pitch) steps.Add($"p{pitch = t.PitchAt(0, mid):X}");
+            bool on = t.KeyOns.Any(o => o.Voice == 0 && Now(o.Cycle));
+            if (on) steps.Add($"on{k}");
+            if (t.PitchAt(0, mid) != pitch) steps.Add($"p{pitch = t.PitchAt(0, mid):X}{(on ? "" : $"@{k}")}");
             if (t.At(7, mid) != gain) steps.Add($"g{gain = t.At(7, mid):X}");
         }
         return string.Join(" ", steps);
@@ -465,8 +466,8 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
     [InlineData("$FB $80 $0C $03 c=20 d4 e4", "on0 pEEE gB8 off10 on12 pC8A off18 off19 on20 p10C2 off30 on32 pE16 off42 on44 p10C2 off54 on56 pE16 off66 off67 on68 p12CC off78 on80 pFD2 off90 on92 p12CC")]   // a trill goes on over the next note
     [InlineData("$FB $81 $0C $01 c4 d4 e4", "on0 pD4A gB8 off10 on12 pE16 off22 on24 pEEE off34 on36 pFD2 off46 off47 on48 pE16 off94 off95 on96 pFD2")]   // a glissando ends at it
     [InlineData("$FB $02 $0C $04 $07 c4 @22 c4 $FB $80 $0C $03 @22 c4", "on0 pFD2 gB8 off10 on12 p12CC off22 on24 pFD2 off34 on36 p12CC off46 off47 on48 p1275 g40 off58 on60 p15EE off70 on72 p1275 off82 on84 p15EE off94 off95 on96 pEA1")]   // a drum is as far off as the step before it, or not at all after a new $FB
-    [InlineData("$F4 $01 $FB $02 $0C $04 $07 c4 r4 d4", "on0 pFD2 gB8 p12CC pFD2 p12CC off48 on48 pFD2 p12CC pFD2 p12CC p11BE")]   // only the pitch moves under legato
-    [InlineData("$FC $10 $B3 c4 $F4 $01 $FB $02 $0C $04 $07 ^4 d4", "on0 pC8A gB8 off57 on59 p12CC pFD2 p12CC pFD2 p11BE")]   // which a step can begin, ending the releases
+    [InlineData("$F4 $01 $FB $02 $0C $04 $07 c4 r4 d4", "on0 pFD2 gB8 p12CC@12 pFD2@24 p12CC@36 off48 on48 pFD2 p12CC@60 pFD2@72 p12CC@84 p11BE@96")]   // only the pitch moves under legato
+    [InlineData("$FC $10 $B3 c4 $F4 $01 $FB $02 $0C $04 $07 ^4 d4", "on0 pC8A gB8 off57 on59 p12CC pFD2@71 p12CC@83 pFD2@95 p11BE@96")]   // which a step can begin, ending the releases
     [InlineData("$F4 $02 $FB $02 $0C $04 $07 c4 d4", "on0 pFD2 gB8 off11 on12 p12CC off23 on24 pFD2 off35 on36 p12CC off47 on48 p11BE off59 on60 p151E off71 on72 p11BE off83 on84 p151E off95 on96 pFD2")]   // light staccato
     [InlineData("c4 $FB $02 $0C $04 $07 ^8 $FB $00 $00 ^8 d4", "on0 pC8A gB8 off57 on59 p12CC off69 on71 pFD2 off94 off95 on96 pE16")]   // off again: the pitch stays
     [InlineData("$FA $05 $B3 $FB $02 $0C $04 $07 c4 r4 d4", "on0 pFD2 gB8 off10 on12 p12CC off22 on24 pFD2 off34 on36 p12CC off46 gB3 on48 pFD2 gB8 off58 on60 p12CC off70 on72 pFD2 off82 on84 p12CC off94 gB3 on96 p11BE gB8")]   // $FA $05 puts the envelope back at each key-on, a step's too
@@ -494,6 +495,8 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
         Assert.Equal([0x191A, 0x12CC], Pitches("$FB $02 $18 $84 $07 c2 $DD $00 $08 $B0 d4", 12.5, 30.5));   // $84 is +4 as well
         Assert.Equal([0x03F0], Pitches("$FA $02 $0C $EC $00 $06 $05 o1 c4 $DD $00 $08 $90 d4", 20.5));       // a note under the lowest, until transposed
         Assert.Equal([0x5478], Pitches("o1 c4 $DD $00 $08 $C5 d4", 20.5));                                   // all the way up is no wrap
+        Assert.Equal([0x5478], Pitches("$FB $02 $18 $84 $07 o1 c4 $DD $00 $08 $C5 d4", 20.5));               // from a step either
+        Assert.Equal([0x018C], Pitches("$FB $02 $18 $84 $07 o6 c4 $DD $00 $08 $80 d4", 20.5));               // nor all the way down
         Assert.Equal([0x0FD2, 0x12CC, 0x0FD2], Pitches("$DE $18 $10 $40 $F4 $01 $FB $02 $0C $04 $07 c2 d4", 11.5, 23.5, 35.5));   // never past the delay, held notes too
         var attack = Pitches("$EC $00 $06 $05 $FB $02 $0C $04 $07 c2 d4", 7.5, 12.5, 19.5);
         Assert.Equal([0x0FD2, 0x12CC], new[] { attack[0], attack[2] });
@@ -524,6 +527,15 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
     [InlineData("@0 v200 (!1, -1, =0) c4 @22 c4 d4", "on0 pC8A gB8 off9 on11 off21 on23 off33 on35 off45 off46 off47 on47 on48 pEA1 g40 off57 on59 off69 on71 off81 on83 off93 off94 off95 on95 on96 p106F")]   // a drum
     public void remote_code_can_start_an_arpeggio(string body, string expected)
         => Assert.Equal(expected, Steps(PlayOurs("#amk 2\n(!1)[$FB $02 $0C $04 $07]\n#0 t40 $FB $00 $00 " + body, 3)));
+
+    /// <summary>$FC's events and releases through the steps of $FB, as in the SPCs AddmusicK makes of these songs.</summary>
+    [AsarTheory]
+    [InlineData("(!2, 2, =10) $FB $02 $0C $04 $07 c4 d8 e8", "on0 pFD2 gB8 off10 on12 p12CC off22 on24 pFD2 off34 on36 p12CC gB3 off46 off47 on48 p11BE off58 on60 p151E off70 off71 on72 p13EC off82 on84 p17B2 off94 off95 on96 pFD2 gB8")]   // event 2 keeps its count
+    [InlineData("(!2, 3) $FB $02 $0C $04 $07 c8 r4 d8", "on0 pFD2 gB8 off10 on12 p12CC off22 gB3 on24 pFD2 off34 on36 p12CC off46 on48 pFD2 off58 on60 p12CC off70 on72 p11BE off82 on84 p151E off94 on96 pFD2 gB8")]   // a rest stepped through is a note to event 3
+    [InlineData("(!2, 2, =10) $FB $02 $18 $04 $07 c8 (!1, -1) ^4 d4", "on0 pFD2 gB8 off22 on24 p12CC on48 pFD2 gB3 off70 off71 on72 p11BE on96 p151E")]   // legato that a step turns on and the next off: what is due then runs
+    [InlineData("(!2, 2, =10) $FB $02 $18 $04 $07 $F4 $01 c8 (!1, -1) ^4 d4", "on0 pFD2 gB8 on24 p12CC off46 on48 pFD2 on72 p11BE off94 on96 p151E")]
+    public void remote_code_and_releases_run_through_steps(string body, string expected)
+        => Assert.Equal(expected, Steps(PlayOurs("#amk 2\n(!1)[$F4 $01]\n(!2)[$FA $01 $B3]\n#0 t40 @0 v200 " + body, 3)));
 
     /// <summary>AddmusicK 1.0.9's patches, from its readme: no steps in a rest, and a glissando for one note only.</summary>
     [AsarTheory]
@@ -560,6 +572,24 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
         double tc = TickCycles(40);
         var t = PlayOurs("#amk 2\n(!1)[$F6 $0C $40]\n#0 t40 (!1, 2, =10) c4 / c=8 c=8 c1\n#1 c4 / c1", 7);
         Assert.Equal([37], t.Global.Where(w => w.Reg == 0x0C && w.Value == 0x40 && w.Cycle > t.KeyOns[0].Cycle).Select(w => (int)Math.Round((w.Cycle - t.KeyOns[0].Cycle) / tc + 0.2)));
+    }
+
+    /// <summary>The channel that ends the phrase ends the tick for those after it; those before it have read on. Ticks and pitches are AddmusicK's.</summary>
+    [AsarFact]
+    public void a_phrase_ends_for_the_channels_after_the_one_that_ends_it()
+    {
+        double tc = TickCycles(40);
+        int[] Read(int voice, string body)
+        {
+            var t = PlayOurs("#amk 1\n" + body, 5);
+            long at = t.KeyOns[0].Cycle + (long)(110 * tc);           // the second time round, in the tie
+            return [t.PitchAt(voice, at), t.At(voice * 16 + 7, at)];
+        }
+        Assert.Equal([0x0C8A, 0xB8], Read(1, "#0 t40 c4 / c4\n#1 c4 / ^4 @22 c4"));
+        Assert.Equal([0x0EA1, 0x40], Read(0, "#0 t40 c4 / ^4 @22 c4\n#1 c4 / c4"));
+        var steps = PlayOurs("#amk 1\n#0 t40 c4 / c4\n#1 $FB $02 $0C $04 $07 c2 / r2", 4);
+        Assert.Equal([0, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120], steps.KeyOns.Where(k => k.Voice == 1)
+            .Select(k => (int)Math.Round((k.Cycle - steps.KeyOns[0].Cycle) / tc)).Where(k => k <= 120));
     }
 
     [AsarFact]

@@ -661,6 +661,8 @@ SongTick:
     beq .skip
     mov !cur,x
     call ChannelTick
+    mov a,!active                       ; the channel that ends the phrase ends the tick for those after it: they read nothing
+    beq .ended                          ; more of this phrase, and start the next one on this tick (measured)
     mov x,!cur
     mov a,!c_act+x
     beq .skip
@@ -674,9 +676,9 @@ SongTick:
     inc x
     cmp x,#$08
     bne .chan
-    mov a,!active
-    bne .flush
-    mov !konMask,a                      ; a channel ended this tick: notes the others began are dropped with the phrase
+    bra .flush
+.ended:
+    mov !konMask,a                      ; notes the channels before it began are dropped with the phrase
 .flush:
     call FlushDsp
     mov a,!syncOn                       ; $F4 $05: one more tick, told to the main CPU (after the channels, from the next tick)
@@ -1122,15 +1124,8 @@ ReadData:
     ret                                 ; the end of remote code
 +   jmp EndOfData
 
-; A note is released ((length x fraction) >> 8) ticks in, and again two ticks before it ends; while legato holds it, neither.
+; A note is released ((length x fraction) >> 8) ticks in, and again two ticks before it ends: neither if legato holds it then.
 ArmKeyOff:
-    mov a,!c_legato+x
-    bpl +
-    mov a,#$00
-    mov !c_koff+x,a
-    mov !c_koff2+x,a
-    ret
-+
     mov a,!c_qd+x
     mov y,a
     mov a,QTable+y
@@ -1213,7 +1208,7 @@ NoteOn:
 .step:
     call TrillStep
 .set:
-    mov !c_arpOff+x,a
+    call SetArpOff
     mov a,!c_arpLen+x
     mov !c_arpWait+x,a
     mov a,!c_arpNote+x
@@ -1618,12 +1613,6 @@ ReadBend:                               ; after a note or its tie, without reset
     sbc a,!c_note+x
     setc
     sbc a,!c_arpOff+x
-    cmp a,#$48                          ; further than the notes reach either way: the sum had wrapped, as NoteValue's does
-    bcc +
-    cmp a,#$B9
-    bcs +
-    eor a,#$80
-+   cmp a,#$00                          ; (its sign, for SetBendStep)
     ; fall into SetBendStep
 
 SetBendStep:                            ; A = signed semitones to bend by, X = channel; the delay and length are set
@@ -2148,9 +2137,17 @@ ArpStep:                                ; X = channel
 .other:
     call TrillStep
 .set:
-    mov !c_arpOff+x,a
+    call SetArpOff
     mov a,!c_arpNote+x
     jmp PlayNote
+
+SetArpOff:                              ; A = the step's offset, of which seven bits count ($84 is +4): kept signed, for bends from the step
+    and a,#$7F
+    cmp a,#$40
+    bcc +
+    or a,#$80
++   mov !c_arpOff+x,a
+    ret
 
 TrillStep:                              ; A = the trill's or glissando's next offset
     mov a,!c_arpIdx+x

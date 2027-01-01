@@ -32,8 +32,9 @@ every instruction group and the timer counter's overflow agree to the cycle.
   **ticks per second = 500/256 × (T+1)**. A quarter note is 48 ticks. With no `t`, the tempo is **53**.
 - Effects (vibrato, bends, pan fades, tremolo) move every *timer* tick, the time into the note being song ticks plus the
   accumulator's fraction. Bends, tremolo and pan fades run one timer tick (or tick) ahead, as measured.
-- The first channel to reach the end of its data ends the phrase for every channel; notes others started that tick are
-  dropped, and the next phrase starts on the same tick. A new phrase keeps each channel's instrument, volume, pan and `q`.
+- The first channel to reach the end of its data ends the phrase for every channel, and the next phrase starts on the same
+  tick. The channels after it read nothing more of the old phrase. Those before it have: the notes they started are dropped,
+  but the pitch, volume and instrument stay, as a tie at the start of the next phrase shows. A new phrase keeps each channel's instrument, volume, pan and `q`.
 
 ## Notes
 
@@ -62,7 +63,8 @@ every instruction group and the timer counter's overflow agree to the cycle.
   - A drum plays as far off as the step before it, or not at all after a new `$FB`. Steps after it are of the last note written.
   - `$DD` bends from the step that sounds to the target written.
   - 1.0.9's patches (from its readme, not measured): bit 0 no steps in rests, bit 6 a glissando for one note only.
-  - Not matched: a glissando past the top note plays at pitch 0 here; AddmusicK goes on up.
+  - Not matched: a glissando past the top note plays at pitch 0 here; AddmusicK goes on up. AddmusicK 1.0.5 plays wrong trill
+    and glissando intervals on every channel but #0 (its changelog has the fix, later); here all channels play as #0 does.
 - **Legato** (`$F4 $01`): no release while a legato note is held; a rest ends that and has its own two.
 - **Pitch:** the top octave from a 12-entry table (`085F ... 0FCD`, then `10BE`), a fraction of a semitone interpolating
   between neighbours there (truncated), each octave below half the one above, then × the instrument's tuning
