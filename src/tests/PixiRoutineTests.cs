@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -558,6 +559,34 @@ public class PixiRoutineTests(ITestOutputHelper log)
         }
     }
 
+    [AsarRomFact]
+    public void lose_yoshi_sets_only_yoshis_slot_on_lorom() => LoseYoshi(Rom.Load(TestRom.RealRomPath));
+
+    [AsarRomFact]
+    public void lose_yoshi_sets_only_yoshis_slot_on_sa1() => LoseYoshi(Rom.Load(ReferenceRoms.Sa1LevelSave));
+
+    /// <summary>Yoshi runs off ($C2 = 2) at his own speed, and no other byte of any sprite table changes.</summary>
+    private static void LoseYoshi(Rom rom)
+    {
+        var at = Routines(rom);
+        for (int yoshi = 0; yoshi < (rom.Map is Sa1Map ? 22 : 12); yoshi++)
+        {
+            var cpu = Ready(rom);
+            Dictionary<(int Table, int Slot), byte> Tables() => MovedTables().Where(t => t < 0x2000 && t != 0x1938).SelectMany(t => Enumerable.Range(0, cpu.SpriteSlots).Select(i => (t, i)))
+                                                                             .ToDictionary(k => k, k => cpu.Sprite(k.t, k.i));
+            foreach (var (table, slot) in Tables().Keys) cpu.Sprite(table, slot) = (byte)(0x40 + slot);
+            cpu.Sprite(0x157C, yoshi) = 1;                                       // facing left
+            cpu.At(0x7E187A) = 1;
+            cpu.At(0x7E18E2) = (byte)(yoshi + 1);
+            var want = Tables();
+            foreach (var (table, v) in new[] { (0x163E, 0x10), (0xC2, 2), (0xB6, 0xF0), (0x1594, 0), (0x151C, 0) }) want[(table, yoshi)] = (byte)v;
+            cpu.CallLong(at["LoseYoshi"], 200_000, anyBank: true);
+            Assert.Equal(0, cpu.At(0x7E187A));
+            Assert.Empty(Tables().Where(g => g.Value != want[g.Key])
+                                 .Select(g => $"Yoshi in {yoshi:X2}: ${g.Key.Table:X4},{g.Key.Slot:X2} is {g.Value:X2}, not {want[g.Key]:X2}"));
+        }
+    }
+
     private static Dictionary<string, int> Routines(Rom rom)
     {
         if (rom.Map is not Sa1Map) rom.ExpandTo(0x100000);
@@ -574,6 +603,28 @@ public class PixiRoutineTests(ITestOutputHelper log)
         cpu.PresetP(0x30);
         return cpu;
     }
+
+    /// <summary>A sprite table written as its address is right on LoROM only: the pack moves it, and a routine
+    /// that does not go by its name (<c>!C2</c>, not <c>$C2</c>) works on another table there.</summary>
+    [Fact]
+    public void no_routine_addresses_a_table_the_pack_moves_raw()
+    {
+        var tables = MovedTables();
+        Assert.Contains(0xC2, tables);
+        var raw = from file in SpriteInsert.BuiltinRoutines()
+                  from line in file.Value.Split('\n').Select((text, i) => (Code: text.Split(';')[0], No: i + 1))
+                  from Match m in Regex.Matches(line.Code, @"(?<![#\w$])\$(?:7E(?=\w{4}))?([0-9A-Fa-f]+)")
+                  let address = Convert.ToInt32(m.Groups[1].Value, 16)
+                  where !Regex.IsMatch(line.Code, @"\bd[bwl]\b") && tables.Any(t => address >= t && address < t + 12)
+                  select $"{file.Key}, line {line.No}: {line.Code.Trim()}";
+        Assert.Equal("", string.Join("\n", raw));
+    }
+
+    /// <summary>The tables the driver's defines name by their LoROM address (<c>!C2 = !sprite_misc_c2</c>): one byte
+    /// a slot, but for $1938, one a record.</summary>
+    private static List<int> MovedTables()
+        => [.. Regex.Matches(SpriteInsert.Driver("defines.asm"), @"^!([0-9A-F]+) = !", RegexOptions.Multiline)
+                    .Select(m => Convert.ToInt32(m.Groups[1].Value, 16)).Distinct()];
 
     private sealed record Exit(int A, int X, int Y, int P, int SP, int DBR, int PBR, byte[] Ram7E, byte[] Ram7F, string? Error, string Entry);
 

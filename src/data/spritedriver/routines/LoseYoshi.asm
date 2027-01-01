@@ -15,7 +15,7 @@
     LDA #$13
     STA $1DFC|!addr
     LDA #$02
-    STA $C2-1,x
+    STA !C2-1,x
     STZ $187A|!addr
     STZ $0DC1|!addr
     LDA #$C0
@@ -26,7 +26,7 @@
     TAX
     LDA.l $02A4B3,x
     PLX
-    STA $B6-1,x
+    STA !B6-1,x
     STZ !1594-1,x
     STZ !151C-1,x
     STZ $18AE|!addr

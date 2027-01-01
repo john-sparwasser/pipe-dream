@@ -356,6 +356,9 @@ Each phase ends shippable.
   (the SA-1's `$2250` there) or, in CircleX/CircleY, the SA-1's signed 16 x 16 for the PPU's; see
   reference/SA1_PORT.md, phase 3. Since 2026-12-31 `%SpawnSprite()` searches all 22 slots there;
   before, from 0B down as on LoROM, so it found none free with 0C-15 empty.
+  `%LoseYoshi()` wrote the raw `$C2` until the same day, which the pack gives to another table: no
+  Yoshi ran off, and another sprite's speed changed. A test now refuses a raw address of any table
+  the defines name in any of the routines.
 - **PIXI 1.40's routines (2026-10-20): done.** The 23 that 1.40 adds (the `Bounce`, `Score`,
   `Smoke`, `SpinningCoin`, `MinorExtended` and cluster routines and the `*Generic` spawns, kept in
   folders there but the same macro names as ours, flat), plus `SpawnMinorExtendedGeneric`, the name
