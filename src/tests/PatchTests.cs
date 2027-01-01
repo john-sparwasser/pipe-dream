@@ -70,7 +70,7 @@ public class PatchTests
     {
         string dir = Directory.CreateTempSubdirectory("pipedream-patch-").FullName;
         Directory.CreateDirectory(Path.Combine(dir, "sub", "deep"));
-        for (char c = 'a'; c <= 'z'; c++) File.WriteAllText(Path.Combine(dir, "sub", $"{c}.bin"), $"{c}");
+        for (char c = 'a'; c <= 'x'; c++) File.WriteAllText(Path.Combine(dir, "sub", $"{c}.bin"), $"{c}");
         File.WriteAllText(Path.Combine(dir, "sub", "x ; y : z.bin"), "!");
         File.WriteAllText(Path.Combine(dir, "sub", "deep", "up.asm"), "incbin \"../../sub/n.bin\"\n");
         foreach (string no in (string[])["no1.bin", "no2.bin", "no3.bin", "no4.bin"]) File.WriteAllText(Path.Combine(dir, no), "no");
@@ -105,7 +105,6 @@ public class PatchTests
             %named(foo)
             !x = part
             .!{x}y incbin sub/x.bin
-            incbin sub/y.bin -> there
             """);
         File.WriteAllText(Path.Combine(dir, "sub", "twice.asm"), "incbin s.bin\n");
         File.WriteAllText(Path.Combine(dir, "sub", "bom.asm"), "incbin t.bin\n", new UTF8Encoding(true));
@@ -113,7 +112,7 @@ public class PatchTests
         var files = PatchInsert.Includes(Path.Combine(dir, "main.asm"), out var missing);
 
         Assert.Empty(missing);
-        Assert.Equal(["a", "b", "bom.asm", "c", "d", "deep/up.asm", "e", "f", "g", "h", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "twice.asm", "u", "v", "w", "x", "x ; y : z", "y"],
+        Assert.Equal(["a", "b", "bom.asm", "c", "d", "deep/up.asm", "e", "f", "g", "h", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "twice.asm", "u", "v", "w", "x", "x ; y : z"],
                      files.Keys.Select(f => f["sub/".Length..].Replace(".bin", "")).Order(StringComparer.Ordinal));
         var rom = TestRom.Create(size: 0x100000);
         var built = PatchInsert.Apply(rom, new() { Name = "main.asm", Source = File.ReadAllText(Path.Combine(dir, "main.asm")), Files = files });
@@ -129,7 +128,7 @@ public class PatchTests
         string dir = Directory.CreateTempSubdirectory("pipedream-patch-").FullName, main = Path.Combine(dir, "main.asm");
         File.WriteAllText(Path.Combine(dir, "a.asm"), "incsrc b.asm\n");
         File.WriteAllText(Path.Combine(dir, "b.asm"), "");
-        File.WriteAllText(main, "incbin a.asm\nincsrc \"/a.asm\"\nincsrc \"/main.asm\"\n");
+        File.WriteAllText(main, "incbin a.asm -> there\nincsrc \"/a.asm\"\nincsrc \"/main.asm\"\n");
         Assert.Equal(["a.asm"], PatchInsert.Includes(main, out var missing).Keys);
         Assert.Equal(["/a.asm", "/main.asm"], missing);
         File.WriteAllText(main, "incbin \"a\0.asm\"\n");                            // no name of a file
