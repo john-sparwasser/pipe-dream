@@ -47,8 +47,19 @@ every instruction group and the timer counter's overflow agree to the cycle.
   - Event 3, instead of the release: at the first release unless a tie follows; at the one two ticks before the end if a rest
     follows (before another note the voice is keyed off there, as ever). That rest does not key off at its start, and a legato
     note sounds on through it. A rest's own releases are ordinary ones. Both on one tick: the later one's rule.
-  - Not matched: in an arpeggio AddmusicK also writes the envelope again at each step, and treats a rest it steps through as
-    a note.
+- **Arpeggio, trill, glissando** (`$FB`): each step plays the last written note again at the step's offset.
+  - A step is a whole key-on: envelope written again, vibrato and tremolo ages from 0, `$EB`/`$EC` again, a `$DD` under way
+    over, `$FC` events -1 and 1 run. On a held legato note only the pitch moves. A rest stepped through counts as a note from
+    there, for event 3. Event 2 keeps its count.
+  - Steps go on through ties, rests and drums. A note starts an arpeggio over, moves a trill on to its other pitch, and ends a
+    glissando, except the first note after the command, which moves it on.
+  - `$FB` works at once: on a note's tick the note is the first step; before a tie, rest or drum the next step is `len - 1`
+    ticks away. A count of 0 stops the steps and leaves the pitch where it is.
+  - Each step is released two ticks before the next (light staccato: one); a step of 1 or 2 ticks is not.
+  - A drum plays as far off as the step before it, or not at all after a new `$FB`. Steps after it are of the last note written.
+  - `$DD` bends from the step that sounds to the target written.
+  - 1.0.9's patches (from its readme, not measured): bit 0 no steps in rests, bit 6 a glissando for one note only.
+  - Not matched: a glissando past the top note plays at pitch 0 here; AddmusicK goes on up.
 - **Legato** (`$F4 $01`): no release while a legato note is held; a rest ends that and has its own two.
 - **Pitch:** the top octave from a 12-entry table (`085F ... 0FCD`, then `10BE`), a fraction of a semitone interpolating
   between neighbours there (truncated), each octave below half the one above, then × the instrument's tuning
@@ -100,5 +111,5 @@ every instruction group and the timer counter's overflow agree to the cycle.
 ## Still to do
 
 `$F4 $01` legato, `$02` light staccato, `$08` velocity table, `$00`/`$06` Yoshi drums, `$05` sync, `$07` tempo hike; `$F6`
-DSP write; `$F8` noise; `$FA $00` pitch modulation; `$FB` arpeggio, trill, glissando; `$FC` remote commands; `$F3` sample
+DSP write; `$F8` noise; `$FA $00` pitch modulation; `$FC` remote commands; `$F3` sample
 load; `$F9` data send; sound effects on channels 6 and 7; the port protocol.

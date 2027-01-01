@@ -210,6 +210,9 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
     [InlineData("#0 t40 $FB $02 $06 $04 $07 c2 d4 $FB $00 $00 e4")]        // arpeggio
     [InlineData("#0 t40 $FB $03 $04 $04 $80 $07 c2 e4")]                   // arpeggio with a loop point
     [InlineData("#0 t40 $FB $80 $06 $02 c2 $FB $81 $04 $01 d2 e4")]       // trill, glissando
+    [InlineData("#amk 1\n#0 t40 c4 $FB $02 $06 $04 $07 ^4 r4 $FB $00 $00 d4")]   // an arpeggio from the middle of a note, and through a rest
+    [InlineData("#amk 1\n#0 t40 $FB $02 $06 $04 $07 @21 c4 r4 @22 c4 d4 $FB $80 $05 $03 @22 c4 e4")]   // drums in one
+    [InlineData("#amk 1\n#0 t40 $FC $10 $B3 c4 $F4 $01 $FB $02 $06 $04 $07 ^4 d4 r4 $F4 $01")]   // legato from a step on
     [InlineData("#0 t40 c4 $F9 $12 $34 d4 $F9 $56 $78 e4")]                 // data to the main CPU
     [InlineData("#0 t40 c4 $F4 $05 c1 c1 c1 c1 c1 c1")]                     // the tick count on the ports (one tick apart where a loop turns it off)
     [InlineData("#0 t40 $F3 $03 $01 c4 $F3 $03 $08 c4 @3 $F3 $00 $03 c4 @2 c4 $F3 $03 $03 d4")]   // sample loads
@@ -433,6 +436,59 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
             .Where(e => e.Cycle > start && e.Cycle < start + 160 * tc).OrderBy(e => e.Cycle);
         Assert.Equal(expected, string.Join(" ", events.Select(e => $"{e.Name}{Math.Round((e.Cycle - start) / tc + 0.2)}")));
     }
+
+    /// <summary>What voice 0 does in 100 ticks: key-ons and key-offs by tick, and each new pitch and gain.</summary>
+    private static string Steps(SpcTrace t)
+    {
+        double tc = TickCycles(40);
+        long start = t.KeyOns[0].Cycle;
+        var steps = new List<string>();
+        var (pitch, gain) = (-1, -1);
+        for (int k = 0; k < 100; k++)
+        {
+            bool Now(long cycle) => Math.Round((cycle - start) / tc + 0.2) == k;
+            long mid = start + (long)((k + 0.5) * tc);
+            if (k > 0 && t.KeyOffs.Any(o => (o.Mask & 1) != 0 && Now(o.Cycle))) steps.Add($"off{k}");
+            if (t.KeyOns.Any(o => o.Voice == 0 && Now(o.Cycle))) steps.Add($"on{k}");
+            if (t.PitchAt(0, mid) != pitch) steps.Add($"p{pitch = t.PitchAt(0, mid):X}");
+            if (t.At(7, mid) != gain) steps.Add($"g{gain = t.At(7, mid):X}");
+        }
+        return string.Join(" ", steps);
+    }
+
+    /// <summary>The steps of $FB, as the SPCs AddmusicK makes of these songs play them.</summary>
+    [AsarTheory]
+    [InlineData("$FB $02 $0C $04 $07 c4 d4", "on0 pFD2 gB8 off10 on12 p12CC off22 on24 pFD2 off34 on36 p12CC off46 off47 on48 p11BE off58 on60 p151E off70 on72 p11BE off82 on84 p151E off94 off95 on96 pFD2")]
+    [InlineData("c4 $FB $02 $0C $04 $07 ^4 d4", "on0 pC8A gB8 off57 on59 p12CC off69 on71 pFD2 off81 on83 p12CC off93 off94 off95 on95 pFD2 on96 p11BE")]   // from the middle of a note
+    [InlineData("c4 $FB $02 $0C $04 $07 r4 d4", "on0 pC8A gB8 off46 off47 off48 off57 on59 p12CC off69 on71 pFD2 off81 on83 p12CC off93 off94 off95 on95 pFD2 on96 p11BE")]   // and of a rest
+    [InlineData("$FB $02 $0C $04 $07 c4 r4 d4", "on0 pFD2 gB8 off10 on12 p12CC off22 on24 pFD2 off34 on36 p12CC off46 off47 off48 on48 pFD2 off58 on60 p12CC off70 on72 pFD2 off82 on84 p12CC off94 off95 on96 p11BE")]   // on through a rest
+    [InlineData("$FB $80 $0C $03 c=20 d4 e4", "on0 pEEE gB8 off10 on12 pC8A off18 off19 on20 p10C2 off30 on32 pE16 off42 on44 p10C2 off54 on56 pE16 off66 off67 on68 p12CC off78 on80 pFD2 off90 on92 p12CC")]   // a trill goes on over the next note
+    [InlineData("$FB $81 $0C $01 c4 d4 e4", "on0 pD4A gB8 off10 on12 pE16 off22 on24 pEEE off34 on36 pFD2 off46 off47 on48 pE16 off94 off95 on96 pFD2")]   // a glissando ends at it
+    [InlineData("$FB $02 $0C $04 $07 c4 @22 c4 $FB $80 $0C $03 @22 c4", "on0 pFD2 gB8 off10 on12 p12CC off22 on24 pFD2 off34 on36 p12CC off46 off47 on48 p1275 g40 off58 on60 p15EE off70 on72 p1275 off82 on84 p15EE off94 off95 on96 pEA1")]   // a drum is as far off as the step before it, or not at all after a new $FB
+    [InlineData("$F4 $01 $FB $02 $0C $04 $07 c4 r4 d4", "on0 pFD2 gB8 p12CC pFD2 p12CC off48 on48 pFD2 p12CC pFD2 p12CC p11BE")]   // only the pitch moves under legato
+    [InlineData("$FC $10 $B3 c4 $F4 $01 $FB $02 $0C $04 $07 ^4 d4", "on0 pC8A gB8 off57 on59 p12CC pFD2 p12CC pFD2 p11BE")]   // which a step can begin, ending the releases
+    [InlineData("$F4 $02 $FB $02 $0C $04 $07 c4 d4", "on0 pFD2 gB8 off11 on12 p12CC off23 on24 pFD2 off35 on36 p12CC off47 on48 p11BE off59 on60 p151E off71 on72 p11BE off83 on84 p151E off95 on96 pFD2")]   // light staccato
+    [InlineData("c4 $FB $02 $0C $04 $07 ^8 $FB $00 $00 ^8 d4", "on0 pC8A gB8 off57 on59 p12CC off69 on71 pFD2 off94 off95 on96 pE16")]   // off again: the pitch stays
+    [InlineData("$FA $05 $B3 $FB $02 $0C $04 $07 c4 r4 d4", "on0 pFD2 gB8 off10 on12 p12CC off22 on24 pFD2 off34 on36 p12CC off46 gB3 on48 pFD2 gB8 off58 on60 p12CC off70 on72 pFD2 off82 on84 p12CC off94 gB3 on96 p11BE gB8")]   // each step writes the envelope again
+    public void arpeggio_steps_fall_on_addmusicks_ticks(string body, string expected)
+        => Assert.Equal(expected, Steps(PlayOurs("#amk 1\n#0 t40 " + body, 3)));
+
+    [AsarFact]
+    public void an_arpeggio_step_ends_a_bend_which_starts_from_the_step_before()
+    {
+        var t = PlayOurs("#amk 1\n#0 t40 $FB $02 $18 $04 $07 c2 $DD $00 $08 $B0 d4", 3);
+        int Pitch(double tick) => t.PitchAt(0, t.KeyOns[0].Cycle + (long)(tick * TickCycles(40)));
+        Assert.Equal([0x191A, 0x12CC, 0x0FD2, 0x11BE], new[] { 10.5, 30.5, 50.5, 97.5 }.Select(Pitch));      // (as AddmusicK's)
+        Assert.InRange(Pitch(1.5), 0x1100, 0x1300);                   // from e, not from the c written
+    }
+
+    /// <summary>AddmusicK 1.0.9's patches, from its readme: no steps in a rest, and a glissando for one note only.</summary>
+    [AsarTheory]
+    [InlineData("$FA $FE $01 $FB $02 $0C $04 $07 c4 r4 d4", "on0 pFD2 gB8 off10 on12 p12CC off22 on24 pFD2 off34 on36 p12CC off46 off47 off48 off94 off95 on96 p11BE")]
+    [InlineData("$FA $FE $40 c4 $FB $81 $18 $01 ^4 d4", "on0 pC8A gB8 off69 on71 pD4A off93 off94 off95 on95 pE16 on96")]
+    [InlineData("c4 $FB $81 $18 $01 ^4 d4", "on0 pC8A gB8 off69 on71 pD4A off93 off94 off95 on95 pE16 on96 p10C2")]
+    public void the_patches_change_arpeggios(string body, string expected)
+        => Assert.Equal(expected, Steps(PlayOurs("#amk 1\n#0 t40 " + body, 3)));
 
     [AsarFact]
     public void remote_code_runs_once_now_and_can_be_turned_off()

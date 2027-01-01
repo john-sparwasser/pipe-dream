@@ -122,17 +122,17 @@ base $0400
 !c_yoshi = $E8                          ; per channel (eight bytes): this channel is Yoshi's drums
 !c_offL = $40                           ; per channel (eight bytes each, in the direct page): the pitch effects' offset last sent
 !c_offH = $48
-!c_arpType = $50                        ; $FB, per channel in the direct page: 0 none, 1 arpeggio, 2 trill, 3 glissando,
+!c_arpType = $50                        ; $FB, per channel in the direct page: 0 none, 1 arpeggio, 2 trill, 3 glissando (4: a note may still start on it),
 !c_arpLen = $58                         ;   ticks a step, how many notes, where the list loops to,
 !c_arpCount = $60
 !c_arpLoop = $68
 !c_arpPtrL = $70                        ;   the list (in the song's data),
 !c_arpPtrH = $78
-!c_arpIdx = $80                         ;   the step it is on, ticks to the next,
+!c_arpIdx = $80                         ;   the step it is on (trill, glissando: 0 before the first and where a trill is on the note), ticks to the next,
 !c_arpWait = $88
 !c_arpSemis = $90                       ;   the trill's or glissando's interval,
 !c_arpOff = $98                         ;   the semitones the note sounds away from itself (signed),
-!c_arpKoff = $A0                        ;   and ticks until this step is released (two before the next, measured)
+!c_arpNote = $A0                        ;   and the note the steps are from: the last one written, drums aside
 !c_remKonL = $A8                        ; $FC remote code: what runs at each key-on (high byte 0: none),
 !c_remKonH = $B0
 !c_remL = $B8                           ;   the other event's code,
@@ -633,7 +633,7 @@ ResetChannel:                           ; X = channel
     mov !c_yoshi+x,a
     mov !c_arpType+x,a
     mov !c_arpWait+x,a
-    mov !c_arpKoff+x,a
+    mov !c_arpNote+x,a
     mov !c_remKonH+x,a
     mov !c_remType+x,a
     mov !c_remWait+x,a
@@ -746,23 +746,12 @@ ChannelTick:
     mov a,!c_remType+x                  ; a release that a tie puts off puts off the code before it: the tie has its own
     cmp a,#$02
     bne .due
+    mov a,!c_legato+x                   ; (legato may have taken hold of the note since, on an arpeggio's step)
+    bmi +
     call TieFollows
     bne +
 .due:
     call RunEvent
-+
-    mov a,!c_arpKoff+x                  ; an arpeggio step's release
-    beq +
-    dec a
-    mov !c_arpKoff+x,a
-    bne +
-    call KeyOffVoice
-+   mov a,!c_arpWait+x                  ; an arpeggio's next step
-    beq +
-    dec a
-    mov !c_arpWait+x,a
-    bne +
-    call ArpStep
 +
     mov a,!c_age+x
     inc a
@@ -806,7 +795,8 @@ ChannelTick:
     mov a,!c_dur+x
     dec a
     mov !c_dur+x,a
-    bne .ret
+    beq .fetch
+    jmp ArpTick
 .fetch:
     mov a,!c_ptrl+x
     mov !ptr,a
@@ -1065,7 +1055,10 @@ ReadData:
     bra .next
 .note:
     call NoteOn
+    bra .bend
 .tie:
+    call ArpTick
+.bend:
     call ReadBend
     bra .arm
 .rest:
@@ -1077,32 +1070,29 @@ ReadData:
     beq .restRelease
     mov a,#$00
     mov !c_arpWait+x,a                  ; no arpeggio steps through a rest
-    mov !c_arpKoff+x,a
     mov a,!c_arpType+x                  ; a rest also ends a one-note glissando
     cmp a,#$03
-    bne +
+    bne .restRelease
     mov a,#$00
     mov !c_arpType+x,a
-+   call VoiceBit                       ; an arpeggio step on this tick already queued a key-on
-    eor a,#$FF
-    and a,!konMask
-    mov !konMask,a
 .restRelease:
     mov a,!c_legato+x
     or a,#$40
     mov !c_legato+x,a
     mov a,!c_remType+x                  ; $FC event 3 has been this release already, and a legato note sounds on
     cmp a,#$03
-    beq .arm
+    beq .arp
     mov a,!c_legato+x
     and a,#$41
     mov !c_legato+x,a
     mov a,!restMode
-    bne .arm
+    bne .arp
     call KeyOffVoice
-    bra .arm
+    bra .arp
 .percussion:
     call PercussionOn
+.arp:
+    call ArpTick                        ; steps go on through ties, rests and drums
 .arm:
     mov a,!c_len+x
     mov !c_dur+x,a
@@ -1193,12 +1183,45 @@ EndOfData:
     ret
 
 ; ---------------------------------------------------------------- notes
-; A = note byte $80-$C5. Sets the voice's registers and starts it.
+; A = note byte $80-$C5. Starts it, on the first step of an arpeggio and the next one of a trill or glissando.
 NoteOn:
-    mov !c_note+x,a
+    mov !c_arpNote+x,a
     mov a,#$00
     mov !c_remWait+x,a
     mov !c_remLong+x,a
+    mov !t0,a
+    mov a,!c_arpType+x
+    beq .plain
+    cmp a,#$02
+    beq .step
+    bcs .gliss
+    mov a,#$00
+    mov !c_arpIdx+x,a
+    call ArpNote
+    bra .set
+.gliss:
+    dec !c_arpType+x                    ; 4: this note's
+    cmp a,#$04
+    beq .step
+    mov a,#$00                          ; 3: it was another's
+    mov !c_arpType+x,a
+    mov !c_arpWait+x,a
+    bra .plain
+.step:
+    call TrillStep
+.set:
+    mov !t0,a
+    mov a,!c_arpLen+x
+    mov !c_arpWait+x,a
+.plain:
+    mov a,!t0
+    mov !c_arpOff+x,a
+    mov a,!c_arpNote+x
+    ; fall into PlayNote
+
+; A = the note to play, !c_arpOff semitones away. Sets the voice's registers and keys it on: a note, a drum or a step of an arpeggio.
+PlayNote:
+    mov !c_note+x,a
     mov a,!c_remKonH+x                  ; $FC event -1: code at every key-on, before the note's registers go out
     beq +
     mov y,a
@@ -1212,8 +1235,7 @@ NoteOn:
     bne +
     inc a
     mov !c_remLong+x,a
-+   mov a,!c_note+x
-    mov a,#$00
++   mov a,#$00
     mov !c_age+x,a
     mov !c_bendAge+x,a
     mov !c_offL+x,a                     ; keyed at the plain note: no offset sent yet
@@ -1222,27 +1244,6 @@ NoteOn:
     mov a,!c_envType+x                  ; $EB/$EC: every note bends
     beq +
     call EnvelopeBend
-+   mov a,#$00
-    mov !c_arpOff+x,a
-    mov !c_arpKoff+x,a                  ; (a step that fell on this tick is the new note's now)
-    mov a,!c_arpType+x                  ; $FB: the note starts on the pattern's first step
-    beq +
-    cmp a,#$04                          ; legacy glissando also runs on a second note
-    bne .one
-    dec a
-    mov !c_arpType+x,a
-    bra ++
-.one:
-    cmp a,#$03
-    bne ++
-    mov a,!c_arpWait+x                  ; a glissando is over once its note is: off for this one
-    beq ++
-    mov a,#$00
-    mov !c_arpType+x,a
-    mov !c_arpWait+x,a
-    bra +
-++  mov a,!c_arpType+x
-    call ArpStart
 +
     call SendInstrument
     call NotePitch
@@ -1260,6 +1261,9 @@ NoteOn:
     ret
 +   and a,#$01
     beq .sounds
+    mov a,#$00                          ; held from here: a step can come after the note's releases were set
+    mov !c_koff+x,a
+    mov !c_koff2+x,a
     mov a,#$81
 .sounds:
     mov !c_legato+x,a
@@ -1279,20 +1283,24 @@ NoteOn:
     ret
 
 ; Percussion bytes $D0-$D8 (@21-@29) play their instrument at its own note, and the channel keeps the instrument after.
+; An arpeggio neither starts on one nor moves with it: it plays as far off as the step before it (measured).
 PercussionOn:
     setc
     sbc a,#$BB                          ; the instrument number
     mov !t5,a
     call SetInstrument
+    mov a,#$00
+    mov !c_remWait+x,a
+    mov !c_remLong+x,a
     mov a,!t5
     setc
     sbc a,#21
     bcs +
     mov a,#$A4                          ; ponytail: $CA-$CF (@15-@20) are never compiled; o4 c if a hex block writes one
-    jmp NoteOn
+    jmp PlayNote
 +   mov y,a
     mov a,PercussionNotes+y
-    jmp NoteOn
+    jmp PlayNote
 
 SendInstrument:                         ; X = channel
     mov a,!c_dirty+x
@@ -1603,9 +1611,11 @@ ReadBend:                               ; after a note or its tie, without reset
     setc
     sbc a,!c_trans+x
     mov y,a
-+   mov a,y
++   mov a,y                             ; from the note as it sounds, an arpeggio's step included
     setc
     sbc a,!c_note+x
+    setc
+    sbc a,!c_arpOff+x
     ; fall into SetBendStep
 
 SetBendStep:                            ; A = signed semitones to bend by, X = channel; the delay and length are set
@@ -2008,6 +2018,12 @@ Unknown:
 ; $FB count length notes... (arpeggio; a $80 among the notes is where it loops back to), $FB $80 length interval (trill),
 ; $FB $81 length interval (glissando, for one note). A count of 0 turns it off.
 CmdArpeggio:
+    mov a,!c_note+x                     ; a note sounding goes on at its step's pitch, and the steps start over from none
+    clrc
+    adc a,!c_arpOff+x
+    mov !c_note+x,a
+    mov a,#$00
+    mov !c_arpOff+x,a
     call GetByte
     mov !t0,a
     call GetByte
@@ -2040,53 +2056,49 @@ CmdArpeggio:
     bcc +
     inc !ptr+1
 +   mov a,#$01
-    mov !c_arpType+x,a
-    jmp ReadData
+    bra .on
 .special:
-    and a,#$01
-    clrc
-    adc a,#$02                          ; $80 trill (2), $81 glissando (3)
-    mov !c_arpType+x,a
-    cmp a,#$03
-    bne +
-    mov a,!hotpatch
-    and a,#$40
-    bne +
-    mov a,#$04
-    mov !c_arpType+x,a
-+   mov a,#$00
-    mov !c_arpWait+x,a                  ; (not yet used on a note)
     call GetByte
     mov !c_arpSemis+x,a
+    mov a,!t0
+    and a,#$01
+    asl a
+    inc a
+    inc a                               ; $80 trill (2), $81 glissando (4)
+.on:
+    mov !c_arpType+x,a
+    mov a,#$00
+    mov !c_arpIdx+x,a
+    mov a,!c_arpLen+x                   ; it starts now: a note on this tick begins on it, a tie or a rest counts to its next step
+    mov !c_arpWait+x,a
     jmp ReadData
 .off:
     mov !c_arpType+x,a
     mov !c_arpWait+x,a
     jmp ReadData
 
-; The note's first step: arpeggio the first note of the list, trill and glissando the interval.
-ArpStart:                               ; X = channel
-    mov a,#$00
-    mov !c_arpIdx+x,a
-    mov a,!c_arpType+x
-    cmp a,#$01
-    bne +
-    call ArpNote
-    bra ++
-+   mov a,!c_arpSemis+x
-++  mov !c_arpOff+x,a
-    mov a,!c_arpLen+x
-    mov !c_arpWait+x,a
-    ; fall into ArpRelease
-
-ArpRelease:                             ; this step is released two ticks before the next
-    mov a,!c_arpLen+x
-    setc
-    sbc a,#$02
+; A tick that starts no note: release the step two ticks before the next (measured; light staccato: one), or play that one.
+ArpTick:                                ; X = channel
+    mov a,!hotpatch                     ; the 1.0.9 patch for one-note glissandos: a tick into it, no other note may start on it
+    and a,#$40
     beq +
-    bcs ++
-+   mov a,#$00
-++  mov !c_arpKoff+x,a
+    mov a,!c_arpType+x
+    cmp a,#$04
+    bne +
+    dec !c_arpType+x
++   mov a,!c_arpWait+x
+    beq .ret
+    dec a
+    mov !c_arpWait+x,a
+    beq ArpStep
+    clrc
+    adc a,!lstacc
+    cmp a,#$02
+    bne .ret
+    mov a,!c_legato+x                   ; a held legato note has no releases
+    bmi .ret
+    jmp KeyOffVoice
+.ret:
     ret
 
 ArpNote:                                ; A = the list's note at c_arpIdx (a $80 is stepped over)
@@ -2103,14 +2115,13 @@ ArpNote:                                ; A = the list's note at c_arpIdx (a $80
     mov a,(!t0)+y
 +   ret
 
-; Each step re-keys the voice at the next pitch of the pattern.
+; Each step plays the note again at the next pitch of the pattern.
 ArpStep:                                ; X = channel
     mov a,!c_arpLen+x
     mov !c_arpWait+x,a
     mov a,!c_arpType+x
-    cmp a,#$02
-    beq .trill
-    bcs .gliss
+    cmp a,#$01
+    bne .other
     mov a,!c_arpIdx+x                   ; arpeggio: the next note, back to the loop point at the end
     inc a
     cmp a,!c_arpCount+x
@@ -2119,25 +2130,31 @@ ArpStep:                                ; X = channel
 +   mov !c_arpIdx+x,a
     call ArpNote
     bra .set
-.trill:
-    mov a,!c_arpOff+x                   ; trill: the interval and back
-    beq +
-    mov a,#$00
-    bra .set
-+   mov a,!c_arpSemis+x
-    bra .set
-.gliss:
-    mov a,!c_arpOff+x                   ; glissando: one interval further each step
-    clrc
-    adc a,!c_arpSemis+x
+.other:
+    call TrillStep
 .set:
     mov !c_arpOff+x,a
-    call ArpRelease
-    call NotePitch
-    call SendPitch
-    call VoiceBit
-    or a,!konMask
-    mov !konMask,a
+    mov a,!c_arpNote+x
+    jmp PlayNote
+
+TrillStep:                              ; A = the trill's or glissando's next offset
+    mov a,!c_arpIdx+x
+    eor a,#$01
+    mov !c_arpIdx+x,a
+    bne .first                          ; trill: the interval and back
+    mov a,!c_arpType+x
+    cmp a,#$02
+    bne .gliss
+    mov a,#$00
+    ret
+.gliss:                                 ; glissando: one interval further each step
+    inc !c_arpIdx+x
+    mov a,!c_arpOff+x
+    clrc
+    adc a,!c_arpSemis+x
+    ret
+.first:
+    mov a,!c_arpSemis+x
     ret
 
 CmdInstrument:                          ; $DA n
