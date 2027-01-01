@@ -846,7 +846,8 @@ CutIfNoTie:                             ; a tie carries the note on: no key-off
 .ret:
     ret
 
-; Z clear if the next note is a tie (or, for RestFollows, a rest). With the 1.0.9 patch, follow the same control flow as
+; Z clear if the next note is a tie (or, for RestFollows, a rest). AddmusicK steps over a loop as over any command, to what
+; is written after it, and stops at the end of one. With the 1.0.9 patch, follow the same control flow as
 ; EndOfData, CmdCall and CmdSubloop on scratch pointers. Never consume a real repeat.
 ; t0:t1 = cursor, t2:t3 = return, t4 = calls left, t5:t6 = subloop start, t7 = repeats.
 RestFollows:
@@ -958,7 +959,10 @@ Follows:
 .call:
     mov a,!hotpatch
     and a,#$04
-    beq .no
+    bne +
+    mov a,#$03
+    jmp .skip
++
     movw ya,!t0
     movw !t2,ya
     incw !t2
@@ -977,7 +981,10 @@ Follows:
 .subloop:
     mov a,!hotpatch
     and a,#$04
-    beq .no
+    bne +
+    inc a                               ; (one byte)
+    jmp .skip
++
     mov a,(!t0)+y
     incw !t0
     cmp a,#$00

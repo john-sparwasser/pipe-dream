@@ -187,7 +187,7 @@ public class MmlTests
         Assert.Matches("FC....FF00FC....0208307FA4FC00000000A4FC....FF00FC....0300A400", bytes);
         Assert.EndsWith("F40900FA01B300", bytes);
 
-        // Both at once: the last gain given, at the release. $FA $05 $00 ends both, $FC $00 $00 only its own.
+        // Both at once: the last gain given, at the release. $FA $05 $00 ends both; $FC $00 $00 gives a gain of 0.
         Assert.Matches("FC....0208FC....FF00FC....0300307FA4.*FA01B300FA01A800$", Hex(Compile("#amk 1\n#0 $FC $08 $B3 $FA $05 $A8 c4").Bytes));
         Assert.Matches("FC....0300FC....FF00FC....0300307FA4.*FA01A800FA01B300$", Hex(Compile("#amk 1\n#0 $FA $05 $A8 $FC $08 $B3 c4").Bytes));
         Assert.Matches("FC....0300FC....FF00FC....0300307FA4.*FA01A800FA010000$", Hex(Compile("#amk 1\n#0 $FA $05 $A8 $FC $00 $00 c4").Bytes));

@@ -817,7 +817,7 @@ public static class MmlParser
 
         /// <summary>#amk 1's <c>$FC ticks gain</c> (a gain so long before a note ends) and <c>$FA $05 gain</c> (a gain at its release),
         /// which AddmusicK turns into remote code (measured): the gain, and the instrument's own envelope back at the next key-on.
-        /// With both on, the gain comes the ticks before the end and stays: what the SPC of a song that does it plays.</summary>
+        /// With both on, the last gain given, even 0, comes at the release.</summary>
         private void OldGain(List<Cmd> into, List<byte> bytes, int l, int cc)
         {
             byte gain = bytes[2];
@@ -830,7 +830,6 @@ public static class MmlParser
 
             into.Add(new RemoteCallCmd(l, cc, Define(OldGainIds, [0xF4, 0x09]), -1, null, 0));
             int code = Define(OldGainIds + 1 + gain, [0xFA, 0x01, gain]);
-            // With both on, the last gain given comes at the release (measured).
             into.Add(before > 0 && !atRelease ? new RemoteCallCmd(l, cc, code, 2, null, before) : new RemoteCallCmd(l, cc, code, 3, null, 0));
 
             int Define(int id, byte[] hex)

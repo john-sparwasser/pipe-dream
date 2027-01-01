@@ -39,7 +39,8 @@ every instruction group and the timer counter's overflow agree to the cycle.
 
 - **Quantisation:** a note is released at tick `max(len × T[q] >> 8, 1)` and again at `len − 2`, T = `33 66 80 99 B3 CC E6 FF`.
   Rests are released at their start and get the same two. A release is skipped when a tie follows (durations, `q` bytes and
-  commands stepped over; a call, loop, arpeggio or the end of data counts as no tie).
+  commands stepped over, a loop call and its body too, to what is written after it; the end of a loop's own data counts as no
+  tie). `$FA $FE $04` follows loops as they play instead.
 - **Remote code** (`$FC`; event 5, which `#amk 1`'s two gain commands make together, is event 3 to the engine):
   - Event 2, so many ticks before the release: counted to the first release of each note, drum, rest and tie. When a tie
     follows, nothing runs; the tie counts to its own.

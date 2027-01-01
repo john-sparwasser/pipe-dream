@@ -195,7 +195,14 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
     [InlineData("#0 t40 $FA $04 $06 c4 $F1 $04 $50 $01 c4 c4 $F1 $06 $50 $00 c4 c4")]    // a reserved echo buffer
     [InlineData("#0 t40 $EF $01 $10 $20 $F2 $10 $40 $70 c1 $EF $03 $10 $20 c4 $F4 $03 c4 $F4 $03 c4")]    // echo fade, echo toggle
     [InlineData("#0 t40 c4 $F4 $01 d4 e4 f4 $F4 $01 g4 a4 r4 b4")]           // legato
+    [InlineData("#0 t40 c4 $F4 $01 ^4 d4 r4 e4 r4 ^4 $F4 $01 f4 r4 g4")]   // legato from the middle of a note, and through rests
     [InlineData("#0 t40 c4 $F4 $02 d4 e4 $F4 $02 f4 g4 c8 c16 c32")]       // light staccato
+    [InlineData("#amk 1\n#0 t40 $FC $08 $B3 c4 ^4 ^4 d4 r4 [e4]2 ^4 f4")]   // a gain before the release: ties, a rest, a loop
+    [InlineData("#amk 1\n#0 t40 $FA $05 $B3 c4 ^4 ^4 d4 r4 [e4]2 ^4 f4 [g4]2 r4 a4")]   // a gain instead of it
+    [InlineData("#amk 1\n#0 t40 $FA $05 $B3 q6F c12 r12 d12 e12 ^12 r12 q3F f4 r4")]   // both releases on one tick, and far apart
+    [InlineData("#amk 1\n#0 t40 $FA $05 $B3 @21 c4 c4 r4 c4 $FA $05 $00 $FC $08 $B3 c4 r4 c4 c4")]   // drums
+    [InlineData("#amk 1\n#0 t40 $FA $05 $B3 $F4 $01 c4 d4 r4 e4 $F4 $01 f4 r4 $FA $05 $00 $FC $08 $B3 $F4 $01 c4 d4 r4 e4")]   // under legato
+    [InlineData("#amk 1\n#0 t40 $FC $08 $B3 $FA $05 $A8 c4 $FC $00 $00 d4 r4 $FA $05 $00 e4 r4")]   // both gains on
     [InlineData("#0 t40 v255 w255 q7F c4 q75 c4 $F4 $08 q7F c4 q75 c4")]   // velocity tables
     [InlineData("#amk 1\n#0 t40 v255 w255 q7F c4 q75 c4 q7C c4")]           // SMW's velocity table
     [InlineData("#amk 2\n#instruments { @0 $8F $E0 $B8 $03 $00 n1F $8F $E0 $B8 $03 $00 }\n#0 t40 @30 c4 @31 d4 @30 e4")]   // noise instruments
@@ -211,6 +218,7 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
     [InlineData("#0 t40 @21 c4 d4 @22 c4 @23 c8 c8 @24 c8 @25 c8 @26 c8 @27 c8 @28 c8 @29 c8 @0 e4")]   // percussion
     [InlineData("#0 t40 o3 @26 [c8]2 @29 d8 c16")]                         // a hit in a loop, then notes on its instrument
     [InlineData("#0 t80 [[c8 d8]]3 e4")]                                   // super loop
+    [InlineData("#0 t40 c4 [e4]2 ^4 f4 [[g4]]2 ^4 a4")]                    // ties after loops hold the note before the loop
     [InlineData("#0 t60 [[c16 [d16 e16]2]]2 f8")]                           // super loop around a loop
     [InlineData("#0 t60 @4 v150 y4 q5C c4 / d4 e4")]                       // the loop phrase keeps @, v, y and q
     [InlineData("#0 t60 @19 c4 @20 d4 @18 e4")]                             // @19 and @20 play as @0
@@ -376,8 +384,8 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
         double tc = TickCycles(40);
         var before = PlayOurs("#amk 2\n(!1)[v100]\n(!2)[v255]\n#0 t40 (!2, -1) (!1, 2, 16) c4 ^4 ^4 d4", 4);
         Assert.Equal([0x2B, 0x2B, 0x06, 0x2B], LeftVolumes(before, tc, 40, 88, 132, 145));
-        var at = PlayOurs("#amk 2\n(!1)[v100]\n(!2)[v255]\n#0 t40 (!2, -1) (!1, 3) c4 ^4 d4", 4);
-        Assert.Equal([0x2B, 0x06, 0x2B], LeftVolumes(at, tc, 60, 95.5, 97));
+        var at = PlayOurs("#amk 2\n(!1)[v100]\n(!2)[v255]\n#0 t40 (!2, -1) (!1, 3) c4 ^4 ^4 d4", 4);   // (past 127 ticks, or it would be one note and no tie)
+        Assert.Equal([0x2B, 0x2B, 0x06, 0x2B], LeftVolumes(at, tc, 60, 100, 143.5, 145));
     }
 
     [AsarFact]
@@ -387,11 +395,15 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
         int KeyOffsIn(SpcTrace t, double from, double to)
             => t.KeyOffs.Count(k => k.Cycle > t.KeyOns[0].Cycle + from * tc && k.Cycle < t.KeyOns[0].Cycle + to * tc);
         var rest = PlayOurs("#amk 2\n(!1)[v100]\n(!2)[v255]\n#0 t40 (!2, -1) (!1, 3) c4 r4 d4 e4", 4);
+        Assert.Equal([0x2B, 0x06, 0x06, 0x2B], LeftVolumes(rest, tc, 45, 47.5, 90, 97));
         Assert.Equal(0, KeyOffsIn(rest, 1, 90));
         Assert.Equal(2, KeyOffsIn(rest, 90, 96));                     // the rest's own two
         Assert.Equal(1, KeyOffsIn(rest, 97, 143.5));                  // and d4, with a note after it, one
+        var loop = PlayOurs("#amk 2\n(!1)[v100]\n(!2)[v255]\n#0 t40 (!2, -1) (!1, 3) c4 [e4]2 r4 f4", 4);
+        Assert.Equal([0, 1, 1], new[] { 1, 49, 97 }.Select(k => KeyOffsIn(loop, k, k + 46.5)));   // a loop is stepped over to the rest written after it
         var legato = PlayOurs("#amk 2\n(!1)[v100]\n(!2)[v255]\n#0 t40 $F4 $01 (!2, -1) (!1, 3) c4 r4 d4 r4", 3);
         Assert.Single(legato.KeyOns.Where(k => k.Cycle < legato.KeyOns[0].Cycle + 190 * tc));
+        Assert.Equal(0, KeyOffsIn(legato, 1, 190));                   // held, so still sounding
     }
 
     [AsarFact]
