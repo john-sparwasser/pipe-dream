@@ -19,7 +19,9 @@
     PLB
     LDA $5B
     AND #$01
-    BNE .vertical
+    BEQ +
+    JMP .vertical               ; out of a branch's reach on SA-1
++
 
 if !EXLEVEL
     XBA                         ; B is kept

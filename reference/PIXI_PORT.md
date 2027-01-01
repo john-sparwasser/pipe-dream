@@ -194,9 +194,12 @@ Each phase ends shippable.
 - **Status entry points (2026-10-19): done.** A sprite may print `CARRIABLE` (status 09),
   `KICKED` (0A), `CARRIED` (0B), `MOUTH` (07) and `GOAL` (0C), as PIXI's README has them; the
   printed code then runs in that status in place of SMW's, entered with the data bank set to its
-  own, and a status it does not print runs SMW's code as before. The second extra property
-  byte still overrides: bit 7 runs MAIN instead, bit 6 runs MAIN first (then the sprite's entry
-  or SMW's). The pointers are a `StatusTable` of our own, laid out as the sprite table (five
+  own. A status it does not print runs SMW's code, and then, in the same frame, MAIN in status
+  09 and up, or in 02-07 when the second extra property byte's bit 6 is set. Its bit 7 runs MAIN
+  alone, in place of both. MAIN is entered with X = the slot and A = the status its turn began
+  with (INIT with A = 01), whatever SMW's code left. (Corrected 2026-12-31: MAIN did not run in
+  09 and up, bit 6 ran it before SMW's code or the entry, and A was the code's bank.) The
+  pointers are a `StatusTable` of our own, laid out as the sprite table (five
   longs and a pad byte per entry, per-level blocks included) so `EntryOf` finds both; the
   `STSD` header's status pointer stays `$FFFFFF`, since a tool reading it would expect PIXI's
   layout. Measured in Mesen on level 105, 3/3: a sprite whose INIT sets status 09 ran

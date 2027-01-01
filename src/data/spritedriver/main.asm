@@ -442,12 +442,15 @@ Main:
     LDA !9E,x
     JML $0185C8
 .custom
+    LDA !14C8,x                 ; 08, or another status whose SMW code calls this (0C, some of 02)
     JSL CallMain
     JML $0185C2
 
 ; Statuses other than INIT and MAIN run the sprite's own code for the status where it printed
 ; one (CARRIABLE, KICKED, CARRIED, MOUTH, GOAL), else SMW's code for the acts-like. The second
-; extra property byte overrides both: bit 7 runs MAIN in their place, bit 6 runs MAIN first.
+; extra property byte's bit 7 runs MAIN in place of both. Where SMW's code ran, MAIN runs after it in
+; the same frame in status 09 and up, and in 02-07 with bit 6 set: it sees what SMW's code just did,
+; and it runs even when that ended the status or the sprite.
 Status:
     LDA !extra_bits,x
     AND #$08
@@ -459,24 +462,39 @@ Status:
     BEQ .vanilla
     LDA !extra_prop_2,x
     BMI .mainOnly
-    AND #$40
-    BEQ +
-    JSL CallMain
-+   JSL CallStatus
+    JSL CallStatus
     BCS .done
+    LDA !14C8,x
+    CMP #$09
+    BCS .thenMain
+    LDA !extra_prop_2,x
+    AND #$40
+    BEQ .vanilla
+.thenMain
+    PHX
+    LDA !14C8,x                 ; the status MAIN is told: SMW's code may change it
+    PHA
+    PHK                         ; SMW's code ends in an RTS in bank 01: to the RTL at $018021, then .back
+    PEA.w .back-1
+    PEA.w $018021-1
 .vanilla
     LDA !14C8,x
     BNE +
     JML $018151
 +   JML $01812C
+.back
+    PLA
+    PLX
+    BRA .main
 .mainOnly
+    LDA !14C8,x
+.main
     JSL CallMain
 .done
     JML $0185C2
 
-; X = the slot. Runs the sprite's own code for its status ($14C8, read again: MAIN may have just
-; changed it) with the data bank set to the code's, and returns carry set; carry clear when it
-; has none.
+; X = the slot. Runs the sprite's own code for its status ($14C8) with the data bank set to the
+; code's, and returns carry set; carry clear when it has none.
 CallStatus:
     LDA !14C8,x
     CMP #$10
@@ -529,9 +547,12 @@ StatusSlot:
     db $FF,$FF,$FF,$FF,$FF,$FF,$FF,$09,$FF,$00,$03,$06,$0C,$FF,$FF,$FF
 
 ; Enter the sprite's INIT or MAIN with JML [$00], X = the slot, so its RTL comes back to the JSL
-; that called these. CallMainOf runs a number's MAIN without a slot: shooters and generators.
+; that called these. Many sprites test A on entry, so it is the status: 01 for INIT, and what the
+; caller of CallMain has in A. CallMainOf runs a number's MAIN without a slot: shooters and generators.
 CallInit:
     PHX
+    LDA #$01
+    PHA
     LDA !new_sprite_num,x
     JSR EntryOf
     LDA.l SpriteTable+8,x
@@ -542,9 +563,11 @@ CallInit:
     BRA CallEntry
 CallMainOf:
     PHX
+    PHA
     BRA +
 CallMain:
     PHX
+    PHA
     LDA !new_sprite_num,x
 +   JSR EntryOf
     LDA.l SpriteTable+11,x
@@ -555,6 +578,7 @@ CallMain:
 CallEntry:
     STA $02
     SEP #$10
+    PLA
     PLX
     JML [$0000|!dp]
 
