@@ -41,6 +41,7 @@ public class SpriteStatusTests : IDisposable
             (0x08, 0x00, "MAIN"),      (0x08, 0x40, "MAIN"),     (0x08, 0x80, "MAIN"),
             (0x09, 0x00, "SMW MAIN"),  (0x09, 0x40, "SMW MAIN"), (0x09, 0x80, "MAIN"),
             (0x0A, 0x00, "SMW MAIN"),  (0x0A, 0x40, "SMW MAIN"), (0x0A, 0x80, "MAIN"),
+            (0x0C, 0x00, "SMW MAIN MAIN"),                       // SMW's code for 0C runs MAIN itself ($0185C3)
         })
             Holds(rom, status, prop2, want);
         Assert.Equal(new Entered("INIT", 0x01, Slot), Assert.Single(Run(rom, 0x01, 0x00).Ran));
