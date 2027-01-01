@@ -23,6 +23,8 @@ Facts from the research of 2026-10-19 against PIXI master `734b8ed` (paths relat
 Format facts only; promote to `CONTRACT.md` as **[CONFIRMED]** once measured in Mesen.
 
 1. **Read the list** (`list.txt`): `NN file`, per-level `LLL:NN file` (B0-BF), section headers.
+   The file is the rest of the line up to its extension, spaces and folders included (since
+   2026-12-31; the name ended at the first space before); `display` or `nodisplay` may follow.
    In `SPRITE:`, slots below C0 read from `sprites/`, C0-CF from `shooters/`, D0+ from
    `generators/`; only C0-DF run as custom shooters/generators.
 2. **Read each config.** CFG lines: type (0 tweak, 1 custom, 2 shooter/generator), acts-like,

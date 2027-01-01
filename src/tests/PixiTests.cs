@@ -226,6 +226,45 @@ public class PixiTests
         Assert.Contains(f.Problems, p => p.StartsWith("1 line(s) skipped under sections that are not PIXI's"));
     }
 
+    /// <summary>A file name in list.txt is the rest of its line up to the extension, spaces and all; what may
+    /// follow is display or nodisplay.</summary>
+    [Fact]
+    public void a_listed_file_name_may_have_spaces()
+    {
+        string dir = Directory.CreateTempSubdirectory("pipedream-pixi-").FullName;
+        void Put(string path, string text) { Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(dir, path))!); File.WriteAllText(Path.Combine(dir, path), text); }
+        string cfg = "1\n36\n0 0 0 0 0 0\n0 0\nc d.asm\n0:0\n";
+        Put("sprites/My Sprite.json", Json.Replace("thing.asm", "c d.asm"));
+        Put("sprites/c d.asm", "; c d\n");
+        Put("sprites/my folder/a b.cfg", cfg);
+        Put("sprites/my folder/c d.asm", "; c d in my folder\n");
+        Put("sprites/plain.CFG", cfg);
+        Put("sprites/on display.cfg", cfg);
+        Put("cluster/a spark.asm", "; spark\n");
+        Put("list.txt", string.Join("\n",
+            "1A My Sprite.json",
+            "1B my folder/a b.cfg display",
+            "1C \t  plain.CFG\tnodisplay  ; a comment",
+            "105:B0\ton display.cfg",
+            "1D My Sprite.json display",
+            "1E plain.CFG twice",
+            "1F plain.txt",
+            "20",
+            "CLUSTER:",
+            "00   a spark.asm",
+            "01 a spark.asm.bak"));
+
+        var f = PixiImport.ReadFolder(dir);
+
+        Assert.Equal(new Dictionary<string, string>
+        {
+            ["1A"] = "My Sprite", ["1B"] = "my folder/a b", ["1C"] = "plain", ["105:B0"] = "on display", ["1D"] = "My Sprite", ["cluster 00"] = "a spark",
+        }, f.Slots);
+        Assert.Equal("; c d in my folder\n", f.Sprites["my folder/a b"].Source);
+        Assert.Equal(["line 6: \"1E plain.CFG twice\"", "line 7: \"1F plain.txt\"", "line 8: \"20\"", "line 11: \"01 a spark.asm.bak\""],
+                     f.Problems.Select(p => p["Sprite assignments, ".Length..p.IndexOf(" is not")]));
+    }
+
     [Fact]
     public void sprites_slots_and_shared_files_round_trip_through_the_project_file()
     {

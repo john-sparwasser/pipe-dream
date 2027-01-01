@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace PipeDream;
 
 /// <summary>
@@ -139,17 +141,14 @@ internal static class PixiImport
             if (line.EndsWith(':')) { section = line; continue; }
             string? asmKind = AsmOnlyKinds.FirstOrDefault(k => section.Equals(k + ":", StringComparison.OrdinalIgnoreCase));
             if (section != "SPRITE:" && asmKind is null) { skipped++; continue; }
-            var parts = line.Split((char[]?)null, 2, StringSplitOptions.RemoveEmptyEntries);
-            // A trailing "display"/"nodisplay" (PIXI 1.43, .cfg only) is about LM's lists: dropped.
-            string file = parts.Length > 1 ? parts[1].Split(' ')[0] : "";
-            if (parts.Length < 2 || NormalSlot(asmKind is null ? parts[0] : $"{asmKind} {parts[0]}") is not { } slot)
-            { result.Problems.Add($"Sprite assignments, line {lineNo}: \"{line}\" is not a slot and a file"); continue; }
+            var m = (asmKind is null ? ListedConfig : ListedAsm).Match(line);
+            string number = m.Groups[1].Value, file = m.Groups[2].Value;
+            if (!m.Success || NormalSlot(asmKind is null ? number : $"{asmKind} {number}") is not { } slot)
+            { result.Problems.Add($"Sprite assignments, line {lineNo}: \"{line}\" is not a slot and {(asmKind is null ? "a .json or .cfg" : "an .asm")} file"); continue; }
             string kind = SlotKind(slot)!;
             string path = Path.Combine(dir, FolderOf(kind), file);
             if (!byPath.TryGetValue(path, out var name))
             {
-                if (asmKind is null && Path.GetExtension(file).ToLowerInvariant() is not (".json" or ".cfg"))
-                { result.Problems.Add($"Sprite assignments, line {lineNo}: {file} is not a .json or .cfg"); continue; }
                 name = ReadEntry(result, path, file, kind);
                 if (name is null) continue;
                 byPath[path] = name;
@@ -160,6 +159,11 @@ internal static class PixiImport
         ReadShared(dir, result.Files);
         return result;
     }
+
+    /// <summary>A list.txt line: the slot, and the file, whose name may have spaces. A trailing
+    /// "display"/"nodisplay" (PIXI 1.43) is about LM's lists: dropped.</summary>
+    private static readonly Regex ListedConfig = new(@"^(\S+)\s+(.+\.(?:json|cfg))(?:\s+(?:no)?display)?$", RegexOptions.IgnoreCase),
+                                  ListedAsm = new(@"^(\S+)\s+(.+\.asm)(?:\s+(?:no)?display)?$", RegexOptions.IgnoreCase);
 
     private static Folder ReadUnassigned(string dir)
     {
