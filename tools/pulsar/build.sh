@@ -3,7 +3,7 @@
 # ROM layout and Quasar instance. Run from the repository root.
 set -eu
 # Pulsar main after v0.1.0
-pin=153aa575fa2a9f03af469a8eb1fd03a5f76bf1e7
+pin=1fc4105f04407b5caa3c4154d51e6ad185a851a6
 out=bin/pulsar
 src=${PULSAR_SRC:-"$out/$pin"}
 mkdir -p "$out"

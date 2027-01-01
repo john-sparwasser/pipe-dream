@@ -32,14 +32,40 @@ every instruction group and the timer counter's overflow agree to the cycle.
   **ticks per second = 500/256 × (T+1)**. A quarter note is 48 ticks. With no `t`, the tempo is **53**.
 - Effects (vibrato, bends, pan fades, tremolo) move every *timer* tick, the time into the note being song ticks plus the
   accumulator's fraction. Bends, tremolo and pan fades run one timer tick (or tick) ahead, as measured.
-- The first channel to reach the end of its data ends the phrase for every channel; notes others started that tick are
-  dropped, and the next phrase starts on the same tick. A new phrase keeps each channel's instrument, volume, pan and `q`.
+- The first channel to reach the end of its data ends the phrase for every channel, and the next phrase starts on the same
+  tick. The channels after it read nothing more of the old phrase. Those before it have: the notes they started are dropped,
+  but the pitch, volume and instrument stay, as a tie at the start of the next phrase shows. A new phrase keeps each channel's instrument, volume, pan and `q`.
 
 ## Notes
 
 - **Quantisation:** a note is released at tick `max(len × T[q] >> 8, 1)` and again at `len − 2`, T = `33 66 80 99 B3 CC E6 FF`.
   Rests are released at their start and get the same two. A release is skipped when a tie follows (durations, `q` bytes and
-  commands stepped over; a call, loop, arpeggio or the end of data counts as no tie).
+  commands stepped over, a loop call and its body too, to what is written after it; the end of a loop's own data counts as no
+  tie). `$FA $FE $04` follows loops as they play instead.
+- **Remote code** (`$FC`; event 5, which `#amk 1`'s two gain commands make together, is event 3 to the engine):
+  - Event 1, so many ticks after the key-on: a tie or a rest does not stop it, but the tick that reads one is not counted. A
+    note or drum starts the count over, on the very tick it would run too. 0 is 256 ticks.
+  - Event 2, so many ticks before the release: counted to the first release of each note, drum, rest and tie. When a tie
+    follows, nothing runs; the tie counts to its own.
+  - Event 3, instead of the release: at the first release unless a tie follows; at the one two ticks before the end if a rest
+    follows (before another note the voice is keyed off there, as ever). That rest does not key off at its start, and a legato
+    note sounds on through it. A rest's own releases are ordinary ones. Both on one tick: the later one's rule.
+- **Arpeggio, trill, glissando** (`$FB`): each step plays the last written note again at the step's offset.
+  - A step is a note like any other: vibrato and tremolo ages from 0, `$EB`/`$EC` again, a `$DD` under way over, `$FC`
+    events -1 and 1 run. On a held legato note all that still happens; there is only no key-on and no release. A rest stepped
+    through counts as a note from there, for event 3. Event 2 keeps its count.
+  - Steps go on through ties, rests and drums. A note starts an arpeggio over, moves a trill on to its other pitch, and ends a
+    glissando, except the first note after the command, which moves it on.
+  - `$FB` works at once: on a note's tick the note is the first step; before a tie, rest or drum the next step is `len - 1`
+    ticks away. A count of 0 stops the steps and leaves the pitch where it is.
+  - Each step is released two ticks before the next (light staccato: one), if that is after its key-on.
+  - `$FB` in event -1 leaves that note or step at the written pitch and starts the count over.
+  - A drum plays as far off as the step before it, or not at all after a new `$FB`. Steps after it are of the last note written.
+  - `$DD` bends from the step that sounds to the target written.
+  - 1.0.9's patches (from its readme, not measured): bit 0 no steps in rests, bit 6 a glissando for one note only.
+  - Not matched: a glissando past the top note plays at pitch 0 here; AddmusicK goes on up. AddmusicK 1.0.5 plays wrong trill
+    and glissando intervals on every channel but #0 (its changelog has the fix, later); here all channels play as #0 does.
+- **Legato** (`$F4 $01`): no release while a legato note is held; a rest ends that and has its own two.
 - **Pitch:** the top octave from a 12-entry table (`085F ... 0FCD`, then `10BE`), a fraction of a semitone interpolating
   between neighbours there (truncated), each octave below half the one above, then × the instrument's tuning
   (`P × whole + (P × fraction >> 8)`).
@@ -90,5 +116,5 @@ every instruction group and the timer counter's overflow agree to the cycle.
 ## Still to do
 
 `$F4 $01` legato, `$02` light staccato, `$08` velocity table, `$00`/`$06` Yoshi drums, `$05` sync, `$07` tempo hike; `$F6`
-DSP write; `$F8` noise; `$FA $00` pitch modulation; `$FB` arpeggio, trill, glissando; `$FC` remote commands; `$F3` sample
+DSP write; `$F8` noise; `$FA $00` pitch modulation; `$FC` remote commands; `$F3` sample
 load; `$F9` data send; sound effects on channels 6 and 7; the port protocol.

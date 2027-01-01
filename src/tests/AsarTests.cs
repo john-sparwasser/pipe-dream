@@ -10,6 +10,11 @@ public sealed class AsarFactAttribute : FactAttribute
     }
 }
 
+public sealed class AsarTheoryAttribute : TheoryAttribute
+{
+    public AsarTheoryAttribute() => Skip = new AsarFactAttribute().Skip;
+}
+
 /// <summary>Asar as a library: a patch lands on an in-memory ROM, freecode claims RATS-tagged
 /// space our RatsWriter sees, and a bad patch leaves the ROM alone with a file:line error.</summary>
 public class AsarTests
