@@ -112,9 +112,10 @@ Each phase ends shippable.
   number × 16 (`EntryOf`). With any per-level sprite, B0-BF records are 4 extra bytes in every
   level, as PIXI has them: the size table is per number, not per level. Custom shooters and
   generators branch off at `$02A866`, SMW's first test of the number, before it would read
-  D0-D9 as its own generators or DA-DF as shells: a shooter keeps its number (C0-CF) in `$1783`
+  D0-D9 as its own generators or DA-DF as shells: a shooter keeps its number in `$1783`
+  (bit 7, the extra bit in bit 6, and the number from C0 as 1; the plain C0-CF until 2026-12-31)
   where SMW's are 1-2, and runs from `$02B395` with its timer counted down as SMW's are (PIXI's
-  shooters test and set it, never count it); a generator keeps D0-DF in `$18B9` where SMW's are
+  shooters test and set it, never count it); a generator keeps its own, from D0 as 1, the same way in `$18B9` where SMW's are
   1-F, and runs from `$02AFFE` unless sprites are frozen. `$02B3AB` could not be the shooter
   hook: the `JSL $0086DF` after it reads its own return address as the table. (Corrected
   2026-12-31: the driver hooked `$02B3AB` all the same, and the game hung at SMW's own shooters.)

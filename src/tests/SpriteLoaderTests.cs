@@ -12,8 +12,8 @@ public class SpriteLoaderTests : IDisposable
     private readonly string dir = Directory.CreateTempSubdirectory("pdloader-").FullName;
     public void Dispose() { try { Directory.Delete(dir, recursive: true); } catch { } }
 
-    private const int ShooterLoop = 0x02B387;
-    private static readonly int[] Shooters = [0xC0, 0xC7, 0xCF];
+    private const int ShooterLoop = 0x02B387, GeneratorRun = 0x02AFFE;
+    private static readonly int[] Shooters = [0xC0, 0xC7, 0xCF], Generators = [0xD0, 0xD7, 0xDF];
 
     /// <summary>Custom sprites 20-24 by their extra byte count with extra bits 2; 12 less it with 3.</summary>
     private static readonly int[] ExtraBytes = [0, 1, 4, 5, 12];
@@ -88,8 +88,9 @@ public class SpriteLoaderTests : IDisposable
         return all;
     }
 
-    /// <summary>The number in a shooter's $1783: SMW's from C9 as 1, a custom one's as it is.</summary>
-    private static int ShooterNumber(int v) => v < 0x80 ? v + 0xC8 : v;
+    /// <summary>The number in a shooter's $1783: SMW's from C9 as 1, a custom one's from C0 as 81 (C1 with
+    /// the extra bit).</summary>
+    private static int ShooterNumber(int v) => v < 0x80 ? v + 0xC8 : (v & 0x3F) + 0xBF;
 
     /// <summary>
     /// The ROM's loader over <paramref name="before"/> Goombas of another column and then
@@ -156,7 +157,7 @@ public class SpriteLoaderTests : IDisposable
                     Assert.Equal($"{kind} {timer} {frame}: {Left(want)}", $"{kind} {timer} {frame}: {Left(got)}");
                     Assert.Equal(timer - (timer == 0 ? 0 : frame & 1) == 0, Left(got).Contains("sprite"));   // on screen: it fires when due
                 }
-                var (cpu, ran) = RunShooter(rom, 0xC0, timer, frame);
+                var (cpu, ran) = RunShooter(rom, 0x81, timer, frame);
                 Assert.Equal([0xC0], ran);
                 Assert.Equal(timer == 0 ? 0 : timer - (frame & 1), cpu.At(0x7E17AB + 2));
             }
@@ -182,6 +183,32 @@ public class SpriteLoaderTests : IDisposable
         => $"timer {cpu.At(0x7E17AB + 2)} sound {cpu.At(0x7E1DFC)}" + string.Concat(Enumerable.Range(0, cpu.SpriteSlots)
             .Where(i => cpu.Sprite(0x14C8, i) != 0)
             .Select(i => $", sprite {cpu.Sprite(0x9E, i):X2} at {cpu.Sprite(0xE4, i):X2} {cpu.Sprite(0xD8, i):X2}"));
+
+    // ---- What a shooter's and a generator's MAIN reads ----
+
+    [AsarRomFact]
+    public void shooters_and_generators_keep_their_extra_bit_and_number_on_lorom() => NumbersKept(Build(sa1: false));
+
+    [Sa1BuildFact]
+    public void shooters_and_generators_keep_their_extra_bit_and_number_on_sa1() => NumbersKept(Build(sa1: true));
+
+    /// <summary>Placed through the loader: $1783 and $18B9 get bit 7, the extra bit in bit 6 and the number
+    /// from 1, and the MAIN that then runs is that number's. SMW's own stay SMW's.</summary>
+    private static void NumbersKept(Rom rom)
+    {
+        foreach (int number in Shooters.Concat(Generators))
+            foreach (int extra in (int[])[2, 3])
+            {
+                bool shooter = number < 0xD0;
+                var (cpu, _) = Load(rom, [(number, extra)], 0, vertical: false, mode: 0, levelLoad: false);
+                int kept = shooter ? Enumerable.Range(0, 8).Max(i => cpu.At(0x7E1783 + i)) : cpu.At(0x7E18B9);
+                int want = (extra == 3 ? 0xC0 : 0x80) | number - (shooter ? 0xBF : 0xCF);
+                Assert.Equal($"{number:X2} extra bits {extra}: {want:X2}", $"{number:X2} extra bits {extra}: {kept:X2}");
+                Assert.Equal([number], Mains(rom, cpu, shooter ? ShooterLoop : GeneratorRun, [.. Shooters, .. Generators]));
+            }
+        foreach (var (number, at, want) in new[] { (0xC9, 0x7E1783 + 7, 1), (0xCA, 0x7E1783 + 7, 2), (0xCB, 0x7E18B9, 1), (0xD9, 0x7E18B9, 0x0F) })
+            Assert.Equal(want, Load(rom, [(number, 0)], 0, vertical: false, mode: 0, levelLoad: false).Cpu.At(at));
+    }
 
     // ---- Shared ----
 
@@ -210,7 +237,8 @@ public class SpriteLoaderTests : IDisposable
     private static void AddSprites(ProjectFile d)
     {
         for (int i = 0; i < ExtraBytes.Length; i++) Add(d, "sprite", 0x20 + i, ExtraBytes[i], 12 - ExtraBytes[i]);
-        foreach (int n in Shooters) Add(d, "shooter", n, extraBytes: n & 0x0F & 7, extraBytesSet: 2);
+        foreach (int n in Shooters) Add(d, "shooter", n, extraBytes: n & 7, extraBytesSet: 2);
+        foreach (int n in Generators) Add(d, "generator", n, extraBytes: 1);
     }
 
     /// <summary>A custom sprite of its own in slot <paramref name="n"/>, with code that only returns.</summary>

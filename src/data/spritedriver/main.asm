@@ -57,10 +57,10 @@ org $02A9C9
 ; generator, whatever SMW would have made of the number.
 org $02A866
     JML Kind
-; The shooter spawn's `LDA $04 : SEC : SBC #$C8` (then STA $1783,x): a custom shooter keeps its
-; number there. Kind hands it over with bit 7 clear, which no SMW shooter (C9, CA) has. On SA-1 the
-; pack's own JML at $02AB9E covers the LDA (ShooterFix2: REP #$10 : PLY : LDA $04), so ours takes
-; its place and does its part first.
+; The shooter spawn's `LDA $04 : SEC : SBC #$C8` (then STA $1783,x): a custom shooter keeps its own
+; value there (see ShooterNumber). Kind hands it over with bit 7 clear, which no SMW shooter (C9,
+; CA) has. On SA-1 the pack's own JML at $02AB9E covers the LDA (ShooterFix2: REP #$10 : PLY : LDA
+; $04), so ours takes its place and does its part first.
 if !SA1
 org $02AB9E
     JML ShooterNumber
@@ -69,11 +69,11 @@ org $02ABA0
     JML ShooterNumber
     NOP
 endif
-; The shooter loop's `LDY $17AB,x : BEQ`, with A = $1783,x: a custom one (C0-CF) runs its MAIN.
+; The shooter loop's `LDY $17AB,x : BEQ`, with A = $1783,x: a custom one (bit 7) runs its MAIN.
 org $02B395
     JML ShooterRun
     NOP
-; The generator run's `LDA $18B9 : BEQ`: a custom one (D0-DF; SMW's are 1-F) runs its MAIN.
+; The generator run's `LDA $18B9 : BEQ`: a custom one (bit 7; SMW's are 1-F) runs its MAIN.
 org $02AFFE
     JML GeneratorRun
     NOP
@@ -640,6 +640,18 @@ EntryOf:
 
 ; ---- Shooters and generators ----
 
+; $1783,x and $18B9 hold a custom shooter's or generator's number as its MAIN may read it: bit 7, the
+; placement's extra bit in bit 6, and the number less $BF or $CF (so 01-10) below.
+
+; A = a record's first byte → its extra bit (bit 2) as bit 6.
+macro extra_bit_40()
+    AND #$04
+    ASL
+    ASL
+    ASL
+    ASL
+endmacro
+
 ; A = the record's number, Y at its second byte, X counts records.
 Kind:
     PHA
@@ -660,7 +672,14 @@ Kind:
     JML $02A8D8                 ; SMW's shooter spawn: JSR $AB78 : BRA
 .generator
     PLA
+    SBC #$CF                    ; carry set
+    ORA #$80
     STA $18B9|!addr
+    DEY
+    LDA [$CE],y
+    INY
+    %extra_bit_40()
+    TSB $18B9|!addr
     LDA #$00                    ; as SMW leaves a generator's record: not marked loaded
     STA !1938,x
     JML $02A846                 ; on to the next record
@@ -671,6 +690,7 @@ Kind:
     JML $02A86A
 +   JML $02A88C
 
+; Y at the record's first byte, $04 = the number as Kind left it.
 ShooterNumber:
 if !SA1
     REP #$10
@@ -678,17 +698,22 @@ if !SA1
 endif
     LDA $04
     BMI +                       ; SMW's own: C9 or CA
+    SEC
+    SBC #$3F                    ; C0, without bit 7, → 01
     ORA #$80
+    STA $04
+    LDA [$CE],y
+    %extra_bit_40()
+    ORA $04
     JML $02ABA5                 ; STA $1783,x
 +   SEC
     SBC #$C8
     JML $02ABA5
 
-; A = $1783,x (not 0), X = the shooter slot. A custom shooter's timer counts down every other
+; A = $1783,x (not 0, N its bit 7), X = the shooter slot. A custom shooter's timer counts down every other
 ; frame as SMW's do (PIXI's shooters test it and set it, and leave the counting to the driver).
 ShooterRun:
-    CMP #$C0
-    BCS .custom
+    BMI .custom
     LDY $17AB|!addr,x
     BEQ +
     JML $02B39A
@@ -696,24 +721,28 @@ ShooterRun:
 .custom
     LDY $17AB|!addr,x
     BEQ +
-    PHA
     LDA $13
     LSR
-    BCC ++
+    BCC +
     DEC $17AB|!addr,x
-++  PLA
-+   JSL CallMainOf
++   LDA $1783|!addr,x
+    AND #$3F
+    CLC
+    ADC #$BF
+    JSL CallMainOf
     JML $02B3A7                 ; on to the next shooter
 
 GeneratorRun:
     LDA $18B9|!addr
     BEQ .none
-    CMP #$D0
-    BCS .custom
+    BMI .custom
     JML $02B003
 .custom
     LDY $9D                     ; not while sprites are frozen, as SMW's
     BNE .none
+    AND #$3F
+    CLC
+    ADC #$CF
     JSL CallMainOf
 .none
     JML $02B02A                 ; an RTS in bank 02
