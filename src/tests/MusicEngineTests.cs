@@ -413,9 +413,16 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
     [InlineData("$FC $2F $B3 c4 $FC $2E $B3 d4 e4 f4", "off46 off47 gain49 off94 off95 gain97 off142 off143 gain145")]   // not at the key-on itself
     [InlineData("$FA $05 $B3 [c4]2 r4 d4", "off46 gain47 off94 gain95 off142 off143")]                 // event 3: a loop's end is no rest
     [InlineData("$FA $05 $B3 c4 [e4]2 r4 f4", "gain46 gain47 off94 gain95 off142 gain143")]            // but one after a loop is
+    [InlineData("c4 [e4]2 ^4 f4", "off94 off95 off142 off143")]                                        // and a tie after one holds the note before it
+    [InlineData("c4 [[e4]]2 ^4 f4", "off46 off47")]
     [InlineData("$FA $05 $B3 q6F c12 r12 d12 e12 f2 g4", "gain14 off30 off46 off62 gain150 off158")]   // both releases on one tick, and apart
     [InlineData("$F4 $01 c4 r4 d4 e4", "off48 off94 off95")]                                           // a rest ends a legato note
     [InlineData("$FA $05 $B3 $F4 $01 c4 r4 d4 e4", "")]                                                // but not with event 3
+    [InlineData("$FC $10 $B3 c4 ^4 ^4 d4", "gain127 off142 off143")]                                   // at the end of a tied note, not before
+    [InlineData("$FA $05 $B3 c4 ^4 ^4 d4", "off142 gain143")]
+    [InlineData("$FC $08 $A8 $FA $05 $B3 c4 d4 e4 f4", "off46 gain47 off94 gain95 off142 gain143")]    // both of #amk 1's gains: the last
+    [InlineData("$FA $05 $A8 $FC $08 $B3 c4 d4 e4 f4", "off46 gain47 off94 gain95 off142 gain143")]
+    [InlineData("$FA $05 $B3 $FC $00 $00 c4 d4 e4 f4", "off46 off94 off142")]                          // even 0
     public void releases_and_remote_code_fall_on_addmusicks_ticks(string body, string expected)
     {
         double tc = TickCycles(40);
