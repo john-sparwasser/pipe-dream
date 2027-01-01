@@ -395,7 +395,7 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
         int KeyOffsIn(SpcTrace t, double from, double to)
             => t.KeyOffs.Count(k => k.Cycle > t.KeyOns[0].Cycle + from * tc && k.Cycle < t.KeyOns[0].Cycle + to * tc);
         var rest = PlayOurs("#amk 2\n(!1)[v100]\n(!2)[v255]\n#0 t40 (!2, -1) (!1, 3) c4 r4 d4 e4", 4);
-        Assert.Equal([0x2B, 0x06, 0x06, 0x2B], LeftVolumes(rest, tc, 45, 47.5, 90, 97));
+        Assert.Equal([0x2B, 0x06, 0x06, 0x2B], LeftVolumes(rest, tc, 45, 46.3, 90, 97));
         Assert.Equal(0, KeyOffsIn(rest, 1, 90));
         Assert.Equal(2, KeyOffsIn(rest, 90, 96));                     // the rest's own two
         Assert.Equal(1, KeyOffsIn(rest, 97, 143.5));                  // and d4, with a note after it, one
@@ -404,6 +404,27 @@ public class MusicEngineTests(Xunit.Abstractions.ITestOutputHelper log)
         var legato = PlayOurs("#amk 2\n(!1)[v100]\n(!2)[v255]\n#0 t40 $F4 $01 (!2, -1) (!1, 3) c4 r4 d4 r4", 3);
         Assert.Single(legato.KeyOns.Where(k => k.Cycle < legato.KeyOns[0].Cycle + 190 * tc));
         Assert.Equal(0, KeyOffsIn(legato, 1, 190));                   // held, so still sounding
+    }
+
+    /// <summary>The tick of each key-off and each gain of $B3, as the SPCs AddmusicK makes of these songs play them.</summary>
+    [AsarTheory]
+    [InlineData("$FC $08 $B3 c4 r4 @21 c4 ^4 ^4", "gain39 off46 off47 off48 gain87 off94 off95")]      // event 2 in a rest
+    [InlineData("$FC $08 $B3 @21 c4 c4 r4", "gain39 off46 off47 gain87 off94 off95 off96 gain135 off142 off143")]   // and a drum
+    [InlineData("$FC $2F $B3 c4 $FC $2E $B3 d4 e4 f4", "off46 off47 gain49 off94 off95 gain97 off142 off143 gain145")]   // not at the key-on itself
+    [InlineData("$FA $05 $B3 [c4]2 r4 d4", "off46 gain47 off94 gain95 off142 off143")]                 // event 3: a loop's end is no rest
+    [InlineData("$FA $05 $B3 c4 [e4]2 r4 f4", "gain46 gain47 off94 gain95 off142 gain143")]            // but one after a loop is
+    [InlineData("$FA $05 $B3 q6F c12 r12 d12 e12 f2 g4", "gain14 off30 off46 off62 gain150 off158")]   // both releases on one tick, and apart
+    [InlineData("$F4 $01 c4 r4 d4 e4", "off48 off94 off95")]                                           // a rest ends a legato note
+    [InlineData("$FA $05 $B3 $F4 $01 c4 r4 d4 e4", "")]                                                // but not with event 3
+    public void releases_and_remote_code_fall_on_addmusicks_ticks(string body, string expected)
+    {
+        double tc = TickCycles(40);
+        var t = PlayOurs("#amk 1\n#0 t40 " + body, 4);
+        long start = t.KeyOns[0].Cycle;
+        var events = t.KeyOffs.Where(k => (k.Mask & 1) != 0).Select(k => (k.Cycle, Name: "off"))
+            .Concat(t.Voice.Where(w => w.Reg == 7 && w.Value == 0xB3).Select(w => (w.Cycle, Name: "gain")))
+            .Where(e => e.Cycle > start && e.Cycle < start + 160 * tc).OrderBy(e => e.Cycle);
+        Assert.Equal(expected, string.Join(" ", events.Select(e => $"{e.Name}{Math.Round((e.Cycle - start) / tc + 0.2)}")));
     }
 
     [AsarFact]
