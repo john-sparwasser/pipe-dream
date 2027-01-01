@@ -32,6 +32,13 @@ org $02FFE2
 ; with extra bytes would be read from its middle. Step by the size table's length instead.
 org $02A846
     JML StepRecord
+; A record that spawned does not pass there: the sprite spawn and the shooter spawn each step 3
+; bytes themselves and end `INX : JMP $A82E`. Lunar Magic's goal tape work, which takes the place of
+; the sprite spawn's INY : LDX $02, comes back to that INX. On SA-1 the pack's own JML is at both.
+org $02A9DA
+    JML SpriteSpawned
+org $02ABEE
+    JML ShooterSpawned
 ; The spawn stores the record's first byte AND #$0D into a position's high byte: bit 0 is the
 ; position, bits 2-3 are the extra bits, which belong in a table of their own. $02A94B is the
 ; vertical-level store (into $14E0), $02A963 the one Lunar Magic's horizontal path calls (into
@@ -45,15 +52,21 @@ org $02A963
 ; The spawn's JSL to the table setup: for a custom sprite, its own tables after SMW's.
 org $02A9C9
     JSL Spawn
+; The silver P-switch's look at a record as it spawns: SMW's $190F byte for the number in $9E
+; (LDA $07F659,x, with the slot pushed), of which AND #$40 then spares the sprite from being a coin. $9E
+; is still the record's number there, so a custom one needs its own table's byte. On SA-1 the pack's
+; own JML is here, for the 16-bit X.
+org $02A9A7
+    JSL Value190F
 ; The first test of a record's number (CMP #$E7 : BCC), before SMW sorts it into scroll sprites,
 ; generators (CB-D9), shooters (C9-CA) and the rest: a custom C0-CF is a shooter, D0-DF a
 ; generator, whatever SMW would have made of the number.
 org $02A866
     JML Kind
-; The shooter spawn's `LDA $04 : SEC : SBC #$C8` (then STA $1783,x): a custom shooter keeps its
-; number there. Kind hands it over with bit 7 clear, which no SMW shooter (C9, CA) has. On SA-1 the
-; pack's own JML at $02AB9E covers the LDA (ShooterFix2: REP #$10 : PLY : LDA $04), so ours takes
-; its place and does its part first.
+; The shooter spawn's `LDA $04 : SEC : SBC #$C8` (then STA $1783,x): a custom shooter keeps its own
+; value there (see ShooterNumber). Kind hands it over with bit 7 clear, which no SMW shooter (C9,
+; CA) has. On SA-1 the pack's own JML at $02AB9E covers the LDA (ShooterFix2: REP #$10 : PLY : LDA
+; $04), so ours takes its place and does its part first.
 if !SA1
 org $02AB9E
     JML ShooterNumber
@@ -62,11 +75,11 @@ org $02ABA0
     JML ShooterNumber
     NOP
 endif
-; The shooter run's `DEC : JSL $0086DF`, by $1783,x: a custom one (C0-CF) runs its MAIN.
-org $02B3AB
+; The shooter loop's `LDY $17AB,x : BEQ`, with A = $1783,x: a custom one (bit 7) runs its MAIN.
+org $02B395
     JML ShooterRun
     NOP
-; The generator run's `LDA $18B9 : BEQ`: a custom one (D0-DF; SMW's are 1-F) runs its MAIN.
+; The generator run's `LDA $18B9 : BEQ`: a custom one (bit 7; SMW's are 1-F) runs its MAIN.
 org $02AFFE
     JML GeneratorRun
     NOP
@@ -211,6 +224,24 @@ macro index_back()
     endif
 endmacro
 
+; After a spawn: X = the record's index ($02), Y = the record's start + 3. Back to its second byte and
+; on as from any other record, which also lets Lunar Magic's step rebase $CE. On SA-1 X and Y are
+; 16-bit: the sprite spawn still has the Y the pack pushed at $02A8E1 on the stack, and X's high byte
+; is whatever $03 held.
+SpriteSpawned:
+if !SA1
+    PLA
+    PLA
+endif
+ShooterSpawned:
+if !SA1
+    PHY
+    SEP #$10
+    REP #$10
+    PLY
+endif
+    DEY
+    DEY
 ; Y at the record's second byte; X counts records. 8-bit A/X/Y — but 16-bit X and Y on SA-1, where
 ; the pack runs the loader so (boost/sprite_load.asm), and Y then goes past 255.
 StepRecord:
@@ -264,21 +295,42 @@ endif
 
 KeepBitsX:
     PHA
+    JSR KeepExtraBits
+    PLA
     AND #$01
     STA !14E0,x
-    PLA
-    AND #$0C
-    STA !extra_bits,x
     RTL
 
 KeepBitsY:
     PHA
-    AND #$0C
-    STA !extra_bits,x
+    JSR KeepExtraBits
+if read1($01C08C) == $9D        ; SMW's goal tape INIT takes its exit from this byte (STA $187B,x), then
+    LDA $05                     ; clears the bits out of it. Lunar Magic NOPs that and passes them itself.
+    CMP #$7B
+    BNE +
+    PLA
+    AND #$0D
+    STA !14D4,x
+    RTL
++
+endif
     PLA
     AND #$01
     STA !14D4,x
     RTL
+
+; A = a record's first byte, $05 = its number. 7B is always SMW's goal tape, whatever the project has
+; in that slot: its extra bits choose the exit, so none of them makes it custom.
+KeepExtraBits:
+    AND #$0C
+    STA !extra_bits,x
+    LDA $05
+    CMP #$7B
+    BNE +
+    LDA !extra_bits,x
+    AND #$04
+    STA !extra_bits,x
++   RTS
 
 ; Y at the record's number. SMW's setup clears the slot (and with it the bits KeepBits put there),
 ; so they are kept across it. The setup is whatever the hook displaced (!SpawnSetup): SMW's $07F7D2,
@@ -296,6 +348,32 @@ Spawn:
     JSR ExtraBytes
     JSL SetTables
 .done
+    RTL
+
+; The slot is on the stack, Y at the record's number → A = that sprite's $190F byte. X is free: the PLX
+; that follows gets the slot back. On SA-1 it is 16-bit, so it only takes a whole A.
+Value190F:
+    REP #$20
+    LDA $04,s                   ; past our return address
+    AND #$00FF
+    TAX
+    SEP #$20
+    LDA !extra_bits,x
+    AND #$08
+    BNE .custom
+    REP #$20
+    LDA !9E,x
+    AND #$00FF
+    TAX
+    SEP #$20
+    LDA.l $07F659,x
+    RTL
+.custom
+    LDA [$CE],y
+    %index16()
+    JSR EntryOf
+    LDA.l SpriteTable+7,x
+    %index_back()
     RTL
 
 ; The placement's extra bytes: up to four copied out, more than four given as a pointer.
@@ -423,12 +501,32 @@ SetTables:
     PLX
     RTL
 
+; A sprite another one spawned may come here with only its number and the custom bit set, or with the bit
+; set again after SetTables took it off a tweak-only one (%SpawnSprite() does): its tables first, and
+; then whose INIT it is. A number with no sprite in the project is left as it came.
 Init:
     LDA #$08
     STA !14C8,x
     LDA !extra_bits,x
     AND #$08
+    BEQ .vanilla
+    PHX
+    LDA !new_sprite_num,x
+    JSR EntryOf
+    LDA.l StatusTable+15,x
+    SEP #$10
+    PLX
+    CMP #$00
+    BEQ .custom
+    JSL SetTables
+if !SA1
+    LDA !9E,x                   ; the pack's copy of the $9E it is running, from before
+    STA $87
+endif
+    LDA !extra_bits,x
+    AND #$08
     BNE .custom
+.vanilla
     JML $018177
 .custom
     JSL CallInit
@@ -442,12 +540,15 @@ Main:
     LDA !9E,x
     JML $0185C8
 .custom
+    LDA !14C8,x                 ; 08, or another status whose SMW code calls this (0C, some of 02)
     JSL CallMain
     JML $0185C2
 
 ; Statuses other than INIT and MAIN run the sprite's own code for the status where it printed
 ; one (CARRIABLE, KICKED, CARRIED, MOUTH, GOAL), else SMW's code for the acts-like. The second
-; extra property byte overrides both: bit 7 runs MAIN in their place, bit 6 runs MAIN first.
+; extra property byte's bit 7 runs MAIN in place of both. Where SMW's code ran, MAIN runs after it in
+; the same frame in status 09 and up, and in 02-07 with bit 6 set: it sees what SMW's code just did,
+; and it runs even when that ended the status or the sprite.
 Status:
     LDA !extra_bits,x
     AND #$08
@@ -459,24 +560,39 @@ Status:
     BEQ .vanilla
     LDA !extra_prop_2,x
     BMI .mainOnly
-    AND #$40
-    BEQ +
-    JSL CallMain
-+   JSL CallStatus
+    JSL CallStatus
     BCS .done
+    LDA !14C8,x
+    CMP #$09
+    BCS .thenMain
+    LDA !extra_prop_2,x
+    AND #$40
+    BEQ .vanilla
+.thenMain
+    PHX
+    LDA !14C8,x                 ; the status MAIN is told: SMW's code may change it
+    PHA
+    PHK                         ; SMW's code ends in an RTS in bank 01: to the RTL at $018021, then .back
+    PEA.w .back-1
+    PEA.w $018021-1
 .vanilla
     LDA !14C8,x
     BNE +
     JML $018151
 +   JML $01812C
+.back
+    PLA
+    PLX
+    BRA .main
 .mainOnly
+    LDA !14C8,x
+.main
     JSL CallMain
 .done
     JML $0185C2
 
-; X = the slot. Runs the sprite's own code for its status ($14C8, read again: MAIN may have just
-; changed it) with the data bank set to the code's, and returns carry set; carry clear when it
-; has none.
+; X = the slot. Runs the sprite's own code for its status ($14C8) with the data bank set to the
+; code's, and returns carry set; carry clear when it has none.
 CallStatus:
     LDA !14C8,x
     CMP #$10
@@ -523,15 +639,19 @@ CallStatus:
     RTL
 
 ; Status → where its pointer sits in a StatusTable entry ($FF: the status has none). An entry is
-; CARRIABLE (09), KICKED (0A), CARRIED (0B), MOUTH (07), GOAL (0C), a long each, then a pad byte,
-; so it is 16 bytes and EntryOf finds it as it finds the sprite's SpriteTable entry.
+; CARRIABLE (09), KICKED (0A), CARRIED (0B), MOUTH (07), GOAL (0C), a long each, then 1 if the project
+; has a sprite for the number (see Init), so it is 16 bytes and EntryOf finds it as it finds the
+; sprite's SpriteTable entry.
 StatusSlot:
     db $FF,$FF,$FF,$FF,$FF,$FF,$FF,$09,$FF,$00,$03,$06,$0C,$FF,$FF,$FF
 
 ; Enter the sprite's INIT or MAIN with JML [$00], X = the slot, so its RTL comes back to the JSL
-; that called these. CallMainOf runs a number's MAIN without a slot: shooters and generators.
+; that called these. Many sprites test A on entry, so it is the status: 01 for INIT, and what the
+; caller of CallMain has in A. CallMainOf runs a number's MAIN without a slot: shooters and generators.
 CallInit:
     PHX
+    LDA #$01
+    PHA
     LDA !new_sprite_num,x
     JSR EntryOf
     LDA.l SpriteTable+8,x
@@ -542,9 +662,11 @@ CallInit:
     BRA CallEntry
 CallMainOf:
     PHX
+    PHA
     BRA +
 CallMain:
     PHX
+    PHA
     LDA !new_sprite_num,x
 +   JSR EntryOf
     LDA.l SpriteTable+11,x
@@ -555,6 +677,7 @@ CallMain:
 CallEntry:
     STA $02
     SEP #$10
+    PLA
     PLX
     JML [$0000|!dp]
 
@@ -591,6 +714,18 @@ EntryOf:
 
 ; ---- Shooters and generators ----
 
+; $1783,x and $18B9 hold a custom shooter's or generator's number as its MAIN may read it: bit 7, the
+; placement's extra bit in bit 6, and the number less $BF or $CF (so 01-10) below.
+
+; A = a record's first byte → its extra bit (bit 2) as bit 6.
+macro extra_bit_40()
+    AND #$04
+    ASL
+    ASL
+    ASL
+    ASL
+endmacro
+
 ; A = the record's number, Y at its second byte, X counts records.
 Kind:
     PHA
@@ -611,7 +746,14 @@ Kind:
     JML $02A8D8                 ; SMW's shooter spawn: JSR $AB78 : BRA
 .generator
     PLA
+    SBC #$CF                    ; carry set
+    ORA #$80
     STA $18B9|!addr
+    DEY
+    LDA [$CE],y
+    INY
+    %extra_bit_40()
+    TSB $18B9|!addr
     LDA #$00                    ; as SMW leaves a generator's record: not marked loaded
     STA !1938,x
     JML $02A846                 ; on to the next record
@@ -622,6 +764,7 @@ Kind:
     JML $02A86A
 +   JML $02A88C
 
+; Y at the record's first byte, $04 = the number as Kind left it.
 ShooterNumber:
 if !SA1
     REP #$10
@@ -629,17 +772,22 @@ if !SA1
 endif
     LDA $04
     BMI +                       ; SMW's own: C9 or CA
+    SEC
+    SBC #$3F                    ; C0, without bit 7, → 01
     ORA #$80
+    STA $04
+    LDA [$CE],y
+    %extra_bit_40()
+    ORA $04
     JML $02ABA5                 ; STA $1783,x
 +   SEC
     SBC #$C8
     JML $02ABA5
 
-; A = $1783,x (not 0), X = the shooter slot. A custom shooter's timer counts down every other
+; A = $1783,x (not 0, N its bit 7), X = the shooter slot. A custom shooter's timer counts down every other
 ; frame as SMW's do (PIXI's shooters test it and set it, and leave the counting to the driver).
 ShooterRun:
-    CMP #$C0
-    BCS .custom
+    BMI .custom
     LDY $17AB|!addr,x
     BEQ +
     JML $02B39A
@@ -647,24 +795,28 @@ ShooterRun:
 .custom
     LDY $17AB|!addr,x
     BEQ +
-    PHA
     LDA $13
     LSR
-    BCC ++
+    BCC +
     DEC $17AB|!addr,x
-++  PLA
-+   JSL CallMainOf
++   LDA $1783|!addr,x
+    AND #$3F
+    CLC
+    ADC #$BF
+    JSL CallMainOf
     JML $02B3A7                 ; on to the next shooter
 
 GeneratorRun:
     LDA $18B9|!addr
     BEQ .none
-    CMP #$D0
-    BCS .custom
+    BMI .custom
     JML $02B003
 .custom
     LDY $9D                     ; not while sprites are frozen, as SMW's
     BNE .none
+    AND #$3F
+    CLC
+    ADC #$CF
     JSL CallMainOf
 .none
     JML $02B02A                 ; an RTS in bank 02

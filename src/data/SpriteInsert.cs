@@ -53,6 +53,10 @@ public static partial class SpriteInsert
         var imported = RoutinesByName(data.PixiFiles);
         var files = BuiltinRoutines().Where(b => !imported.ContainsKey(MacroName(b.Key))).ToDictionary();
         foreach (var (path, text) in data.PixiFiles) files[path] = text;
+        // PIXI 1.40's headers call its Spawn/Generic.asm by a name it does not have, and pass the number
+        // in B as that routine takes it; ours of that name takes A, as 1.41's.
+        if (imported.TryGetValue("SpawnGeneric", out var generic) && !imported.ContainsKey("SpawnMinorExtendedGeneric"))
+            files["routines/SpawnMinorExtendedGeneric.asm"] = data.PixiFiles[generic];
         foreach (var (path, text) in files) Put(path, text);
 
         var sources = names.Where(n => configs[n].Type != 0).ToDictionary(n => n, n => data.Sprites[n]);
@@ -119,6 +123,8 @@ public static partial class SpriteInsert
             if (!perLevel.TryGetValue(level, out var numbers)) perLevel[level] = numbers = [];
             numbers[Convert.ToInt32(slot[(colon + 1)..], 16)] = name;
         }
+        if (global.GetValueOrDefault(Sprite.GoalTape) is { } tape)
+            warnings.Add($"slot 7B: the goal tape uses this number, so {tape} cannot be placed in a level, only spawned by another sprite");
         return (global, perLevel, listed);
     }
 
@@ -129,12 +135,17 @@ public static partial class SpriteInsert
     /// Custom placements have extra bits 2 (custom) or 3 (custom with the extra bit), and the
     /// loader steps each record by the table's length for those. A record's length is per
     /// number in every level, so with per-level sprites B0-BF are all 4 extra bytes, as PIXI has
-    /// them, and a per-level sprite cannot ask for more. Returns an error naming it, or null.
+    /// them, and a per-level sprite cannot ask for more. A placed 7B is the goal tape, which
+    /// stays 3 bytes. Returns an error naming it, or null.
     /// </summary>
     private static string? SetRecordSizes(Rom rom, SortedDictionary<int, string> slots,
         SortedDictionary<int, SortedDictionary<int, string>> perLevel, Dictionary<string, PixiConfig> configs)
     {
-        foreach (var (n, name) in slots)
+        // Written even when it is 3 already, which makes the table: the driver reads it in any build it is
+        // in, also one with no sprite below to set a length (only cluster sprites, or only one in 7B).
+        rom.SetSpriteEntrySize(2, Sprite.GoalTape, 3);
+        rom.SetSpriteEntrySize(3, Sprite.GoalTape, 3);
+        foreach (var (n, name) in slots.Where(s => s.Key != Sprite.GoalTape))
         {
             rom.SetSpriteEntrySize(2, n, 3 + configs[name].ExtraBytes);
             rom.SetSpriteEntrySize(3, n, 3 + configs[name].ExtraBytesSet);
@@ -350,14 +361,15 @@ public static partial class SpriteInsert
     private static readonly string[] StatusEntries = ["CARRIABLE", "KICKED", "CARRIED", "MOUTH", "GOAL"];
 
     /// <summary>StatusTable as db lines, laid out as the sprite table: per entry the five status
-    /// entry points (0 where the sprite has none), then a pad byte.</summary>
+    /// entry points (0 where the sprite has none), then 1 for a number that has a sprite: a tweak-only
+    /// one's SpriteTable entry is otherwise like an empty one.</summary>
     private static string StatusTable(SortedDictionary<int, string> slots, SortedDictionary<int, SortedDictionary<int, string>> perLevel,
                                       Dictionary<string, (int Init, int Main, int[] Status)> entries)
     {
         string Line(string? name)
         {
             int[] s = name is not null && entries.TryGetValue(name, out var e) ? e.Status : new int[StatusEntries.Length];
-            return "db " + string.Join(',', s.SelectMany(p => new[] { p & 0xFF, p >> 8 & 0xFF, p >> 16 }).Append(0).Select(b => $"${b:X2}")) + "\n";
+            return "db " + string.Join(',', s.SelectMany(p => new[] { p & 0xFF, p >> 8 & 0xFF, p >> 16 }).Append(name is null ? 0 : 1).Select(b => $"${b:X2}")) + "\n";
         }
         var sb = new StringBuilder();
         for (int n = 0; n < 0x100; n++) sb.Append(Line(slots.GetValueOrDefault(n)));

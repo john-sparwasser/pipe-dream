@@ -1,5 +1,6 @@
 ; The minor extended spawn under the name PIXI 1.40's _header.asm files call: SpawnGeneric,
 ; whose file it repeats (each routine is its own file). PIXI ships no routine by this name.
+    XBA                         ; the number waits in B
     LDY #$0B
 -   LDA $17F0|!addr,y
     BEQ .found

@@ -10,6 +10,11 @@ public readonly record struct Sprite(int Screen, int XNibble, int Y, int Extra, 
     public int AbsoluteY => Band * 32 + Y;
     /// <summary>Numbers >= 0xE7 are scroll commands, not real sprites ($02A866).</summary>
     public bool IsScrollCommand => Number >= 0xE7;
+    /// <summary>The goal tape. Its extra bits choose the exit it opens (Lunar Magic; $01C0E7 reads them), so
+    /// a placed one is SMW's with any of them, never a custom sprite.</summary>
+    public const int GoalTape = 0x7B;
+    /// <summary>Extra bits 2 or 3: a custom sprite, where a driver for them is in.</summary>
+    public bool HasCustomBit => Extra >= 2 && Number != GoalTape;
     /// <summary>
     /// Cell position honoring the level orientation. Vertical levels use the same decode
     /// "with X and Y coords swapped" ($02A943): the Y field becomes the X cell (0-31) and

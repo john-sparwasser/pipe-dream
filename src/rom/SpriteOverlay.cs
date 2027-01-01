@@ -34,7 +34,7 @@ public sealed class SpriteOverlay
             // A custom sprite (extra bits 2/3) draws its config's display, as Lunar Magic does. One
             // with no config here (a base's own PIXI sprites, whose look is in LM's .ssc, which we
             // don't read) stays null, and Draw shows a red-X box.
-            if (pixi && s.Extra >= 2 && !s.IsScrollCommand)
+            if (pixi && s.HasCustomBit && !s.IsScrollCommand)
             {
                 if (custom?.GetValueOrDefault(s.Number) is { } c
                     && SpriteMap16.Pick(c, (s.Extra & 1) != 0, s.ExtraBytes, cx, cy) is { } d
@@ -43,7 +43,7 @@ public sealed class SpriteOverlay
             }
             else if (sp is not null && !s.IsScrollCommand)
             {
-                if (s.Extra < 2 && SpriteDisplay.TryGet(s.Number, out var rel))
+                if (!s.HasCustomBit && SpriteDisplay.TryGet(s.Number, out var rel))
                     oam = rel.Select(o => o with { X = o.X + cx * 16, Y = o.Y + cy * 16 }).ToList();
                 else
                     oam = SpriteRender.Capture(rom, s, cx, cy, vert, rom.LevelHeightRows(level));
@@ -60,7 +60,7 @@ public sealed class SpriteOverlay
             if (skip is not null && skip.Contains(i)) continue;   // e.g. sprites being dragged
             var (s, oam) = items[i];
             if (oam is not null && sp is not null) SpriteRender.Draw(img, W, H, oam, sp, pal);
-            else if (pixi && s.Extra >= 2 && !s.IsScrollCommand) SpriteData.DrawCustomBox(img, W, H, s, vert);
+            else if (pixi && s.HasCustomBit && !s.IsScrollCommand) SpriteData.DrawCustomBox(img, W, H, s, vert);
             else SpriteData.DrawBadge(img, W, H, s, vert);
         }
     }

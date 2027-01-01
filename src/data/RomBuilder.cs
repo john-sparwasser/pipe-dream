@@ -46,9 +46,9 @@ internal static class RomBuilder
     }
 
     /// <summary>A placement the custom sprite driver runs: extra bits 2 or 3 (the custom bit), on a
-    /// number with a sprite in its global slot or this level's own (B0-BF).</summary>
+    /// number with a sprite in its global slot or this level's own (B0-BF); never the goal tape.</summary>
     private static bool IsCustom(ProjectFile data, int level, Sprite s)
-        => s.Extra >= 2 && (data.SpriteSlots.ContainsKey($"{s.Number:X2}") || data.SpriteSlots.ContainsKey($"{level:X3}:{s.Number:X2}"));
+        => s.HasCustomBit && (data.SpriteSlots.ContainsKey($"{s.Number:X2}") || data.SpriteSlots.ContainsKey($"{level:X3}:{s.Number:X2}"));
     /// <summary>Whether a project's level key names a real level.</summary>
     internal static bool IsLevelKey(string key, out int level)
     {
@@ -428,14 +428,15 @@ internal static class RomBuilder
         // Two placements of one sprite with different lengths cannot both be right.
         // A custom sprite's length is its config's, already in the table (InsertSprites):
         // a placement carrying another count is resized to it, or the loader would read the
-        // rest of the list out of step.
+        // rest of the list out of step. So is a goal tape, whose record is SMW's 3 bytes.
         for (int i = 0; i < sd.Sprites.Count; i++)
         {
             var s = sd.Sprites[i];
-            if (!IsCustom(data, level, s)) continue;
+            bool tape = s.Number == Sprite.GoalTape;
+            if (!tape && !IsCustom(data, level, s)) continue;
             int want = rom.SpriteEntrySize(s.Extra, s.Number) - 3, have = s.ExtraBytes?.Length ?? 0;
             if (want == have) continue;
-            warnings.Add($"level {key}: custom sprite {s.Number:X2} placed with {have} extra byte(s); its config says {want}, so it gets {want}");
+            warnings.Add($"level {key}: {(tape ? "goal tape" : "custom sprite")} {s.Number:X2} placed with {have} extra byte(s); its {(tape ? "record has" : "config says")} {want}, so it gets {want}");
             var bytes = new byte[want];
             s.ExtraBytes?.AsSpan(0, Math.Min(want, have)).CopyTo(bytes);
             sd.Sprites[i] = s with { ExtraBytes = want > 0 ? bytes : null };

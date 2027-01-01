@@ -1,8 +1,9 @@
-; Spawn extended sprite B (the accumulator's high byte) at $04-$05 (X), $06-$07 (Y), offset by $00,
-; $01 (signed), with X speed $02 and Y speed $03, in the first free extended slot from 7 down (8
-; and 9 are the player's fireballs): C clear and Y = the slot, or C set and Y = $FF.
+; Spawn extended sprite A at $04-$05 (X), $06-$07 (Y), offset by $00, $01 (signed),
+; with X speed $02 and Y speed $03, in the first free extended slot from 7 down (8 and 9 are the
+; player's fireballs): C clear and Y = the slot, or C set and Y = $FF.
 ; 8-bit A/X/Y; X and $00-$07 kept. DB on low RAM.
 ; Pipe Dream's, MIT, written from reference/PIXI_ROUTINES.md.
+    XBA                         ; the number waits in B
     LDY #$07
 -   LDA $170B|!addr,y
     BEQ .found

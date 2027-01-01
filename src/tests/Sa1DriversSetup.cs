@@ -278,10 +278,9 @@ public class Sa1DriversSetup(ITestOutputHelper log)
             data.SpriteSlots[slot] = name;
         }
         // The spawner: each generic spawn takes the custom number (list number 0 + the kind's offset)
-        // in B, a position from $00-$07 (all 0 here; these sprites draw nothing), and a free slot.
-        string spawn(string routine, string offset) => $"    LDA #!{offset}\n    XBA\n    %{routine}()\n";
+        // in A, a position from $00-$07 (all 0 here; these sprites draw nothing), and a free slot.
+        string spawn(string routine, string offset) => $"    LDA #!{offset}\n    %{routine}()\n";
         Sprite("spawner", "sprite", "1A", "print \"INIT \",pc\n    PHB : PHK : PLB\n    REP #$20\n    STZ $00\n    STZ $02\n    STZ $04\n    STZ $06\n    SEP #$20\n"
-            + "    LDA #$01                    ; SMW runs its cluster sprites only while $18B8 is set: the caller's job\n    STA $18B8|!addr\n"
             + spawn("SpawnClusterGeneric", "ClusterOffset") + spawn("SpawnExtendedGeneric", "ExtendedOffset")
             + spawn("SpawnMinorExtendedGeneric", "MinorExtendedOffset") + spawn("SpawnSmokeGeneric", "SmokeOffset")
             + spawn("SpawnSpinningCoinGeneric", "SpinningCoinOffset") + spawn("SpawnScoreGeneric", "ScoreOffset")

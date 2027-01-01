@@ -112,11 +112,13 @@ Each phase ends shippable.
   number × 16 (`EntryOf`). With any per-level sprite, B0-BF records are 4 extra bytes in every
   level, as PIXI has them: the size table is per number, not per level. Custom shooters and
   generators branch off at `$02A866`, SMW's first test of the number, before it would read
-  D0-D9 as its own generators or DA-DF as shells: a shooter keeps its number (C0-CF) in `$1783`
+  D0-D9 as its own generators or DA-DF as shells: a shooter keeps its number in `$1783`
+  (bit 7, the extra bit in bit 6, and the number from C0 as 1; the plain C0-CF until 2026-12-31)
   where SMW's are 1-2, and runs from `$02B395` with its timer counted down as SMW's are (PIXI's
-  shooters test and set it, never count it); a generator keeps D0-DF in `$18B9` where SMW's are
+  shooters test and set it, never count it); a generator keeps its own, from D0 as 1, the same way in `$18B9` where SMW's are
   1-F, and runs from `$02AFFE` unless sprites are frozen. `$02B3AB` could not be the shooter
-  hook: the `JSL $0086DF` after it reads its own return address as the table.
+  hook: the `JSL $0086DF` after it reads its own return address as the table. (Corrected
+  2026-12-31: the driver hooked `$02B3AB` all the same, and the game hung at SMW's own shooters.)
   Measured in Mesen, 3/3 each, on level 105: level 105's own B0 ran where a global B0 also
   exists; a custom shooter C0 and a generator D0 each ran MAIN 60 times in 60 frames.
 - Global sprites, first pass:
@@ -127,21 +129,40 @@ Each phase ends shippable.
     then a BPL that rebases `$CE` past `$80`), fixed at 3 bytes — nothing in the game read the
     size table before the driver. Ours steps by the table and chains to LM's code past those
     three bytes (or to `$02A82E` on SMW's own loader).
+    A record that spawned does not go through it: the sprite and shooter spawns step 3 bytes
+    themselves, to `$02A9DA` and `$02ABEE` (`INX : JMP $A82E`; the pack's own JML on SA-1). Since
+    2026-12-31 the driver hooks both and steps from there too; before, a spawned record's extra
+    bytes were read as the next records. Lunar Magic's goal tape work comes back to `$02A9DA`.
   - `$02A94B`/`$02A963` store `byte0 AND #$0D` into a position-high byte (`$14E0` vertical,
     `$14D4` from LM's horizontal path, whose caller then ANDs A with 1): the extra bits would
     land in the position. Ours keeps bit 0 there and the extra bits in `!extra_bits`.
+    Number 7B is the exception (2026-12-31): a placed one is always SMW's goal tape, whose extra bits
+    choose the exit it opens (`$187B` >> 2, to `$141C`), so its custom bit is dropped there and its
+    record stays 3 bytes, whatever the config in slot 7B says. SMW's own INIT takes the bits from `$14D4`
+    (`$01C089`), so on SMW's loader they stay there for it (until then the driver dropped them, and a
+    tape's secret exit with them); Lunar Magic passes them itself (`$1E8F2D` to `$01839C`) and NOPs
+    that. A sprite in slot 7B builds with a warning, for another sprite to spawn; the Sprites catalog
+    and Lunar Magic's aux files leave it out, and the level shows a 7B as the tape.
   - `$02A9C9` is the spawn's `JSL $07F7D2` (clear the slot, then SMW's tweakers by `$9E`);
     `$07F785` is that clear's tail, where the custom state is cleared with it.
+  - `$02A9A7`, with the silver P-switch running (`$14AE`), is the loader's `LDA $07F659,x` by the
+    record's number: bit 6 of that `$190F` byte clear makes the sprite a silver coin (21). Since
+    2026-12-31 a custom record gives its own entry's byte there, a level's own B0-BF included; before,
+    the SMW sprite of that number decided. On SA-1 the hook takes the place of the pack's own JML.
   - `$0187A7` is sprite 9B's INIT stub (via `$0182B3`); it moves to a copy at `$01FFF0`, and
-    `$0187A7` becomes the "give this slot its custom tables" call spawning sprites make.
+    `$0187A7` becomes the "give this slot its custom tables" call spawning sprites make. Since
+    2026-12-31 the INIT hook (`$018172`) makes it too, for every custom slot, before it decides whose
+    INIT runs: a sprite spawned with only its number and the custom bit set gets its own tables, and a
+    tweak-only one goes to SMW's INIT and then MAIN (`%SpawnSprite()` sets the bit `$0187A7` cleared,
+    and it hung there without code). So what a spawner writes over those tables after `$0187A7` lasts
+    only until INIT. A number with no sprite in the project is left as it came.
   - Custom INIT/MAIN are entered through `JML [$00]` from a JSL, and come back to bank 01 through
     the RTS at `$0185C2`.
   Measured in Mesen on level 105 (walk left, enter): INIT stored `$11` and the placement's
   first extra byte `$AB`, MAIN counted exactly 60 in 60 frames — 3/3; the level's own sprites
   still load and live walking right. Testing this found an existing bug, fixed separately: the
   build wrote a level's sprites unsorted, and the loader never reaches a record placed left of
-  an earlier one. Not yet: the `CARRIABLE`/`KICKED`… status entry points, `VERG` checks, the
-  silver-POW coin path reading SMW's table by the custom number.
+  an earlier one. Not yet: the `CARRIABLE`/`KICKED`… status entry points, `VERG` checks.
 
 ### 3. Sprites window and the level editor
 - ASM ▸ Custom sprites…: rows by slot (number, name, type, acts-like), New…, Import (file or
@@ -194,10 +215,13 @@ Each phase ends shippable.
 - **Status entry points (2026-10-19): done.** A sprite may print `CARRIABLE` (status 09),
   `KICKED` (0A), `CARRIED` (0B), `MOUTH` (07) and `GOAL` (0C), as PIXI's README has them; the
   printed code then runs in that status in place of SMW's, entered with the data bank set to its
-  own, and a status it does not print runs SMW's code as before. The second extra property
-  byte still overrides: bit 7 runs MAIN instead, bit 6 runs MAIN first (then the sprite's entry
-  or SMW's). The pointers are a `StatusTable` of our own, laid out as the sprite table (five
-  longs and a pad byte per entry, per-level blocks included) so `EntryOf` finds both; the
+  own. A status it does not print runs SMW's code, and then, in the same frame, MAIN in status
+  09 and up, or in 02-07 when the second extra property byte's bit 6 is set. Its bit 7 runs MAIN
+  alone, in place of both. MAIN is entered with X = the slot and A = the status its turn began
+  with (INIT with A = 01), whatever SMW's code left. (Corrected 2026-12-31: MAIN did not run in
+  09 and up, bit 6 ran it before SMW's code or the entry, and A was the code's bank.) The
+  pointers are a `StatusTable` of our own, laid out as the sprite table (five
+  longs and a byte that is 1 for a number with a sprite per entry, per-level blocks included) so `EntryOf` finds both; the
   `STSD` header's status pointer stays `$FFFFFF`, since a tool reading it would expect PIXI's
   layout. Measured in Mesen on level 105, 3/3: a sprite whose INIT sets status 09 ran
   `CARRIABLE` 120 times in 120 frames with the data bank at its code's ($90), and not MAIN.
@@ -337,7 +361,8 @@ Each phase ends shippable.
   1.40's own headers call and its routines lack. Same clean room (contracts in `PIXI_ROUTINES.md`)
   and the same test, now against every PIXI version on the machine: 1.2.x (BigEye) and 1.40
   (Secret, the newest here; its ROM's `STSD` says 140). Of the 27, only ExtendedGetDrawInfo changed
-  in 1.40, and ours is 1.40's. Three of 1.40's are kept out on purpose, each tested against what
+  in 1.40, and ours is 1.40's. The `*Generic` spawns are 1.41's since 2026-12-31: the number in A, not
+  B, and the cluster one's origin in `$04-$07`. Three of 1.40's are kept out on purpose, each tested against what
   ours does instead: MinorExtendedGetDrawInfo takes SMW's OAM index (PIXI's reads a byte early),
   SpinningCoinGetDrawInfo decides as SMW's coins do (PIXI's compares the wrong camera bytes;
   checked against SMW's own coin code), and ExtendedHurt (above). An imported routine now replaces
@@ -347,7 +372,8 @@ Each phase ends shippable.
   Not done: a real minor, cluster or bounce sprite run in Mesen; there is none on this machine. Probes
   of each kind are (2026-10-25, `tools/mesen/Test-Sa1Drivers.ps1`): spawned by a sprite's INIT, every
   ASM-only kind runs its MAIN each frame, an extended one its CAPE while the cape spins, on LoROM and
-  SA-1. A cluster sprite runs only while `$18B8` is set, which is the spawner's job, as in SMW.
+  SA-1. A cluster sprite runs only while `$18B8` is set: `%SpawnClusterGeneric()` sets it (since
+  2026-12-31), and a spawner that writes the slot itself must, as in SMW.
 
 ## Open questions
 

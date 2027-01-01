@@ -345,7 +345,7 @@ public class PixiTests
         s.SetCustomSpriteConfig("thing", c.ToJson());
         s.SetCustomSpriteSlots("thing", "1A");
         s.NewCustomSprite("local", "sprite", out _);
-        s.SetCustomSpriteSlots("local", "106:B0");
+        s.SetCustomSpriteSlots("local", "106:B0, 7B");                      // 7B: placed, it is the goal tape
         s.ShowLevel(0x105);
 
         var custom = s.SpriteCatalog().Items.Where(i => i.Extra >= 2).ToList();
@@ -355,6 +355,7 @@ public class PixiTests
         Assert.Equal(3, custom[1].Extra);
         Assert.Equal([1, 2, 3, 4], custom[1].ExtraBytes);
         Assert.Contains(s.SpriteCatalog().Items, i => i.Number == 0x1A && i.Extra == 0);   // SMW's 1A is still there
+        Assert.Equal(0, s.SpriteCatalog().Items.Single(i => i.Number == 0x7B).Extra);
 
         Assert.True(s.Sprites!.Place(0x1A, 20, 10, custom[1].Extra, custom[1].ExtraBytes));
         var placed = s.Sprites.Sprites.Sprites[^1];

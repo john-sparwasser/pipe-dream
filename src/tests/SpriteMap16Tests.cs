@@ -95,7 +95,7 @@ public class SpriteMap16Tests
         c.Collection.Add(new PixiConfig.CollectionEntry { Name = "Shells" });
         s.NewCustomSprite("shells", "sprite", out _);
         s.SetCustomSpriteConfig("shells", c.ToJson());
-        s.SetCustomSpriteSlots("shells", "1A");
+        s.SetCustomSpriteSlots("shells", "1A, 7B");
         s.ShowLevel(0x105);
 
         Assert.NotNull(s.SpriteCatalog().Items.Single(i => i.Extra >= 2).Thumb);
@@ -105,6 +105,14 @@ public class SpriteMap16Tests
         int n = s.Sprites.Sprites.Sprites.Count;
         Assert.Equal((320, 144, 352, 176), s.Sprites.Overlay!.PixelBounds(n - 2));
         Assert.Null(s.Sprites.Overlay.PixelBounds(n - 1));
+
+        // 7B is the goal tape, whatever the project has in that slot and with any extra bits.
+        foreach (int extra in (int[])[0, 1, 2, 3]) Assert.True(s.Sprites.Place(0x7B, 20, 10, extra, null));
+        s.RefreshSprites();
+        var tape = s.Sprites.Overlay!.PixelBounds(n);
+        Assert.NotNull(tape);
+        Assert.NotEqual((320, 144, 352, 176), tape);
+        for (int i = 1; i < 4; i++) Assert.Equal(tape, s.Sprites.Overlay!.PixelBounds(n + i));
 
         d.Tiles.RemoveAt(1);                                                 // an edited config redraws
         s.SetCustomSpriteConfig("shells", c.ToJson());

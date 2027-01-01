@@ -187,7 +187,7 @@ public class SpriteInsertTests : IDisposable
 
     /// <summary>The driver's StatusTable, found as LevelBlocks is: the operand of CallStatus's
     /// `ADC $00 : TAX : SEP #$20 : LDA StatusTable+2,x`.</summary>
-    private static int StatusTableOf(Rom r)
+    internal static int StatusTableOf(Rom r)
     {
         byte[] pattern = [0x65, 0x00, 0xAA, 0xE2, 0x20, 0xBF];
         int at = r.Data.AsSpan().IndexOf(pattern);
@@ -357,6 +357,62 @@ public class SpriteInsertTests : IDisposable
         Assert.True(rom is not null, status);
         Assert.Contains("custom sprite 1A placed with 2 extra byte(s); its config says 3", status);
         Assert.Equal([0xAB, 0xCD, 0x00], SpriteData.Parse(rom!, 0x105).Sprites.Single(s => s.Number == 0x1A && s.Extra == 2).ExtraBytes);
+    }
+
+    /// <summary>A custom sprite in slot 7B builds, with a warning; a placed 7B stays the goal tape, 3 bytes
+    /// with any extra bits, and its sprite is in the table for another to spawn.</summary>
+    [AsarRomFact]
+    public void a_sprite_in_slot_7b_leaves_the_goal_tape_its_record()
+    {
+        var (status, rom) = Build(dir, more: (d, edit, sd) =>
+        {
+            Add(d, "tape", "sprite", "7B", 0x22, extraBytes: 4);
+            foreach (var (extra, bytes) in new (int, byte[]?)[] { (1, null), (2, [1, 2, 3, 4]), (3, [5]) })
+            {
+                Assert.True(edit.Place(0x7B, 20 + extra, 10));
+                Assert.True(edit.SetData(sd.Sprites.Count - 1, 0x7B, extra, bytes));
+            }
+        });
+        Assert.True(rom is not null, status);
+        Assert.Contains("slot 7B: the goal tape uses this number, so tape cannot be placed in a level", status);
+        Assert.Contains("goal tape 7B placed with 4 extra byte(s); its record has 0, so it gets 0", status);
+        for (int extra = 0; extra < 4; extra++) Assert.Equal(3, rom!.SpriteEntrySize(extra, 0x7B));
+        var placed = SpriteData.Parse(rom!, 0x105).Sprites.Where(s => s.Number == 0x7B && s.AbsoluteX is > 20 and < 24).ToList();
+        Assert.Equal([1, 2, 3], placed.Select(s => s.Extra));
+        Assert.All(placed, s => Assert.Null(s.ExtraBytes));
+        Assert.Equal(0x36, rom!.ReadByte(rom.ReadValue(0x02FFEE, 3) + 0x7B * 0x10 + 1));
+    }
+
+    /// <summary>PIXI 1.40's headers call its Spawn/Generic.asm as %SpawnMinorExtendedGeneric(), with the
+    /// number in B: a project with that routine gets it under that name, not ours, which takes A.</summary>
+    [AsarRomFact]
+    public void an_imported_1_40_minor_extended_spawn_answers_to_both_names()
+    {
+        string source = Probe.Replace("    LDA #$11\n", "    %SpawnMinorExtendedGeneric()\n    LDA #$11\n");
+        var (status, rom) = Build(dir, source, pixiFiles: new() { ["routines/Spawn/Generic.asm"] = "    XBA\n    STA $0F70\n    RTL\n" });
+        Assert.True(rom is not null, status);
+        int jsl = rom!.ReadValue(rom.ReadValue(0x02FFEE, 3) + 0x1A * 0x10 + 8, 3);      // INIT starts with the call
+        Assert.Equal(0x22, rom.ReadByte(jsl));
+        Assert.Equal([0xEB, 0x8D, 0x70, 0x0F, 0x6B], Enumerable.Range(0, 5).Select(i => (int)rom.ReadByte(rom.ReadValue(jsl + 1, 3) + i)));
+    }
+
+    /// <summary>The driver steps the loader by the size table, so a build it is in has one even when no
+    /// sprite in it sets a length: with none, every level's own sprites were read at garbage steps.</summary>
+    [AsarRomFact]
+    public void the_size_table_is_there_without_a_sprite_to_place()
+    {
+        foreach (var (kind, slot) in new[] { ("cluster", "cluster 02"), ("sprite", "7B") })
+        {
+            var (status, rom) = Build(Path.Combine(dir, kind), more: (d, _, sd) =>
+            {
+                d.SpriteSlots.Clear();
+                sd.Sprites.RemoveAll(s => s.Number == 0x1A);
+                Add(d, "only", kind, slot, 0x22);
+            });
+            Assert.True(rom is not null, status);
+            Assert.Equal((slot, 0x42), (slot, rom!.ReadByte(Rom.LmSpriteSizeFlag)));
+            Assert.All(rom.Data.AsSpan(rom.FileOffset(rom.ReadValue(Rom.LmSpriteSizePtr, 3)), 0x400).ToArray(), b => Assert.Equal(3, b));
+        }
     }
 }
 

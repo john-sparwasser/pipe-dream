@@ -34,6 +34,7 @@ public class PixiRoutineTests(ITestOutputHelper log)
     private static readonly Dictionary<(string Version, string Name), string> Unlike = new()
     {
         [("1.2", "ExtendedGetDrawInfo")] = "ours is 1.40's: 1.2's vertical test adds the camera's Y high byte",
+        [("1.40", "SpawnClusterGeneric")] = "PIXI's takes $02-$05 as the origin and leaves $18B8 to the caller; ours is 1.41's",
         [("1.40", "SpinningCoinGetDrawInfo")] = "PIXI's compares the coin with the wrong camera bytes; ours decides as SMW's coins do",
     };
 
@@ -204,9 +205,12 @@ public class PixiRoutineTests(ITestOutputHelper log)
     private static void ScoreRising(Cpu65816 cpu, Random r) => cpu.Ram7E[0x16FF + (cpu.Registers.X & 0xFF)] = (byte)r.Next(0x40);
 
     /// <summary>Most of the time one of the <paramref name="count"/> slots of the table at
-    /// <paramref name="table"/> free.</summary>
+    /// <paramref name="table"/> free, and the number in both halves of the accumulator: PIXI 1.40's
+    /// generic spawns take it in B, ours in A.</summary>
     private static void Free(Cpu65816 cpu, Random r, int table, int count)
     {
+        var g = cpu.Registers;
+        cpu.PresetRegs((g.A & 0xFF) * 0x101, g.X, g.Y);
         if (r.Next(4) != 0) cpu.Ram7E[table + r.Next(count)] = 0;
     }
 
@@ -452,6 +456,75 @@ public class PixiRoutineTests(ITestOutputHelper log)
             Assert.Equal(1, cpu.Registers.P & 1);
             Assert.Equal(ours.ReadByte(0x028B78 + slot), cpu.Registers.Y);
         }
+    }
+
+    /// <summary>A generic spawn: its slots (number table, how many it searches), position tables (low and high
+    /// bytes; high 0: none) and what else a new slot gets (table, from $00-$0F or, past that, a constant).</summary>
+    private sealed record Spawn(string Name, int Number, int Slots, int XLow, int XHigh, int YLow, int YHigh, params (int Table, int From)[] Also);
+
+    private static readonly Spawn[] Spawns =
+    [
+        new("SpawnClusterGeneric", 0x1892, 20, 0x1E16, 0x1E3E, 0x1E02, 0x1E2A),
+        new("SpawnExtendedGeneric", 0x170B, 8, 0x171F, 0x1733, 0x1715, 0x1729, (0x1747, 0x02), (0x173D, 0x03)),
+        new("SpawnGeneric", 0x17F0, 12, 0x1808, 0x18EA, 0x17FC, 0x1814, (0x182C, 0x02), (0x1820, 0x03)),
+        new("SpawnMinorExtendedGeneric", 0x17F0, 12, 0x1808, 0x18EA, 0x17FC, 0x1814, (0x182C, 0x02), (0x1820, 0x03)),
+        new("SpawnScoreGeneric", 0x16E1, 6, 0x16ED, 0x16F3, 0x16E7, 0x16F9, (0x16FF, 0x30)),
+        new("SpawnSmokeGeneric", 0x17C0, 4, 0x17C8, 0, 0x17C4, 0, (0x17CC, 0x02)),
+        new("SpawnSpinningCoinGeneric", 0x17D0, 4, 0x17E0, 0x17EC, 0x17D4, 0x17E8, (0x17D8, 0x03)),
+    ];
+
+    [AsarRomFact]
+    public void generic_spawns_take_the_number_in_a_on_lorom() => GenericSpawns(Rom.Load(TestRom.RealRomPath));
+
+    [AsarRomFact]
+    public void generic_spawns_take_the_number_in_a_on_sa1() => GenericSpawns(Rom.Load(ReferenceRoms.Sa1LevelSave));
+
+    /// <summary>Each from random states: the number in A, whatever B holds, at $04-$07 offset by $00-$01, in
+    /// the highest free slot; nothing else in low RAM changes, but for $18B8 when a cluster sprite spawns.</summary>
+    private static void GenericSpawns(Rom rom)
+    {
+        if (rom.Map is not Sa1Map) rom.ExpandTo(0x100000);
+        var at = SpriteInsert.AssembleRoutines(rom, SpriteInsert.BuiltinRoutines(), out string? error);
+        Assert.True(error is null, error);
+        var r = new Random(1);
+        foreach (var s in Spawns)
+            for (int t = 0; t < 200; t++)
+            {
+                var cpu = new Cpu65816(rom);
+                cpu.RunAsSa1Cpu();
+                for (int i = 0; i < 8; i++) cpu.At(0x7E0000 + i) = (byte)r.Next(0x100);
+                for (int i = 0; i < 20; i++) cpu.At(0x7E0000 + s.Number + i) = (byte)(i < s.Slots ? 1 + r.Next(0xFF) : 0);
+                if (t % 4 != 0) for (int i = 0; i < 2; i++) cpu.At(0x7E0000 + s.Number + r.Next(s.Slots)) = 0;
+                cpu.At(0x7E18F7) = (byte)r.Next(6);
+                int number = 1 + r.Next(0xFF), b = r.Next(0x100), x = r.Next(22);
+                cpu.PresetDbr(0x01);
+                cpu.PresetP(0x30);
+                cpu.PresetRegs(b << 8 | number, x, r.Next(0x100));
+
+                int At(int a) => cpu.At(0x7E0000 + a);
+                int[] Low() => [.. Enumerable.Range(0, 0x10).Concat(Enumerable.Range(0x1400, 0xB00)).Select(At)];
+                int slot = Enumerable.Range(0, s.Slots).Where(i => At(s.Number + i) == 0).DefaultIfEmpty(-1).Max();
+                var want = Low();
+                void Put(int a, int v) => want[a - 0x1400 + 0x10] = v & 0xFF;
+                bool none = slot < 0;
+                if (none && s.Name == "SpawnScoreGeneric") Put(0x18F7, slot = At(0x18F7) == 0 ? 5 : At(0x18F7) - 1);
+                if (slot >= 0)
+                {
+                    int px = (At(4) | At(5) << 8) + (sbyte)At(0), py = (At(6) | At(7) << 8) + (sbyte)At(1);
+                    Put(s.Number + slot, number);
+                    Put(s.XLow + slot, px); Put(s.YLow + slot, py);
+                    if (s.XHigh != 0) { Put(s.XHigh + slot, px >> 8); Put(s.YHigh + slot, py >> 8); }
+                    foreach (var (table, from) in s.Also) Put(table + slot, from < 0x10 ? At(from) : from);
+                    if (s.Name == "SpawnClusterGeneric") Put(0x18B8, 1);
+                }
+                cpu.CallLong(at[s.Name], 200_000, anyBank: true);
+                string trial = $"{s.Name} trial {t} A {number:X2} B {b:X2}";
+                Assert.Empty(Low().Select((v, i) => (v, i)).Where(g => g.v != want[g.i])
+                                  .Select(g => $"{trial}: ${(g.i < 0x10 ? g.i : g.i + 0x1400 - 0x10):X4} is {g.v:X2}, not {want[g.i]:X2}"));
+                var g = cpu.Registers;
+                Assert.Equal((trial, x, slot & 0xFF), (trial, g.X, g.Y));
+                if (s.Name != "SpawnScoreGeneric") Assert.Equal((trial, none ? 1 : 0), (trial, g.P & 1));
+            }
     }
 
     private sealed record Exit(int A, int X, int Y, int P, int SP, int DBR, int PBR, byte[] Ram7E, byte[] Ram7F, string? Error, string Entry);
