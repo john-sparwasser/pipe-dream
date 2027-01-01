@@ -137,6 +137,10 @@ public static partial class SpriteInsert
     private static string? SetRecordSizes(Rom rom, SortedDictionary<int, string> slots,
         SortedDictionary<int, SortedDictionary<int, string>> perLevel, Dictionary<string, PixiConfig> configs)
     {
+        // Written even when it is 3 already, which makes the table: the driver reads it in any build it is
+        // in, also one with no sprite below to set a length (only cluster sprites, or only one in 7B).
+        rom.SetSpriteEntrySize(2, Sprite.GoalTape, 3);
+        rom.SetSpriteEntrySize(3, Sprite.GoalTape, 3);
         foreach (var (n, name) in slots.Where(s => s.Key != Sprite.GoalTape))
         {
             rom.SetSpriteEntrySize(2, n, 3 + configs[name].ExtraBytes);

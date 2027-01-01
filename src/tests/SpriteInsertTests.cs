@@ -382,6 +382,25 @@ public class SpriteInsertTests : IDisposable
         Assert.All(placed, s => Assert.Null(s.ExtraBytes));
         Assert.Equal(0x36, rom!.ReadByte(rom.ReadValue(0x02FFEE, 3) + 0x7B * 0x10 + 1));
     }
+
+    /// <summary>The driver steps the loader by the size table, so a build it is in has one even when no
+    /// sprite in it sets a length: with none, every level's own sprites were read at garbage steps.</summary>
+    [AsarRomFact]
+    public void the_size_table_is_there_without_a_sprite_to_place()
+    {
+        foreach (var (kind, slot) in new[] { ("cluster", "cluster 02"), ("sprite", "7B") })
+        {
+            var (status, rom) = Build(Path.Combine(dir, kind), more: (d, _, sd) =>
+            {
+                d.SpriteSlots.Clear();
+                sd.Sprites.RemoveAll(s => s.Number == 0x1A);
+                Add(d, "only", kind, slot, 0x22);
+            });
+            Assert.True(rom is not null, status);
+            Assert.Equal((slot, 0x42), (slot, rom!.ReadByte(Rom.LmSpriteSizeFlag)));
+            Assert.All(rom.Data.AsSpan(rom.FileOffset(rom.ReadValue(Rom.LmSpriteSizePtr, 3)), 0x400).ToArray(), b => Assert.Equal(3, b));
+        }
+    }
 }
 
 /// <summary>Needs both Asar and the real ROM: a build onto a prepped SMW.</summary>
