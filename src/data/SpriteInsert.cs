@@ -53,6 +53,10 @@ public static partial class SpriteInsert
         var imported = RoutinesByName(data.PixiFiles);
         var files = BuiltinRoutines().Where(b => !imported.ContainsKey(MacroName(b.Key))).ToDictionary();
         foreach (var (path, text) in data.PixiFiles) files[path] = text;
+        // PIXI 1.40's headers call its Spawn/Generic.asm by a name it does not have, and pass the number
+        // in B as that routine takes it; ours of that name takes A, as 1.41's.
+        if (imported.TryGetValue("SpawnGeneric", out var generic) && !imported.ContainsKey("SpawnMinorExtendedGeneric"))
+            files["routines/SpawnMinorExtendedGeneric.asm"] = data.PixiFiles[generic];
         foreach (var (path, text) in files) Put(path, text);
 
         var sources = names.Where(n => configs[n].Type != 0).ToDictionary(n => n, n => data.Sprites[n]);

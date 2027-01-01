@@ -1559,15 +1559,14 @@ Where ours is deliberately not PIXI 1.40's (each has a test of its own):
   and where it is drawn, the same place and OAM index). PIXI's compares the wrong camera bytes and
   almost never draws.
 - **The seven `*Generic` spawns** take the number in A, and B on entry does not matter (since
-  2026-12-31, as PIXI 1.41 and later; 1.40's take it in B). On the way out B is 0 after a spawn into a
-  free slot, as 1.40's, and the number when there was none. **SpawnClusterGeneric** also takes its
+  2026-12-31, as PIXI 1.41 and later; 1.40's take it in B). B is not kept. **SpawnClusterGeneric** also takes its
   origin in `$04-$05` (X) and `$06-$07` (Y), as the others do, and a spawn sets `$18B8` to 1, without
   which SMW runs no cluster sprite; with no free slot it leaves `$18B8` alone. PIXI 1.40's own
   `_header.asm` macros pass the number in B, so they need 1.40's routines beside them, as an imported
-  PIXI folder has them. `%SpawnMinorExtended()` has none there (next item): with 1.40's header it gets
-  ours, which reads the number from the wrong half.
+  PIXI folder has them.
 - **SpawnMinorExtendedGeneric** exists: PIXI 1.40's `_header.asm` files call it, but PIXI ships it
-  only as `Spawn/Generic.asm` (`%SpawnGeneric()`). Ours has both names.
+  only as `Spawn/Generic.asm` (`%SpawnGeneric()`). Ours has both names, and a project with 1.40's
+  imported gets 1.40's under both, since its header passes the number in B.
 
 Found on the way, in Pipe Dream's build: routines called only from a `_header.asm` were never
 inserted (the build scanned only the sprites), and our `defines.asm` defined `%LDE()`, which PIXI

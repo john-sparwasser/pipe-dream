@@ -383,6 +383,19 @@ public class SpriteInsertTests : IDisposable
         Assert.Equal(0x36, rom!.ReadByte(rom.ReadValue(0x02FFEE, 3) + 0x7B * 0x10 + 1));
     }
 
+    /// <summary>PIXI 1.40's headers call its Spawn/Generic.asm as %SpawnMinorExtendedGeneric(), with the
+    /// number in B: a project with that routine gets it under that name, not ours, which takes A.</summary>
+    [AsarRomFact]
+    public void an_imported_1_40_minor_extended_spawn_answers_to_both_names()
+    {
+        string source = Probe.Replace("    LDA #$11\n", "    %SpawnMinorExtendedGeneric()\n    LDA #$11\n");
+        var (status, rom) = Build(dir, source, pixiFiles: new() { ["routines/Spawn/Generic.asm"] = "    XBA\n    STA $0F70\n    RTL\n" });
+        Assert.True(rom is not null, status);
+        int jsl = rom!.ReadValue(rom.ReadValue(0x02FFEE, 3) + 0x1A * 0x10 + 8, 3);      // INIT starts with the call
+        Assert.Equal(0x22, rom.ReadByte(jsl));
+        Assert.Equal([0xEB, 0x8D, 0x70, 0x0F, 0x6B], Enumerable.Range(0, 5).Select(i => (int)rom.ReadByte(rom.ReadValue(jsl + 1, 3) + i)));
+    }
+
     /// <summary>The driver steps the loader by the size table, so a build it is in has one even when no
     /// sprite in it sets a length: with none, every level's own sprites were read at garbage steps.</summary>
     [AsarRomFact]
