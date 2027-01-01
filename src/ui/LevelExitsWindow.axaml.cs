@@ -45,8 +45,8 @@ public partial class LevelExitsWindow : Window
     private void AddRow(LevelExit e)
     {
         // A vanilla exit's destination is one byte; the LM form's word is two.
-        var screen = new TextBox { Text = $"{e.Screen:X2}", Width = 60 };
-        var dest = new TextBox { Text = e.LmForm ? $"{e.Destination:X4}" : $"{e.Destination:X2}", Width = 80 };
+        var screen = new TextBox { Text = $"{e.Screen:X2}", Margin = new Thickness(0, 0, 8, 0), MinWidth = 0 };
+        var dest = new TextBox { Text = e.LmForm ? $"{e.Destination:X4}" : $"{e.Destination:X2}", Margin = new Thickness(0, 0, 8, 0) };
         var water = new CheckBox { IsChecked = e.Water, IsEnabled = !e.LmForm };
         var secondary = new CheckBox { IsChecked = e.Secondary, IsEnabled = !e.LmForm };
 

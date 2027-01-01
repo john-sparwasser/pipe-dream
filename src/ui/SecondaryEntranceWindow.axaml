@@ -6,25 +6,25 @@
         Classes="dialog">
 
   <StackPanel Margin="20" Spacing="12">
-    <StackPanel Orientation="Horizontal" Spacing="8">
+    <Grid ColumnDefinitions="140,70,Auto" ColumnSpacing="8">
       <TextBlock Classes="label" Text="Entrance"/>
-      <TextBox x:Name="IndexBox" Width="70"/>
-      <Button Content="Go to pair" Click="OnGoToPair"/>
-    </StackPanel>
+      <TextBox x:Name="IndexBox" Grid.Column="1"/>
+      <Button Grid.Column="2" Content="Go to pair" Click="OnGoToPair"/>
+    </Grid>
     <TextBlock x:Name="PairNote" Classes="dim" TextWrapping="Wrap"/>
 
     <Rectangle Height="1" Fill="{DynamicResource BorderBrush}"/>
 
-    <StackPanel Orientation="Horizontal" Spacing="8">
+    <Grid ColumnDefinitions="140,70" ColumnSpacing="8">
       <TextBlock Classes="label" Text="Destination level"/>
-      <TextBox x:Name="DestBox" Width="70"/>
-    </StackPanel>
+      <TextBox x:Name="DestBox" Grid.Column="1"/>
+    </Grid>
     <TextBlock Classes="dim" TextWrapping="Wrap"
                Text="Enter 00–FF. The submap sets the high bit."/>
 
     <Rectangle Height="1" Fill="{DynamicResource BorderBrush}"/>
 
-    <Grid x:Name="Fields" ColumnDefinitions="140,*,40" RowSpacing="4"/>
+    <Grid x:Name="Fields" ColumnDefinitions="140,*,32" ColumnSpacing="8" RowSpacing="4"/>
 
     <TextBlock x:Name="Bytes" Classes="mono dim"/>
 

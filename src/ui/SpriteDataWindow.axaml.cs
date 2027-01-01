@@ -13,9 +13,11 @@ public partial class SpriteDataWindow : Window
     /// <summary>The data to write, when Apply was pressed.</summary>
     public (int Number, int Extra, byte[]? ExtraBytes)? Applied { get; private set; }
 
-    private TextBox numberBox = null!, bytesBox = null!;
-    private ComboBox extraBox = null!;
-    private TextBlock bytes = null!;
+    private TextBox numberBox = null!;
+    private SpriteFields fields = null!;
+    private SpriteEdit? edit;
+    private Sprite initial, current;
+    private readonly Dictionary<(int Number, int Extra), string?> drafts = [];
 
     public SpriteDataWindow() => AvaloniaXamlLoader.Load(this);
 
@@ -23,56 +25,81 @@ public partial class SpriteDataWindow : Window
 
     internal SpriteDataWindow(Sprite s, SpriteEdit? edit, bool placing = false) : this()
     {
+        this.edit = edit;
+        initial = current = s;
         numberBox = this.GetControl<TextBox>("NumberBox");
-        extraBox = this.GetControl<ComboBox>("ExtraBox");
-        bytesBox = this.GetControl<TextBox>("BytesBox");
-        bytes = this.GetControl<TextBlock>("Bytes");
+        numberBox.Text = s.Number.ToString("X2");
+        fields = new(this);
         if (placing)
         {
             Title = "Insert sprite";
             this.GetControl<Button>("Apply").Content = "Use";
             this.GetControl<TextBlock>("PlacementHint").IsVisible = true;
         }
-        numberBox.Text = s.Number.ToString("X2");
-        var label = this.GetControl<TextBlock>("BitsLabel");
-        ShowBits(extraBox, label, edit, s.Number, s.Extra);
-        bytesBox.Text = Format(s.ExtraBytes);
-        var current = (s.Number, s.Extra);
-        var drafts = new Dictionary<(int, int), string?>();
-        void ChangeRecord()
-        {
-            if (Parse(numberBox.Text, extraBox.SelectedIndex.ToString(), "") is { } d && current != (d.Number, d.Extra))
-            {
-                drafts[current] = bytesBox.Text;
-                current = (d.Number, d.Extra);
-                ShowBits(extraBox, label, edit, d.Number, d.Extra);
-                var previous = Parse("0", "0", bytesBox.Text)?.ExtraBytes;
-                bytesBox.Text = drafts.TryGetValue(current, out var draft) ? draft
-                    : Format(edit?.BytesFor(d.Extra, d.Number, previous));
-            }
-            ShowRecordSize();
-        }
-        numberBox.TextChanged += (_, _) => ChangeRecord();
-        extraBox.SelectionChanged += (_, _) => ChangeRecord();
-        bytesBox.TextChanged += (_, _) => ShowRecordSize();
-        ShowRecordSize();
+        numberBox.TextChanged += (_, _) => ChangeNumber();
+        fields.ExtraChanged += ChangeExtra;
+        fields.VariantChanged += value => current = current with { ExtraBytes = [value] };
+        fields.Bytes.TextChanged += (_, _) => ValidateFields();
+        ShowRecord();
     }
 
-    private static string Format(byte[]? values)
-        => values is null ? "" : string.Join(' ', values.Select(b => b.ToString("X2")));
-
-    private static readonly string[] Bits = ["0 · Standard", "1 · Standard + bit", "2 · Custom", "3 · Custom + bit"];
-    private static readonly string[] Exits = ["0 · Exit 0", "1 · Exit 1", "2 · Exit 2", "3 · Exit 3"];
-
-    internal static void ShowBits(ComboBox box, TextBlock label, SpriteEdit? edit, int number, int extra)
+    private void ChangeNumber()
     {
-        var choices = edit?.UsesSpriteProperties == true ? SpriteProperties.Choices(number) : null;
-        label.Text = choices.HasValue ? "Behavior" : "Extra bits";
-        string[] options = choices is { } c ? [$"0 · {c.Clear}", $"1 · {c.Set}", Bits[2], Bits[3]]
-            : number == Sprite.GoalTape ? Exits : Bits;
-        if (box.ItemsSource is not string[] current || !current.SequenceEqual(options))
-            box.ItemsSource = options;
-        box.SelectedIndex = extra;
+        if (Parse(numberBox.Text, "0", "") is not { } d || d.Number == current.Number)
+        {
+            ValidateFields();
+            return;
+        }
+
+        SaveDraft();
+        // Catalog and placed records disambiguate a number shared by two sprites.
+        // A manually typed slot can also address a custom shooter or generator.
+        if (d.Number == initial.Number) current = initial;
+        else
+        {
+            bool custom = edit?.HasCustomSlot(d.Number) == true;
+            int extra = custom ? 2 : 0;
+            if (custom ? current.HasCustomBit
+                : !current.HasCustomBit && edit?.UsesSpriteProperties == true && SpriteProperties.Choices(d.Number) != null)
+                extra |= current.Extra & 1;
+            current = current with { Number = d.Number, Extra = extra, ExtraBytes = edit?.BytesFor(extra, d.Number, null) };
+        }
+        ShowRecord();
+    }
+
+    private void ChangeExtra(int extra)
+    {
+        SaveDraft();
+        var previous = current.HasCustomBit && fields.ReadBytes(out var data) ? data : current.ExtraBytes;
+        current = current with { Extra = extra, ExtraBytes = edit?.BytesFor(extra, current.Number, previous) };
+        ShowRecord();
+    }
+
+    private void SaveDraft()
+    {
+        if (current.HasCustomBit) drafts[(current.Number, current.Extra)] = fields.Bytes.Text;
+    }
+
+    private void ShowRecord()
+    {
+        fields.Show(edit, current.Number, current.Extra, current.ExtraBytes, current.HasCustomBit);
+        if (current.HasCustomBit && drafts.TryGetValue((current.Number, current.Extra), out var draft))
+            fields.Bytes.Text = draft;
+        ValidateFields();
+    }
+
+    private void ValidateFields()
+    {
+        var hint = this.GetControl<TextBlock>("ByteHint");
+        bool valid = Parse(numberBox.Text, "0", "")?.Number == current.Number;
+        if (current.HasCustomBit) valid &= fields.ReadBytes(out _);
+        this.GetControl<Button>("Apply").IsEnabled = valid;
+        hint.Text = current.HasCustomBit ? fields.Hint
+            : edit?.UsesSpriteProperties != true ? null
+            : current.Number is 0x83 or 0x84 ? "Small Mario gets a mushroom instead of a flower or feather."
+            : current.Number == 0xBC ? "Values 1 and 3 both breathe fire."
+            : null;
+        hint.IsVisible = hint.Text != null;
     }
 
     /// <summary>Parse the fields; null when the extra bytes are not hex or exceed LM's cap (0xF
@@ -81,27 +108,18 @@ public partial class SpriteDataWindow : Window
     {
         if (!int.TryParse(number, System.Globalization.NumberStyles.HexNumber, null, out int n) || n is < 0 or > 0xFF) return null;
         if (!int.TryParse(extra, out int x) || x is < 0 or > 3) return null;
-        var parts = (hex ?? "").Split([' ', ',', '\t'], StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length > 12) return null;
-        var eb = new byte[parts.Length];
-        for (int i = 0; i < parts.Length; i++)
-            if (!byte.TryParse(parts[i], System.Globalization.NumberStyles.HexNumber, null, out eb[i])) return null;
-        return (n, x, eb.Length > 0 ? eb : null);
-    }
-
-    private void ShowRecordSize()
-    {
-        var p = Parse(numberBox.Text, extraBox.SelectedIndex.ToString(), bytesBox.Text);
-        this.GetControl<Button>("Apply").IsEnabled = p is not null;
-        bytes.Text = p is { } d ? $"record: {3 + (d.ExtraBytes?.Length ?? 0)} bytes" : "not a valid record";
+        return SpriteFields.TryParseBytes(hex, out var data) ? (n, x, data) : null;
     }
 
     private void OnCancel(object? sender, RoutedEventArgs e) => Close();
 
     private void OnApply(object? sender, RoutedEventArgs e)
     {
-        if (Parse(numberBox.Text, extraBox.SelectedIndex.ToString(), bytesBox.Text) is not { } d) return;
-        Applied = d;
+        ChangeNumber();
+        if (Parse(numberBox.Text, "0", "") == null) return;
+        var data = current.ExtraBytes;
+        if (current.HasCustomBit && !fields.ReadBytes(out data)) return;
+        Applied = (current.Number, current.Extra, data);
         Close();
     }
 }

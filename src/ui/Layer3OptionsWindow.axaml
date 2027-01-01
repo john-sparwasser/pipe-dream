@@ -6,7 +6,7 @@
         WindowStartupLocation="CenterOwner"
         Classes="dialog">
   <StackPanel Margin="20" Spacing="12">
-    <Grid ColumnDefinitions="80,*">
+    <Grid ColumnDefinitions="120,*">
       <TextBlock Grid.Column="0" Text="Layer 3" VerticalAlignment="Center"
                  Foreground="{DynamicResource TextBrush}"/>
       <ComboBox Grid.Column="1" x:Name="OptionBox" HorizontalAlignment="Stretch"/>

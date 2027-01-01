@@ -37,7 +37,7 @@ public partial class LevelView
 
         if (ShowGrid) DrawScreenBoundaries(ctx, dst, z);
         if (ShowCamera) DrawCamera(ctx, z);
-        if (Hitboxes is not null || (Spawns is not null && TileAt is not null)) DrawCellOverlays(ctx, z);
+        if (Hitboxes is not null || Spawns is not null) DrawCellOverlays(ctx, z);
 
         if (Mode == EditMode.Sprites && Sprites is { } spv)
         {
@@ -108,6 +108,13 @@ public partial class LevelView
                 if (Hitboxes is { } hit) HitboxOverlay.Draw(ctx, hit(cx, cy), CellRect(cx, cy, 1, 1, z));
                 if (Spawns is { } sp && TileAt is { } at) sp.Draw(this, ctx, at(cx, cy), CellRect(cx, cy, 1, 1, z));
             }
+
+        if (Spawns is not { } overlay || !ShowSprites || Sprites is not { } sprites) return;
+        foreach (var (x, y, number) in sprites.BlockSpawns())
+        {
+            if (!vis.Intersects(PixelRect(x - 8, y - 16, 32, 32, z))) continue;
+            overlay.DrawSprite(this, ctx, number, PixelRect(x, y, 16, 16, z));
+        }
     }
 
     /// <summary>SMW screens are 16 cells wide; the boundary lines are the editor's main orientation cue.</summary>

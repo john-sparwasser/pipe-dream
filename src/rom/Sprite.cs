@@ -6,6 +6,20 @@ namespace PipeDream;
 /// sprite's row is Band * 32 + Y, exactly as objects use ext 01/03.</summary>
 public readonly record struct Sprite(int Screen, int XNibble, int Y, int Extra, int Number, byte[]? ExtraBytes = null, int Band = 0)
 {
+    // Reopening a level or copying it in Course Bot creates fresh byte arrays.
+    // Two placements with the same contents still describe the same sprite.
+    public bool Equals(Sprite other) =>
+        Screen == other.Screen && XNibble == other.XNibble && Y == other.Y && Band == other.Band
+        && Number == other.Number && Extra == other.Extra && ExtraBytes.AsSpan().SequenceEqual(other.ExtraBytes);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(HashCode.Combine(Screen, XNibble, Y, Band, Number, Extra));
+        hash.AddBytes(ExtraBytes);
+        return hash.ToHashCode();
+    }
+
     public int AbsoluteX => Screen * 16 + XNibble;
     public int AbsoluteY => Band * 32 + Y;
     /// <summary>Numbers >= 0xE7 are scroll commands, not real sprites ($02A866).</summary>

@@ -22,7 +22,11 @@ public sealed class SpawnOverlay(Func<int, int?> spriteOf, Func<int, uint[]?> th
 
     public void Draw(Visual owner, DrawingContext ctx, int tile, Rect cell)
     {
-        if (spriteOf(tile) is not { } sprite) return;
+        if (spriteOf(tile) is { } sprite) DrawSprite(owner, ctx, sprite, cell);
+    }
+
+    internal void DrawSprite(Visual owner, DrawingContext ctx, int sprite, Rect cell)
+    {
         if (!bitmaps.TryGetValue(sprite, out var bmp))
             bitmaps[sprite] = bmp = thumbOf(sprite) is { } px ? LevelBitmap.FromPixels(px, Thumb, Thumb) : null;
         if (bmp is null) return;

@@ -506,7 +506,12 @@ public class SpriteInsertTests : IDisposable
             });
             Assert.True(rom is not null, status);
             Assert.Equal((slot, 0x42), (slot, rom!.ReadByte(Rom.LmSpriteSizeFlag)));
-            Assert.All(rom.Data.AsSpan(rom.FileOffset(rom.ReadValue(Rom.LmSpriteSizePtr, 3)), 0x400).ToArray(), b => Assert.Equal(3, b));
+            int table = rom.FileOffset(rom.ReadValue(Rom.LmSpriteSizePtr, 3));
+            for (int i = 0; i < 0x400; i++)
+            {
+                bool variant = i < 0x200 && (i & 255) is 0x4C or 0x83 or 0x84 or 0x9D or 0xBC;
+                Assert.Equal(variant ? 4 : 3, rom.Data[table + i]);
+            }
         }
     }
 }

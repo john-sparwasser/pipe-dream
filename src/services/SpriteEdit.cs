@@ -11,6 +11,7 @@ namespace PipeDream.Services;
 public sealed class SpriteEdit(SpriteData sprites, SpriteOverlay? overlay, bool vertical)
 {
     internal bool UsesSpriteProperties { get; init; }
+    internal Func<int, bool> HasCustomSlot { get; init; } = _ => false;
     private readonly Stack<List<Sprite>> undo = new();
     private readonly Stack<List<Sprite>> redo = new();
 
@@ -19,6 +20,22 @@ public sealed class SpriteEdit(SpriteData sprites, SpriteOverlay? overlay, bool 
     public HashSet<int> Selection { get; } = [];
     public bool Dirty { get; internal set; }
     public int UndoDepth => undo.Count;
+
+    /// <summary>Live block faces in level pixels and the sprite each releases.
+    /// Unpatched levels still select the contents by physical column.</summary>
+    internal IEnumerable<(int X, int Y, int Number)> BlockSpawns()
+    {
+        foreach (var s in Sprites.Sprites)
+        {
+            if (s.HasCustomBit || SpriteProperties.Variants.GetValueOrDefault(s.Number)?.BlockSpawns is not { } spawns)
+                continue;
+            var (x, y) = s.Cell(vertical);
+            int index = UsesSpriteProperties && s.ExtraBytes is [var value, ..] ? value & 3 : x & 3;
+            // The winged block face sits one pixel above the cell. Its wings extend farther.
+            int top = y * 16 - (s.Number is 0x83 or 0x84 ? 1 : 0);
+            yield return (x * 16, top, spawns[index]);
+        }
+    }
 
     /// <summary>Build a sprite record at a cell. Vertical levels swap the axes: the "screen"
     /// runs down the level, so the cell's Y is the absolute coordinate.</summary>
@@ -82,20 +99,64 @@ public sealed class SpriteEdit(SpriteData sprites, SpriteOverlay? overlay, bool 
     {
         if (extra is < 0 or > 3) return false;
         Snapshot();
-        var bytes = extraBytes is { Length: > 0 } ? extraBytes.ToArray() : BytesFor(extra, number, null);
+        var bytes = ExplicitBytes(number, extra, extraBytes) ?? BytesFor(extra, number, null);
         Sprites.Sprites.Add(At(number, extra, cx, cy, vertical, bytes));
         return Commit();
     }
+
+    // Only legacy records infer a variant from X. A new placement or number
+    // change with no explicit choice starts at the first option.
+    private byte[]? ExplicitBytes(int number, int extra, byte[]? bytes)
+        => UsesSpriteProperties && SpriteProperties.UsesByte(number, extra)
+            ? BytesFor(extra, number, bytes) : bytes is { Length: > 0 } ? bytes.ToArray() : null;
 
     // The new bit pattern may use a different length. Copy the common prefix and
     // leave new bytes zeroed. Never mutate the catalog preset or an undo snapshot.
     public byte[]? BytesFor(int extra, int number, byte[]? previous)
     {
+        if (UsesSpriteProperties && SpriteProperties.UsesByte(number, extra))
+            return [(byte)((previous?.FirstOrDefault() ?? 0) & 3)];
         int count = EntrySize(extra, number) - 3;
         if (count <= 0) return null;
         var bytes = new byte[count];
         if (previous is not null) Array.Copy(previous, bytes, Math.Min(count, previous.Length));
         return bytes;
+    }
+
+    // A variant is a byte, not an extra-bit pattern. Replacing the array keeps
+    // duplicated sprites and previous undo snapshots independent.
+    internal bool SetSelectedVariant(byte value)
+    {
+        if (!UsesSpriteProperties || value > 3 || Selection.Count == 0) return false;
+        var records = Sprites.Sprites;
+        int number = records[Selection.First()].Number;
+        if (!SpriteProperties.Variants.ContainsKey(number) ||
+            Selection.Any(i => records[i].Number != number || records[i].HasCustomBit)) return false;
+        if (Selection.All(i => records[i].ExtraBytes is [var b] && b == value)) return false;
+        Snapshot();
+        foreach (int i in Selection)
+            records[i] = records[i] with { ExtraBytes = [value] };
+        return Commit();
+    }
+
+    // An imported record can outlive its slot. Keep its existing byte count
+    // until a project config defines the record size again.
+    internal int CustomByteCount(int number, int extra, byte[]? data)
+        => !HasCustomSlot(number) && data is { Length: > 0 } ? data.Length : EntrySize(extra, number) - 3;
+
+    internal bool SetSelectedBytes(byte[] bytes)
+    {
+        if (Selection.Count == 0) return false;
+        var records = Sprites.Sprites;
+        var first = records[Selection.First()];
+        if (!first.HasCustomBit || Selection.Any(i => records[i].Number != first.Number || records[i].Extra != first.Extra))
+            return false;
+        if (Selection.Any(i => CustomByteCount(first.Number, first.Extra, records[i].ExtraBytes) != bytes.Length) ||
+            Selection.All(i => records[i].ExtraBytes.AsSpan().SequenceEqual(bytes))) return false;
+        Snapshot();
+        foreach (int i in Selection)
+            records[i] = records[i] with { ExtraBytes = bytes.ToArray() };
+        return Commit();
     }
 
     public bool SetSelectedExtraBits(int extra)
@@ -119,8 +180,10 @@ public sealed class SpriteEdit(SpriteData sprites, SpriteOverlay? overlay, bool 
         if (i < 0 || i >= Sprites.Sprites.Count) return false;
         Snapshot();
         var s = Sprites.Sprites[i];
-        Sprites.Sprites[i] = s with { Number = number & 0xFF, Extra = extra & 3,
-                                      ExtraBytes = extraBytes is { Length: > 0 } ? extraBytes : null };
+        number &= 0xFF;
+        extra &= 3;
+        Sprites.Sprites[i] = s with { Number = number, Extra = extra,
+                                      ExtraBytes = ExplicitBytes(number, extra, extraBytes) };
         return Commit();
     }
 

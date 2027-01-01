@@ -70,24 +70,32 @@ internal sealed class Project
     internal Rom LoadBase()
     {
         var rom = Rom.Load(BaseRomPath);
-        if (!UsesSpriteProperties) return rom;
-        SpriteProperties.ConvertBase(rom);
-        if (!Data.SpriteBehaviorsMigrated) MigrateSpriteBehaviors(rom);
+        PrepareSprites(rom);
         return rom;
     }
 
-    private void MigrateSpriteBehaviors(Rom rom)
+    internal void PrepareSprites(Rom rom, int[]? originalMemory = null)
     {
+        if (!UsesSpriteProperties) return;
+        SpriteProperties.ConvertBase(rom, originalMemory);
+        bool changed = !Data.SpriteBehaviorsMigrated;
         foreach (var (key, state) in Data.Levels)
         {
             if (state.Sprites.Count == 0 || !RomBuilder.IsLevelKey(key, out int level)) continue;
             int mode = state.Header is { } h ? Convert.FromHexString(h)[1] : rom.ReadByte(rom.Layer1Pointer(level) + 1);
             bool vertical = rom.IsVerticalMode(mode);
             foreach (var s in state.Sprites)
-                s.Extra = SpriteProperties.LegacyExtra(s.ToSprite(), vertical, state.SpriteMemory);
+            {
+                if (!Data.SpriteBehaviorsMigrated)
+                    s.Extra = SpriteProperties.LegacyExtra(s.ToSprite(), vertical, state.SpriteMemory);
+                // Projects that already migrated the binary choices still lack these bytes.
+                if (s.ExtraBytes is { Length: > 0 } || !SpriteProperties.UsesByte(s.Number, s.Extra)) continue;
+                s.ExtraBytes = [SpriteProperties.LegacyVariant(s.ToSprite(), vertical)];
+                changed = true;
+            }
         }
         Data.SpriteBehaviorsMigrated = true;
-        MarkDirty();
+        if (changed) MarkDirty();
     }
 
     /// <summary>

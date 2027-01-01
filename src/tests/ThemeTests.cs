@@ -23,6 +23,48 @@ namespace PipeDream.Ui.Tests;
 /// </summary>
 public class ThemeTests
 {
+    [AvaloniaTheory]
+    [InlineData(0x3E, 1, "ExtraBox")]
+    [InlineData(0x4C, 2, "BytesBox")]
+    public void sprite_data_fields_share_edges_and_center_their_values(int number, int extra, string field)
+    {
+        var edit = new SpriteEdit(new(), null, false) { UsesSpriteProperties = true };
+        var sprite = SpriteEdit.At(number, extra, 0, 0, false, extra == 2 ? [0x7F, 0x04] : null);
+        var dialog = new SpriteDataWindow(sprite, edit);
+        dialog.Show();
+        Dispatcher.UIThread.RunJobs();
+        var first = dialog.GetControl<TextBox>("NumberBox");
+        var second = dialog.GetControl<Control>(field);
+        Assert.True(second.IsEffectivelyVisible);
+        Assert.Equal(first.Bounds.X, second.Bounds.X);
+        Assert.Equal(first.Bounds.Right, second.Bounds.Right);
+        Assert.Equal(first.Bounds.Height, second.Bounds.Height);
+        foreach (var control in new Control[] { first, second })
+        {
+            var value = control.GetVisualDescendants().OfType<Control>().First(c =>
+                c.IsEffectivelyVisible && (c.Name == "PART_TextPresenter" || c is TextBlock { Text.Length: > 0 }));
+            var center = value.TranslatePoint(new Point(0, value.Bounds.Height / 2), control)!.Value;
+            Assert.InRange(Math.Abs(center.Y - control.Bounds.Height / 2), 0, 0.5);
+        }
+        dialog.Close();
+    }
+
+    [AvaloniaFact]
+    public void single_line_entries_and_watermarks_center_without_moving_multiline_text()
+    {
+        var entry = new TextBox { Watermark = "Name" };
+        var multi = new TextBox { AcceptsReturn = true, Height = 100 };
+        var window = new Window { Classes = { "dialog" }, Content = new StackPanel { Children = { entry, multi } } };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(Avalonia.Layout.VerticalAlignment.Center, entry.VerticalContentAlignment);
+        Assert.NotEqual(Avalonia.Layout.VerticalAlignment.Center, multi.VerticalContentAlignment);
+        var watermark = entry.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "PART_Watermark");
+        var center = watermark.TranslatePoint(new Point(0, watermark.Bounds.Height / 2), entry)!.Value;
+        Assert.InRange(Math.Abs(center.Y - entry.Bounds.Height / 2), 0, 0.5);
+        window.Close();
+    }
+
     /// <summary>Every key the theme overrides, with the type Fluent expects for it. A brush
     /// where a colour belongs (or the reverse) is a runtime cast error, not a build error.</summary>
     [AvaloniaTheory]

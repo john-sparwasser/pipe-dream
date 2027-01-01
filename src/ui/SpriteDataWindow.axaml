@@ -6,18 +6,18 @@
         Classes="dialog">
 
   <StackPanel Margin="20" Spacing="12">
-    <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+    <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto">
       <TextBlock Classes="label" Text="Sprite number"/>
-      <TextBox x:Name="NumberBox" Grid.Column="1" Width="70" HorizontalAlignment="Left"/>
-      <TextBlock x:Name="BitsLabel" Classes="label" Grid.Row="1" Text="Extra bits"/>
-      <ComboBox x:Name="ExtraBox" Grid.Row="1" Grid.Column="1" Width="220" HorizontalAlignment="Left"/>
-      <TextBlock Classes="label" Grid.Row="2" Text="Extra bytes"/>
-      <TextBox x:Name="BytesBox" Grid.Row="2" Grid.Column="1" Watermark="hex, e.g. 00 1F"/>
+      <TextBox x:Name="NumberBox" Grid.Column="1"/>
+      <TextBlock x:Name="BitsLabel" Classes="label" Grid.Row="1" Margin="0,8,0,0"/>
+      <ComboBox x:Name="ExtraBox" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" Margin="0,8,0,0"/>
+      <CheckBox x:Name="ExtraBit" Grid.Row="1" Grid.Column="1" Content="Extra bit" Margin="0,8,0,0" IsVisible="False"/>
+      <TextBlock x:Name="BytesLabel" Classes="label" Grid.Row="2" Text="Extra bytes" Margin="0,8,0,0" IsVisible="False"/>
+      <TextBox x:Name="BytesBox" Grid.Row="2" Grid.Column="1" Margin="0,8,0,0" FontFamily="{DynamicResource MonoFont}"
+               IsVisible="False" AutomationProperties.Name="Extra bytes"/>
     </Grid>
     <TextBlock x:Name="PlacementHint" Classes="note" IsVisible="False" Text="Right-click the level to place this sprite."/>
-    <TextBlock Classes="note"
-               Text="Up to 12 hex bytes. The byte count applies to every sprite with this number and extra bits."/>
-    <TextBlock x:Name="Bytes" Classes="mono dim"/>
+    <TextBlock x:Name="ByteHint" Classes="note" TextWrapping="Wrap" IsVisible="False"/>
 
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
       <Button Classes="footer" Content="Cancel" Click="OnCancel" IsCancel="True"/>

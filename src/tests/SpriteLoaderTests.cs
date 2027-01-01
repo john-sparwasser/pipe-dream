@@ -87,7 +87,18 @@ public class SpriteLoaderTests : IDisposable
     /// and custom sprites, shooters and SMW's own still load, past any number of records.</summary>
     private void PlainRecords(bool sa1)
     {
-        var rom = Build(sa1, d => { Add(d, "sprite", 0x20); Add(d, "shooter", 0xC7); }, extraBytes: 0);
+        // Install the custom driver alone. A full project now always has long vanilla records.
+        var p = Project.Create(dir, TestRom.RealRomPath);
+        var rom = Rom.Load(p.BaseRomPath);
+        if (sa1)
+        {
+            var (errors, _) = new Sa1Target(ReferenceRoms.Sa1Pack).Install(rom, p.Data.BaseRom.PrepVersion);
+            Assert.Empty(errors);
+        }
+        Add(p.Data, "sprite", 0x20);
+        Add(p.Data, "shooter", 0xC7);
+        var driver = SpriteInsert.Insert(rom, p.Data);
+        Assert.True(driver.Ok, string.Join("; ", driver.Errors));
         Assert.Equal(0x5C, rom.ReadByte(0x02A846));
         Assert.Equal(0xC8C8E8, rom.ReadValue(rom.ReadValue(0x02A847, 3), 3));         // Lunar Magic's INX : INY : INY
         foreach (bool vertical in (bool[])[false, true])
@@ -199,7 +210,20 @@ public class SpriteLoaderTests : IDisposable
         Assert.DoesNotContain("vanilla sprite behaviors:", status);
         var plain = Rom.Load(path!);
         Assert.False(plain.HasPixiSpriteHook);
-        foreach (var rom in new[] { plain, Build(sa1) })
+        if (sa1)
+        {
+            // The pack changes the list header, but every placement should
+            // still have exactly the behavior shown in the editor.
+            var editor = p.LoadBase();
+            for (int level = 0; level < Rom.LevelCount; level++)
+                Assert.Equal(SpriteData.Parse(editor, level).Sprites, SpriteData.Parse(plain, level).Sprites);
+        }
+        var custom = Build(sa1, d => Add(d, "sprite", 0x4C, extraBytes: 2, extraBytesSet: 3));
+        Assert.Equal(5, custom.SpriteEntrySize(2, 0x4C));
+        Assert.Equal(6, custom.SpriteEntrySize(3, 0x4C));
+        CheckVariants(plain);
+        CheckVariants(custom);
+        foreach (var rom in new[] { plain, custom })
         foreach (int bit in new[] { 0, 1 })
         {
             foreach (bool vertical in new[] { false, true })
@@ -227,6 +251,33 @@ public class SpriteLoaderTests : IDisposable
                 Assert.Equal(0xA3, group.Sprite(0x9E, slot));
                 Assert.Equal(bit << 2, Own(group, 0xAB10, 0x6040, slot));
             }
+        }
+    }
+
+    // Put every variant on the same column, followed by another record. Exercise
+    // the high byte of the SA-1 index and Lunar Magic's stream rebasing on LoROM.
+    private static void CheckVariants(Rom rom)
+    {
+        foreach (int number in new[] { 0x4C, 0x83, 0x84, 0x9D, 0xBC })
+        foreach (byte value in new byte[] { 0, 1, 2, 3 })
+        foreach (bool vertical in new[] { false, true })
+        {
+            int extra = value & 1;
+            int before = rom.Map is Sa1Map ? 86 : 42;
+            Assert.Equal(4, rom.SpriteEntrySize(extra, number));
+            var (cpu, _) = Load(rom, [(number, extra), (Goomba, 0)], before, vertical, 0, false,
+                c => c.Ram7F[0x100 + 1 + before * 3 + 3] = value);
+            int slot = Assert.Single(Enumerable.Range(0, cpu.SpriteSlots),
+                i => cpu.Sprite(0x14C8, i) != 0 && cpu.Sprite(0x9E, i) == number);
+            Assert.Contains($"0F #{before + 1}", Spawned(cpu));
+            Assert.Equal(value, Own(cpu, 0xAB40, 0x6099, slot));
+            cpu.PresetRegs(0, slot, 0);
+            cpu.PresetP(0x30);
+            cpu.PresetDbr(1);
+            int init = number switch { 0x4C => 0x0183A4, 0x9D => 0x018564, 0xBC => 0x018314, _ => 0x01AD59 };
+            cpu.CallNear(init, 10000);
+            int expected = number == 0x4C ? new[] { 0x15, 0x0F, 0x00, 0x04 }[value] : value;
+            Assert.Equal(expected, cpu.Sprite(number is 0x83 or 0x84 ? 0x151C : 0xC2, slot));
         }
     }
 

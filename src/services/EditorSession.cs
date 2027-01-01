@@ -413,7 +413,11 @@ public sealed partial class EditorSession
             if (live is not null) DrawSprites(live);
 
             Sprites = (live ?? Scene.Sprites) is { } sd
-                ? new SpriteEdit(sd, Scene.Overlay, Vertical) { EntrySize = SpriteRecordSize, UsesSpriteProperties = Rom.UsesSpriteProperties } : null;
+                ? new SpriteEdit(sd, Scene.Overlay, Vertical)
+                {
+                    EntrySize = SpriteRecordSize, UsesSpriteProperties = Rom.UsesSpriteProperties,
+                    HasCustomSlot = HasCustomSpriteSlot,
+                } : null;
 
             OpenLayer1(saved);
             OpenLayer2(num, saved);

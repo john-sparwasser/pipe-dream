@@ -26,13 +26,16 @@ public static partial class SpriteInsert
     internal static Result InsertProperties(Rom rom)
     {
         var mem = new Dictionary<string, byte[]>();
-        foreach (string name in new[] { "defines.asm", "bits.asm", "properties.asm" })
+        bool custom = HasDriver(rom);
+        int lmStep = 0;
+        if (!custom && LoaderStep(rom, out lmStep) is { } error) return new(false, [error], [], []);
+        foreach (string name in new[] { "defines.asm", "records.asm", "bits.asm", "properties.asm" })
             mem[Path.Combine(VirtualDir, name)] = Encoding.UTF8.GetBytes(Driver(name));
         string path = Path.Combine(VirtualDir, "_properties.asm");
         mem[path] = Encoding.UTF8.GetBytes($"""
             incsrc "defines.asm"
-            !CustomSprites = {(HasDriver(rom) ? 1 : 0)}
-            !SpawnSetup = ${rom.ReadValue(0x02A9CA, 3):X6}
+            !CustomSprites = {(custom ? 1 : 0)}
+            {LoaderDefines(rom, lmStep)}
             incsrc "properties.asm"
             """);
         var r = Asar.Patch(rom, path, mem);
@@ -88,15 +91,12 @@ public static partial class SpriteInsert
         var listedEntries = new Dictionary<string, (int Main, int Cape)>();
         if (AssembleListed(rom, data, listedNames, mem, listedEntries, warnings, written) is { } listedError) return Fail(listedError);
 
+        Put("records.asm", Driver("records.asm"));
         Put("bits.asm", Driver("bits.asm"));
         Put("main.asm", Driver("main.asm"));
         Put("_driver.asm", $"""
             incsrc "defines.asm"
-            !SizeTable = ${rom.LmSpriteSizeBase:X6}
-            !LmStep = ${lmStep:X6}
-            !LongRecords = {(LongRecords(rom, 0x400) ? 1 : 0)}
-            !LongPlainRecords = {(LongRecords(rom, 0x100) ? 1 : 0)}
-            !SpawnSetup = ${rom.ReadValue(0x02A9CA, 3):X6}
+            {LoaderDefines(rom, lmStep)}
             incsrc "main.asm"
             freedata
             SpriteTable:
@@ -266,6 +266,15 @@ public static partial class SpriteInsert
     // Our MAIN uses JML. HasPixiSpriteHook detects PIXI's JSL only.
     private static bool HasDriver(Rom rom)
         => rom.Data.AsSpan(rom.FileOffset(0x02FFE2), 4).SequenceEqual("STSD"u8);
+
+    private static string LoaderDefines(Rom rom, int lmStep) => $"""
+            !Variants = {(rom.UsesSpriteProperties ? 1 : 0)}
+            !SizeTable = ${rom.LmSpriteSizeBase:X6}
+            !LmStep = ${lmStep:X6}
+            !LongRecords = {(LongRecords(rom, 0x400) ? 1 : 0)}
+            !LongPlainRecords = {(LongRecords(rom, 0x100) ? 1 : 0)}
+            !SpawnSetup = ${rom.ReadValue(0x02A9CA, 3):X6}
+            """;
 
     /// <summary>Whether a record is longer than SMW's 3 bytes in the size table's first <paramref name="length"/>
     /// entries: 0x100 per value of the extra bits, 0 first. Without a table, as far as we know.</summary>

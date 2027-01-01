@@ -5,6 +5,7 @@ if !SA1 == 0
 endif
 freecode
 if !CustomSprites == 0
+    incsrc "records.asm"
     incsrc "bits.asm"
 endif
 
@@ -55,6 +56,19 @@ ChildBit:
     LDA $00
     STA !E4,x
     RTL
+
+; Both vanilla routines shift X right four times and mask to two bits.
+; Keep their AND #$03 and the original tables, including small-player power-ups.
+ReadVariant:
+    LDA !extra_byte_1,x
+    RTL
+
+org $0183A4                     ; 4C exploding block, 9D bubble, BC statue
+    JSL ReadVariant
+    NOP #2
+org $01AD59                     ; 83, 84 flying question blocks
+    JSL ReadVariant
+    NOP #2
 
 org $01856E                     ; 09 bouncing Koopa
     autoclean JSL ReadPositionBit

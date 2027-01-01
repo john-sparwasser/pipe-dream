@@ -86,11 +86,11 @@
               </StackPanel>
               <TextBox x:Name="DisplayDescription" Watermark="description"/>
               <CheckBox x:Name="DisplayExtraBit" Content="Use when the extra bit is set"/>
-              <Grid ColumnDefinitions="Auto,80,12,Auto,80" ColumnSpacing="6">
+              <Grid ColumnDefinitions="Auto,*,Auto,*" ColumnSpacing="6">
                 <TextBlock x:Name="DisplayXLabel" Classes="dim" Text="X"/>
                 <NumericUpDown x:Name="DisplayX" Grid.Column="1" Minimum="0" Maximum="255" FormatString="0"/>
-                <TextBlock x:Name="DisplayYLabel" Classes="dim" Grid.Column="3" Text="Y"/>
-                <NumericUpDown x:Name="DisplayY" Grid.Column="4" Minimum="0" Maximum="255" FormatString="0"/>
+                <TextBlock x:Name="DisplayYLabel" Classes="dim" Grid.Column="2" Text="Y"/>
+                <NumericUpDown x:Name="DisplayY" Grid.Column="3" Minimum="0" Maximum="255" FormatString="0"/>
               </Grid>
               <CheckBox x:Name="DisplayUseText" Content="Show text instead of tiles"/>
               <TextBox x:Name="DisplayText" Watermark="text"/>

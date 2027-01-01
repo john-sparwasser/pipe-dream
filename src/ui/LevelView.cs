@@ -103,6 +103,7 @@ public partial class LevelView : Control
     /// <summary>What each block releases when hit, drawn over it, with the tile at a cell to
     /// ask it about; both null turns it off.</summary>
     public SpawnOverlay? Spawns { get; set; }
+    public bool ShowSprites { get; set; } = true;
     public Func<int, int, int>? TileAt { get; set; }
     public bool Vertical { get; set; }
 

@@ -21,14 +21,7 @@
       <Setter Property="Width" Value="376"/>
     </Style>
     <Style Selector="NumericUpDown">
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
-    </Style>
-    <Style Selector="NumericUpDown ButtonSpinner RepeatButton">
-      <Setter Property="Width" Value="26"/>
-      <Setter Property="MinWidth" Value="26"/>
-      <Setter Property="FontSize" Value="10"/>
-      <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
     </Style>
   </Window.Styles>
 

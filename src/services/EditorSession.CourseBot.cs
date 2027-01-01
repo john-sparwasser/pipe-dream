@@ -45,8 +45,6 @@ public sealed partial class EditorSession
         if (!s.Objects.Select(o => o.ToLevelObject())
                       .SequenceEqual(LevelParser.Parse(Rom!, level).Objects)) return false;
         var sd = SpriteData.Parse(Rom!, level);
-        // Sprite.ExtraBytes is an array, so records carrying them never compare equal — that
-        // only ever calls a free slot "used", never the reverse.
         return s.SpriteMemory == sd.SpriteMemory && s.Buoyancy == sd.Buoyancy
             && s.Sprites.Select(x => x.ToSprite()).SequenceEqual(sd.Sprites);
     }

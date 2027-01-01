@@ -208,6 +208,11 @@ public sealed partial class EditorSession
         return Report2(Dirty($"deleted {name}"));
     }
 
+    // Manual entry also covers shooters and generators, which have no catalog row.
+    private bool HasCustomSpriteSlot(int number)
+        => number != Sprite.GoalTape && Project?.Data.SpriteSlots is { } slots &&
+           (slots.ContainsKey($"{number:X2}") || slots.ContainsKey($"{LevelNum:X3}:{number:X2}"));
+
     // Project slots only reach the ROM at build time. Match SpriteInsert.SetRecordSizes
     // here so switching the extra bit in the editor uses the correct record immediately.
     private int SpriteRecordSize(int extra, int number)

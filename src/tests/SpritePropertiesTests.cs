@@ -13,24 +13,34 @@ public class SpritePropertiesTests : IDisposable
     public void Dispose() => Directory.Delete(dir, true);
 
     [AvaloniaFact]
-    public void manual_entry_follows_the_number_and_keeps_the_custom_choices()
+    public void manual_entry_only_offers_custom_choices_for_assigned_numbers()
     {
-        var edit = new SpriteEdit(new(), null, false) { UsesSpriteProperties = true };
+        var edit = new SpriteEdit(new(), null, false) { UsesSpriteProperties = true, HasCustomSlot = n => n == 0xC0 };
         var dialog = new SpriteDataWindow(SpriteEdit.At(0x3E, 1, 0, 0, false), edit, placing: true);
         dialog.Show();
         var box = dialog.GetControl<ComboBox>("ExtraBox");
         var label = dialog.GetControl<TextBlock>("BitsLabel");
         var number = dialog.GetControl<TextBox>("NumberBox");
         Assert.Equal("Behavior", label.Text);
+        Assert.Equal(2, box.ItemCount);
         Assert.Contains("Silver", box.SelectedItem!.ToString());
         number.Text = "B9";
         Dispatcher.UIThread.RunJobs();
         Assert.Contains("Message 2", box.SelectedItem!.ToString());
-        box.SelectedIndex = 3;
-        Assert.Contains("Custom", box.SelectedItem!.ToString());
+        Assert.Equal(2, box.ItemCount);
+        number.Text = "C0";
+        Dispatcher.UIThread.RunJobs();
+        var bit = dialog.GetControl<CheckBox>("ExtraBit");
+        Assert.False(box.IsVisible);
+        Assert.True(bit.IsVisible);
+        Assert.False(dialog.GetControl<TextBox>("BytesBox").IsEnabled);
+        bit.IsChecked = true;
         number.Text = "00";
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal("Extra bits", label.Text);
+        Assert.False(label.IsVisible);
+        Assert.False(box.IsVisible);
+        Assert.False(bit.IsVisible);
+        Assert.False(dialog.GetControl<TextBox>("BytesBox").IsVisible);
         dialog.Close();
     }
 
@@ -94,6 +104,8 @@ public class SpritePropertiesTests : IDisposable
             var expected = before.Sprites.Select(s => s with
             {
                 Extra = SpriteProperties.LegacyExtra(s, vertical, before.SpriteMemory),
+                ExtraBytes = s.Number is 0x4C or 0x83 or 0x84 or 0x9D or 0xBC && !s.HasCustomBit
+                    ? [(byte)(s.Cell(vertical).X % 4)] : s.ExtraBytes,
             }).ToList();
             changed += expected.Count(s => s.Extra == 1 && SpriteProperties.Choices(s.Number) != null);
             Assert.Equal(expected, SpriteData.Parse(built, level).Sprites);

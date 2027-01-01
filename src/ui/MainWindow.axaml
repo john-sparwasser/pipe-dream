@@ -535,10 +535,14 @@
         <TextBlock x:Name="Readout" Classes="mono" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         <StackPanel x:Name="SpriteSelectionBar" Grid.Column="1" Orientation="Horizontal" Spacing="8"
                     VerticalAlignment="Center" IsVisible="False">
-          <Button x:Name="SelectedSpriteData" Click="OnSpriteData" ToolTip.Tip="Edit the selected sprite's number, extra bits and bytes"/>
-          <TextBlock x:Name="SelectedBitsLabel" Classes="dim" Text="Extra bits"/>
+          <Button x:Name="SelectedSpriteData" Click="OnSpriteData" ToolTip.Tip="Edit the selected sprite"/>
+          <TextBlock x:Name="SelectedBitsLabel" Classes="dim" VerticalAlignment="Center"/>
           <ComboBox x:Name="SelectedSpriteBits" Width="186" PlaceholderText="Mixed"
-                    AutomationProperties.Name="Selected sprites' extra bits"/>
+                    AutomationProperties.Name="Selected sprite behavior"/>
+          <CheckBox x:Name="SelectedExtraBit" Content="Extra bit" IsVisible="False"/>
+          <TextBlock x:Name="SelectedBytesLabel" Classes="dim" Text="Extra bytes" VerticalAlignment="Center" IsVisible="False"/>
+          <TextBox x:Name="SelectedBytesBox" Width="186" FontFamily="{DynamicResource MonoFont}"
+                   IsVisible="False" AutomationProperties.Name="Selected sprite extra bytes"/>
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="12,0,16,0">
           <TextBlock Classes="dim" Text="Zoom" VerticalAlignment="Center"/>
@@ -660,14 +664,23 @@
                 </StackPanel>
               </Border>
               <Border DockPanel.Dock="Bottom" Classes="panel bar" BorderThickness="0,1,0,0" Padding="10,6">
-                <StackPanel x:Name="SpriteInsertBar" Orientation="Horizontal" Spacing="8">
-                  <Button x:Name="NextSpriteData" Content="Insert…" Click="OnNextSpriteData"
-                          ToolTip.Tip="Choose the number, extra bits and bytes. Right-click the level to place."/>
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock x:Name="NextBitsLabel" Classes="dim" Text="Extra bits"/>
-                    <ComboBox x:Name="NextSpriteBits" Width="186" IsEnabled="False" PlaceholderText="Pick a sprite"
-                              AutomationProperties.Name="Next sprite's extra bits"/>
+                <StackPanel Spacing="6">
+                  <StackPanel x:Name="SpriteInsertBar" Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="NextSpriteData" Content="Insert…" Click="OnNextSpriteData"
+                            ToolTip.Tip="Choose a sprite and its settings. Right-click the level to place."/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock x:Name="NextBitsLabel" Classes="dim" VerticalAlignment="Center" IsVisible="False"/>
+                      <ComboBox x:Name="NextSpriteBits" Width="186" IsVisible="False"
+                                AutomationProperties.Name="Next sprite behavior"/>
+                      <CheckBox x:Name="NextExtraBit" Content="Extra bit" IsVisible="False"/>
+                    </StackPanel>
                   </StackPanel>
+                  <DockPanel>
+                    <TextBlock x:Name="NextBytesLabel" Classes="dim" Text="Extra bytes" VerticalAlignment="Center"
+                               IsVisible="False" Margin="0,0,8,0"/>
+                    <TextBox x:Name="NextBytesBox" IsVisible="False" FontFamily="{DynamicResource MonoFont}"
+                             AutomationProperties.Name="Next sprite extra bytes"/>
+                  </DockPanel>
                 </StackPanel>
               </Border>
               <ListBox x:Name="SpriteList" Classes="catalog" Background="Transparent" BorderThickness="0">
@@ -1077,7 +1090,7 @@
                 <Path Data="{StaticResource IconSquareDashed}"/>
               </ToggleButton>
               <ToggleButton x:Name="SpawnsToggle" MinWidth="34"
-                            ToolTip.Tip="Spawns — the sprite each block releases when hit, here and in the Tiles drawer">
+                            ToolTip.Tip="Spawns — show block contents, including exploding and winged blocks">
                 <Path Data="{StaticResource IconFlower2}"/>
               </ToggleButton>
               <Rectangle Classes="sep"/>

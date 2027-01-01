@@ -24,7 +24,7 @@ public class SpriteExtraBitsTests
     }
 
     [AvaloniaFact]
-    public void placement_and_selection_are_independent_and_all_four_patterns_reach_the_level()
+    public void ordinary_sprites_hide_the_fields_and_goal_tape_exits_stay_independent()
     {
         if (!File.Exists(ReferenceRoms.Vanilla)) return;
         var w = Open();
@@ -34,10 +34,16 @@ public class SpriteExtraBitsTests
         list.SelectedIndex = 0;
         var next = w.GetControl<ComboBox>("NextSpriteBits");
         var selected = w.GetControl<ComboBox>("SelectedSpriteBits");
+        Assert.False(next.IsVisible);
+        Assert.False(w.GetControl<CheckBox>("NextExtraBit").IsVisible);
+        Assert.False(w.GetControl<TextBox>("NextBytesBox").IsVisible);
+        w.GetControl<CheckBox>("LoadedOnly").IsChecked = false;
+        list.SelectedItem = list.ItemsSource!.Cast<CatalogRow>().First(i => i.Number == Sprite.GoalTape);
+        Assert.Equal(4, next.ItemCount);
         Assert.Equal(0, next.SelectedIndex);
         Assert.False(selected.IsEffectivelyVisible);
         int start = sp.Sprites.Sprites.Count;
-        for (int extra = 0; extra < 4; extra++)
+        for (int extra = 0; extra < 2; extra++)
         {
             next.SelectedIndex = extra;
             var p = c.TranslatePoint(new Point((80 + 64 * extra) * c.Zoom, 96 * c.Zoom), w)!.Value;
@@ -53,13 +59,17 @@ public class SpriteExtraBitsTests
         w.MouseUp(hit, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
         Assert.True(selected.IsEffectivelyVisible);
+        Assert.Equal(4, selected.ItemCount);
         Assert.Equal(0, selected.SelectedIndex);
+        next.SelectedIndex = 0;
         selected.SelectedIndex = 1;
         Assert.Equal(1, sp.Sprites.Sprites[start].Extra);
-        Assert.Equal(3, next.SelectedIndex);
-        w.GetControl<CheckBox>("LoadedOnly").IsChecked = false;
+        Assert.Equal(0, next.SelectedIndex);
+        next.SelectedIndex = 3;
+        w.GetControl<CheckBox>("LoadedOnly").IsChecked = true;
         Assert.Equal(3, c.CatalogSpriteData.Extra);
         Assert.Equal(3, next.SelectedIndex);
+        Assert.Equal(4, next.ItemCount);
         w.KeyPressQwerty(PhysicalKey.Z, RawInputModifiers.Control);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(0, sp.Sprites.Sprites[start].Extra);
@@ -135,6 +145,10 @@ public class SpriteExtraBitsTests
         session.SetCustomSpriteSlots("test", "1A, 105:B0, 7B");
         session.ShowLevel(0x105);
         var sp = session.Sprites!;
+        Assert.True(sp.HasCustomSlot(0x1A));
+        Assert.True(sp.HasCustomSlot(0xB0));
+        Assert.False(sp.HasCustomSlot(Sprite.GoalTape));
+        Assert.False(sp.HasCustomSlot(0x1B));
         Assert.Equal(7, sp.EntrySize(2, 0xB0));
         Assert.Equal(3, sp.EntrySize(3, Sprite.GoalTape));
         sp.Place(0x1A, 12, 9, 2);

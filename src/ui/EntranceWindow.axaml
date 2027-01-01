@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="PipeDream.Ui.EntranceWindow"
-        Title="Entrance" Width="460" SizeToContent="Height" CanResize="False"
+        Title="Entrance" Width="480" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner"
         Classes="dialog">
 

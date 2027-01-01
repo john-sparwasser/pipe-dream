@@ -127,7 +127,7 @@ public partial class EntranceWindow : Window
 
     private Control Combo(string label, string[] items, Func<int> get, Action<int> set)
     {
-        var box = new ComboBox { ItemsSource = items, SelectedIndex = get(), Width = 260 };
+        var box = new ComboBox { ItemsSource = items, SelectedIndex = get(), HorizontalAlignment = HorizontalAlignment.Stretch };
         box.SelectionChanged += (_, _) => { if (box.SelectedIndex >= 0) { set(box.SelectedIndex); Refresh(); } };
         return Row(label, box);
     }
@@ -136,7 +136,7 @@ public partial class EntranceWindow : Window
     {
         var slider = new Slider
         {
-            Minimum = 0, Maximum = max, Value = get(), Width = 210, TickFrequency = 1,
+            Minimum = 0, Maximum = max, Value = get(), TickFrequency = 1,
             IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center,
         };
         var readout = new TextBlock { Text = get().ToString(), Width = 34, VerticalAlignment = VerticalAlignment.Center };
@@ -149,16 +149,19 @@ public partial class EntranceWindow : Window
             set(v);
             Refresh();
         };
-        var row = (StackPanel)Row(label, slider);
-        row.Children.Add(readout);
-        return row;
+        var field = new Grid { ColumnDefinitions = new ColumnDefinitions("*,34"), ColumnSpacing = 6 };
+        Grid.SetColumn(readout, 1);
+        field.Children.Add(slider);
+        field.Children.Add(readout);
+        return Row(label, field);
     }
 
     private static Control Row(string label, Control field)
     {
-        var name = new TextBlock { Text = label, Width = 170 };
+        var name = new TextBlock { Text = label };
         name.Classes.Add("label");
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("170,*"), ColumnSpacing = 6 };
+        Grid.SetColumn(field, 1);
         row.Children.Add(name);
         row.Children.Add(field);
         return row;

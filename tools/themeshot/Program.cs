@@ -229,6 +229,7 @@ static class Shots
         yield return Dialog(w, "BlockEdit", () => New<BlockEditWindow>(s, s.BlockNames[0]));
         yield return Dialog(w, "BlockPicker", () => New<BlockPickerWindow>(s, s.BlockNames[0]));
         yield return Dialog(w, "Blocks", () => New<BlocksWindow>(s));
+        yield return Dialog(w, "BundledPatches", () => New<BundledPatchesWindow>(s.BundledPatches, null, null));
         yield return Dialog(w, "Confirm", () => new ConfirmWindow("Clear project edits",
             $"Discard every edit in '{s.ProjectName}'? Levels, Map16, GFX, palettes and entrances all "
             + "reset to the base ROM. This cannot be undone.", "Clear"));
@@ -248,11 +249,12 @@ static class Shots
             header.Layer3Priority != 0, s.Layer3HasTilemap, s.Layer3Advanced, s.Layer3AdvancedSupported));
         yield return Dialog(w, "LevelExits", () => new LevelExitsWindow(s.Edit!.ReadExits()));
         yield return Dialog(w, "LevelProperties", () => new LevelPropertiesWindow(header, entry, s.HasHeaderOverride,
-            s.LevelOptionChoices, (s.UberLine("level", s.LevelNum), s.UberLine("level", UberEntry.All))));
+            s.LevelOptionChoices, s, (s.Layer2Editable, s.Layer2Editable && !s.Layer2FromProject), s.LevelOwnSongLabel));
         yield return Dialog(w, "Licenses", () => new LicensesWindow());
         yield return Dialog(w, "LocateBase", () => LocateBase(pdp));
         yield return Dialog(w, "Music", () => New<MusicWindow>(s));
         yield return Dialog(w, "NewBlock", () => New<NewBlockWindow>(s));
+        yield return Dialog(w, "NewProject", () => New<NewProjectWindow>(Path.GetDirectoryName(pdp)!, "Grassland.smc"));
         yield return Dialog(w, "OwLevelTile", () => new OwLevelTileWindow(OwTile(s)));
         yield return Dialog(w, "Patches", () => New<PatchesWindow>(s));
         yield return Dialog(w, "Preferences", () => New<PreferencesWindow>(s));
@@ -277,7 +279,16 @@ static class Shots
         }
         yield return Dialog(w, "SpriteConfig", () => SpriteTab(0), () => SpriteTab(1),
                             () => SpriteTab(2), () => SpriteTab(3));
-        yield return Dialog(w, "SpriteData", () => New<SpriteDataWindow>(s.Sprites!.Sprites.Sprites[0]));
+        yield return Dialog(w, "SpriteData",
+            () => New<SpriteDataWindow>(SpriteEdit.At(0x3E, 1, 0, 0, false), s.Sprites, false),
+            () => New<SpriteDataWindow>(SpriteEdit.At(0x4C, 2, 0, 0, false, [0x7F, 0x04, 0x80]), s.Sprites, false),
+            () => New<SpriteDataWindow>(SpriteEdit.At(0, 0, 0, 0, false), s.Sprites, false));
+        yield return Dialog(w, "SpriteSlots", () =>
+        {
+            var sprite = s.CustomSprites[0];
+            return New<SpriteSlotsWindow>(s, new CustomSpritesWindow.Row(sprite.Name, sprite.Kind,
+                string.Join(", ", sprite.Slots), sprite.Description));
+        });
         yield return Dialog(w, "SpriteTiles", () => new SpriteTilesWindow(s));
         // ponytail: stand-in recents; the real list is the temp copies this run made, under a temp path.
         yield return Dialog(w, "Start", () => new StartWindow([
@@ -299,6 +310,7 @@ static class Shots
             },
             () => new TilePickerWindow(s, s.ExAnimSlots(true)[0], palRow));
         yield return Dialog(w, "UberAsm", () => New<UberAsmWindow>(s));
+        yield return Dialog(w, "UberAssignment", () => New<UberAssignmentWindow>(s, "level", s.LevelNum, null, null));
         yield return Dialog(w, "UberFile", () => new UberFileWindow("New UberASM file"));
         // ponytail: stand-in release, a real one needs the network; the window only reads these fields.
         yield return Dialog(w, "Update", () => new UpdateWindow(s, new UpdateInfo(new Version(1, 4, 0),

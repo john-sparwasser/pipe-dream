@@ -67,13 +67,34 @@ Spawn:
     JSL !SpawnSetup
     PLA
     STA !extra_bits,x
-if !CustomSprites
     AND #$08
-    BEQ .done
+    BEQ .vanilla
+if !CustomSprites
     LDA [$CE],y
     STA !new_sprite_num,x
     JSR ExtraBytes
     JSL SetTables
+endif
+    RTL
+.vanilla
+if !Variants
+    ; Y points at the sprite number. Preserve it for the next record.
+    LDA [$CE],y
+    CMP #$4C
+    BEQ .read
+    CMP #$83
+    BEQ .read
+    CMP #$84
+    BEQ .read
+    CMP #$9D
+    BEQ .read
+    CMP #$BC
+    BNE .done
+.read
+    INY
+    LDA [$CE],y
+    DEY
+    STA !extra_byte_1,x
 .done
 endif
     RTL
@@ -81,6 +102,9 @@ endif
 ClearSlot:
     LDA #$00
     STA !extra_bits,x
+if !Variants
+    STA !extra_byte_1,x
+endif
     LDA #$01
     STA !15A0,x
     RTL

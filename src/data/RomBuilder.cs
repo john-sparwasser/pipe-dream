@@ -280,10 +280,17 @@ internal static class RomBuilder
     {
         try
         {
-            var rom = project.LoadBase();
+            var rom = Rom.Load(project.BaseRomPath);
             var warnings = new List<string>();
             var owned = PrepOwned(project);
+            // SA-1 replaces the memory setting with $08. The original setting
+            // determines rope length, even though the built ROM needs the new one.
+            var originalMemory = project.UsesSpriteProperties && project.Data.Sa1 is not null
+                ? Enumerable.Range(0, Rom.LevelCount).Select(i => rom.ReadByte(rom.SpritePointer(i)) & 0x1F).ToArray()
+                : null;
             if (InstallTarget(rom, project, owned) is { } targetErr) return (targetErr, null);
+            // SA-1 installs its own sprite banks before we relocate the longer lists.
+            project.PrepareSprites(rom, originalMemory);
             // The compatibility report (reference/SA1_PORT.md, phase 4): with SA-1 on, what breaks there
             // or may; off, what needs it. Read from the sources, so it names the resource and the line.
             warnings.AddRange(Sa1Report.Warnings(Sa1Report.Of(project.Data), project.Data.Sa1 is not null));
@@ -447,6 +454,8 @@ internal static class RomBuilder
             // YYYYEEsy would be FF, the list terminator or an extended-list band marker.
             if (s.Extra == 3 && s.Y == 31 && s.Screen >= 16)
                 throw new InvalidOperationException($"Level {key}, sprite {s.Number:X2} on screen {s.Screen:X2}: extra bits 3 at this position encode as $FF. Move the sprite one tile or change its extra bits.");
+            if (rom.UsesSpriteProperties && SpriteProperties.UsesByte(s.Number, s.Extra) && s.ExtraBytes is not { Length: 1 })
+                throw new InvalidOperationException($"Level {key}, sprite {s.Number:X2} needs one behavior byte. Select its behavior in Sprite data.");
             bool tape = s.Number == Sprite.GoalTape;
             if (!tape && !IsCustom(data, level, s)) continue;
             int want = rom.SpriteEntrySize(s.Extra, s.Number) - 3, have = s.ExtraBytes?.Length ?? 0;

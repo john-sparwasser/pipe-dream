@@ -275,6 +275,7 @@ public partial class MainWindow : Window
         if (spawnsToggle.IsChecked == true) ShowSpawns(true);    // thumbnails are per level
         canvas.Edit = edit;
         canvas.Vertical = session.Vertical;
+        canvas.ShowSprites = session.ShowSprites;
         canvas.Sprites = session.Sprites;
         RefreshExitBadges();               // another level, another exit table
         RefreshEntranceMarkers();          // ...and another set of entrances
