@@ -150,7 +150,12 @@ Each phase ends shippable.
     2026-12-31 a custom record gives its own entry's byte there, a level's own B0-BF included; before,
     the SMW sprite of that number decided. On SA-1 the hook takes the place of the pack's own JML.
   - `$0187A7` is sprite 9B's INIT stub (via `$0182B3`); it moves to a copy at `$01FFF0`, and
-    `$0187A7` becomes the "give this slot its custom tables" call spawning sprites make.
+    `$0187A7` becomes the "give this slot its custom tables" call spawning sprites make. Since
+    2026-12-31 the INIT hook (`$018172`) makes it too, for every custom slot, before it decides whose
+    INIT runs: a sprite spawned with only its number and the custom bit set gets its own tables, and a
+    tweak-only one goes to SMW's INIT and then MAIN (`%SpawnSprite()` sets the bit `$0187A7` cleared,
+    and it hung there without code). So what a spawner writes over those tables after `$0187A7` lasts
+    only until INIT. A number with no sprite in the project is left as it came.
   - Custom INIT/MAIN are entered through `JML [$00]` from a JSL, and come back to bank 01 through
     the RTS at `$0185C2`.
   Measured in Mesen on level 105 (walk left, enter): INIT stored `$11` and the placement's
@@ -216,7 +221,7 @@ Each phase ends shippable.
   with (INIT with A = 01), whatever SMW's code left. (Corrected 2026-12-31: MAIN did not run in
   09 and up, bit 6 ran it before SMW's code or the entry, and A was the code's bank.) The
   pointers are a `StatusTable` of our own, laid out as the sprite table (five
-  longs and a pad byte per entry, per-level blocks included) so `EntryOf` finds both; the
+  longs and a byte that is 1 for a number with a sprite per entry, per-level blocks included) so `EntryOf` finds both; the
   `STSD` header's status pointer stays `$FFFFFF`, since a tool reading it would expect PIXI's
   layout. Measured in Mesen on level 105, 3/3: a sprite whose INIT sets status 09 ran
   `CARRIABLE` 120 times in 120 frames with the data bank at its code's ($90), and not MAIN.

@@ -21,6 +21,10 @@ public class SpriteLoaderTests : IDisposable
     /// <summary>Custom sprites whose $190F bit 6 is set and clear, where SMW's for the number is the opposite.</summary>
     private const int Spared = 0x26, Coined = 0x29;
 
+    /// <summary>One whose INIT spawns the custom sprite numbered at $0F5E, a tweak of SMW's Goomba without code,
+    /// and a number with no sprite.</summary>
+    private const int Spawner = 0x30, Tweaked = 0x31, Empty = 0x32;
+
     // ---- The record after a spawn ----
 
     /// <summary>A record's column, and where the camera puts the loader: screen 3, column 2.</summary>
@@ -160,24 +164,34 @@ public class SpriteLoaderTests : IDisposable
                         Assert.Equal(at + $"{Spared:X2} #1, 7B #0", at + string.Join(", ", Spawned(cpu).Order()));
                         int slot = Enumerable.Range(0, cpu.SpriteSlots).Single(i => cpu.Sprite(0x14C8, i) != 0 && cpu.Sprite(0x161A, i) == 0);
                         int high = cpu.Sprite(0x14D4, slot) & (vertical ? 0xFF : 0x01);
-                        Assert.Empty(Turn(rom, cpu, slot, GoalTape));
+                        Assert.Equal(["SMW INIT"], Turn(rom, cpu, slot, GoalTape));
                         Assert.Equal((at, 0x08, GoalTape), (at, cpu.Sprite(0x14C8, slot), cpu.Sprite(0x9E, slot)));
                         Assert.Equal((at, extra, high), (at, cpu.Sprite(0x187B, slot) >> 2, cpu.Sprite(0x14D4, slot)));
-                        Assert.Empty(Turn(rom, cpu, slot, GoalTape));
+                        Assert.Equal(["SMW MAIN"], Turn(rom, cpu, slot, GoalTape));
                     }
     }
 
     /// <summary>One sprite's turn in SMW's loop (the status dispatch, $018127): which of the custom INIT and
-    /// MAIN of <paramref name="number"/> ran.</summary>
+    /// MAIN of <paramref name="number"/> and SMW's for its $9E ran; "RTL" for an entry without code.</summary>
     private static List<string> Turn(Rom rom, Cpu65816 cpu, int slot, int number)
     {
-        int entry = rom.ReadValue(0x02FFEE, 3) + number * 0x10;
+        int entry = Entry(rom, cpu, number);
         var ran = new List<string>();
         cpu.EachStep = () =>
         {
             int pc = cpu.RecentPcs.LastOrDefault() & 0x7FFFFF;
-            if (pc == (rom.ReadValue(entry + 8, 3) & 0x7FFFFF)) ran.Add("INIT");
-            if (pc == (rom.ReadValue(entry + 11, 3) & 0x7FFFFF)) ran.Add("MAIN");
+            if (pc == 0x018021) ran.Add("RTL");
+            else if (pc == (rom.ReadValue(entry + 8, 3) & 0x7FFFFF))
+            {
+                ran.Add("INIT");
+                Assert.Equal((0x01, slot, 0x08), (cpu.Registers.A & 0xFF, cpu.Registers.X, cpu.Sprite(0x14C8, slot)));
+            }
+            else if (pc == (rom.ReadValue(entry + 11, 3) & 0x7FFFFF)) ran.Add("MAIN");
+            else if (pc is 0x018179 or 0x0185C8)                                // SMW's JSL to jump by A, for each
+            {
+                ran.Add(pc == 0x018179 ? "SMW INIT" : "SMW MAIN");
+                Assert.Equal(cpu.Sprite(0x9E, slot), cpu.Registers.A & 0xFF);
+            }
         };
         cpu.At(0x7E15E9) = (byte)slot;
         // The pack's sprite loop points these at the slot's $9E, $D8 and $E4, and keeps its $9E in $87.
@@ -195,6 +209,75 @@ public class SpriteLoaderTests : IDisposable
         Assert.Equal(sp, cpu.Registers.SP);
         cpu.EachStep = null;
         return ran;
+    }
+
+    /// <summary>A number's entry in the driver's table, in the level at $010B: 105 has its own B0-BF, after the
+    /// global 100.</summary>
+    private static int Entry(Rom rom, Cpu65816 cpu, int number)
+        => rom.ReadValue(0x02FFEE, 3) + 0x10 * (cpu.At(0x7E010B) == 0x05 && number is >= 0xB0 and <= 0xBF ? 0x100 + number - 0xB0 : number);
+
+    // ---- Sprites spawned by sprites ----
+
+    [AsarRomFact]
+    public void a_spawned_sprite_gets_its_tables_before_its_init_on_lorom() => SpawnedSprites(Build(sa1: false));
+
+    [Sa1BuildFact]
+    public void a_spawned_sprite_gets_its_tables_before_its_init_on_sa1() => SpawnedSprites(Build(sa1: true));
+
+    /// <summary>A child %SpawnSprite() made, and one whose spawner set only its number and the custom bit: each
+    /// has its own tables when its INIT runs, and a tweak-only one is SMW's from there on. A number the
+    /// project has no sprite for does nothing, as before.</summary>
+    private static void SpawnedSprites(Rom rom)
+    {
+        void Holds(int number, int level, bool routine, string init, string main)
+        {
+            var cpu = new Cpu65816(rom);
+            cpu.RunAsSa1Cpu();
+            cpu.At(0x7E010B) = (byte)level; cpu.At(0x7E010C) = (byte)(level >> 8);
+            cpu.At(0x7E0F5E) = (byte)number;
+            int slot = 0x0B, had = 0x36;
+            string at = $"{number:X2} level {level:X3} {(routine ? "%SpawnSprite()" : "by hand")}: ";
+            if (routine)
+            {
+                Own(cpu, 0xAB10, 0x6040, 3) = 0x08;
+                Own(cpu, 0xAB9E, 0x6083, 3) = Spawner;
+                cpu.Sprite(0x14C8, 3) = 0x01;
+                Assert.Equal(["INIT"], Turn(rom, cpu, 3, Spawner));
+            }
+            else
+            {
+                cpu.Sprite(0x14C8, slot) = 0x01;
+                cpu.Sprite(0x9E, slot) = (byte)had;
+                Own(cpu, 0xAB9E, 0x6083, slot) = (byte)number;
+            }
+            Own(cpu, 0xAB10, 0x6040, slot) = 0x0C;                                         // custom, with the extra bit
+            Own(cpu, 0xAB40, 0x6099, slot) = 0x5A;
+            string ran = string.Join(" ", Turn(rom, cpu, slot, number));
+            Assert.Equal(at + init, at + ran);
+
+            bool empty = init == "RTL", smws = init == "SMW INIT";
+            int entry = Entry(rom, cpu, number);
+            var tables = new[] { 0x9E, 0x1656, 0x1662, 0x166E, 0x167A, 0x1686, 0x190F }.Select(t => (int)cpu.Sprite(t, slot))
+                .Append(Own(cpu, 0xAB28, 0x6057, slot)).Append(Own(cpu, 0xAB34, 0x606D, slot));
+            var want = new[] { 1, 2, 3, 4, 5, 6, 7, 14, 15 }.Select(i => (int)rom.ReadByte(entry + i));
+            if (empty && !routine) want = [had, 0, 0, 0, 0, 0, 0, 0, 0];
+            Assert.Equal(at + string.Join(" ", want), at + string.Join(" ", tables));
+            Assert.Equal((at, smws ? 0x04 : 0x0C, 0x5A, 0x08),
+                         (at, Own(cpu, 0xAB10, 0x6040, slot), Own(cpu, 0xAB40, 0x6099, slot), cpu.Sprite(0x14C8, slot)));
+            if (rom.Map is Sa1Map) Assert.Equal((at, cpu.Sprite(0x9E, slot)), (at, cpu.Iram[0x87]));
+            Assert.Equal(at + main, at + string.Join(" ", Turn(rom, cpu, slot, number)));
+        }
+        foreach (bool routine in (bool[])[true, false])
+            foreach (int number in (int[])[Empty, 0xFF])
+                Holds(number, 0x105, routine, "RTL", "RTL");
+        foreach (bool routine in (bool[])[true, false])
+        {
+            Holds(Tweaked, 0x105, routine, "SMW INIT", "SMW MAIN");
+            Holds(Spared, 0x105, routine, "INIT", "MAIN");
+            Holds(GoalTape, 0x105, routine, "INIT", "MAIN");                                 // spawned, 7B is the project's
+            Holds(0xB0, 0x105, routine, "INIT", "MAIN");                                     // 105's own, then the global one
+            Holds(0xB0, 0x106, routine, "INIT", "MAIN");
+        }
     }
 
     // ---- The silver P-switch ----
@@ -331,8 +414,8 @@ public class SpriteLoaderTests : IDisposable
     // ---- Shared ----
 
     /// <summary>A byte of the driver's own per-slot tables (defines.asm), by its LoROM $7F or SA-1 address.</summary>
-    private static int Own(Cpu65816 cpu, int lorom, int onSa1, int slot)
-        => cpu.Bwram.Length > 0 ? cpu.Bus(0, onSa1 + slot) : cpu.Ram7F[lorom + slot];
+    private static ref byte Own(Cpu65816 cpu, int lorom, int onSa1, int slot)
+        => ref cpu.Bwram.Length > 0 ? ref cpu.Bus(0, onSa1 + slot) : ref cpu.Ram7F[lorom + slot];
 
     /// <summary>Call <paramref name="entry"/> as SMW does in bank 02, the stack coming back as it was;
     /// the numbers among <paramref name="numbers"/> whose MAIN ran, in order.</summary>
@@ -362,6 +445,10 @@ public class SpriteLoaderTests : IDisposable
         Add(d, "sprite", GoalTape, extraBytes: 2, extraBytesSet: 5);
         Add(d, "sprite", 0xB0);
         Add(d, "sprite", 0xB0, p190F: 0x40, level: "105:");
+        Add(d, "sprite", Spawner);
+        d.Sprites[$"s{Spawner:X2}"].Source = "print \"INIT \",pc\n    NOP\n    PHB : PHK : PLB\n    LDA $0F5E|!addr\n    SEC\n    %SpawnSprite()\n    PLB\n    RTL\nprint \"MAIN \",pc\n    RTL\n";
+        d.Sprites[$"s{Tweaked:X2}"] = new() { Config = new PixiConfig { Type = 0, ActLike = Goomba, Tweak = [1, 2, 3, 4, 5, 6], Prop1 = 7, Prop2 = 8 }.ToJson() };
+        d.SpriteSlots[$"{Tweaked:X2}"] = $"s{Tweaked:X2}";
     }
 
     /// <summary>A custom sprite of its own in slot <paramref name="n"/> (of a level: "105:"), with code that

@@ -501,12 +501,32 @@ SetTables:
     PLX
     RTL
 
+; A sprite another one spawned may come here with only its number and the custom bit set, or with the bit
+; set again after SetTables took it off a tweak-only one (%SpawnSprite() does): its tables first, and
+; then whose INIT it is. A number with no sprite in the project is left as it came.
 Init:
     LDA #$08
     STA !14C8,x
     LDA !extra_bits,x
     AND #$08
+    BEQ .vanilla
+    PHX
+    LDA !new_sprite_num,x
+    JSR EntryOf
+    LDA.l StatusTable+15,x
+    SEP #$10
+    PLX
+    CMP #$00
+    BEQ .custom
+    JSL SetTables
+if !SA1
+    LDA !9E,x                   ; the pack's copy of the $9E it is running, from before
+    STA $87
+endif
+    LDA !extra_bits,x
+    AND #$08
     BNE .custom
+.vanilla
     JML $018177
 .custom
     JSL CallInit
@@ -619,8 +639,9 @@ CallStatus:
     RTL
 
 ; Status → where its pointer sits in a StatusTable entry ($FF: the status has none). An entry is
-; CARRIABLE (09), KICKED (0A), CARRIED (0B), MOUTH (07), GOAL (0C), a long each, then a pad byte,
-; so it is 16 bytes and EntryOf finds it as it finds the sprite's SpriteTable entry.
+; CARRIABLE (09), KICKED (0A), CARRIED (0B), MOUTH (07), GOAL (0C), a long each, then 1 if the project
+; has a sprite for the number (see Init), so it is 16 bytes and EntryOf finds it as it finds the
+; sprite's SpriteTable entry.
 StatusSlot:
     db $FF,$FF,$FF,$FF,$FF,$FF,$FF,$09,$FF,$00,$03,$06,$0C,$FF,$FF,$FF
 

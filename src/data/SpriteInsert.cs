@@ -353,14 +353,15 @@ public static partial class SpriteInsert
     private static readonly string[] StatusEntries = ["CARRIABLE", "KICKED", "CARRIED", "MOUTH", "GOAL"];
 
     /// <summary>StatusTable as db lines, laid out as the sprite table: per entry the five status
-    /// entry points (0 where the sprite has none), then a pad byte.</summary>
+    /// entry points (0 where the sprite has none), then 1 for a number that has a sprite: a tweak-only
+    /// one's SpriteTable entry is otherwise like an empty one.</summary>
     private static string StatusTable(SortedDictionary<int, string> slots, SortedDictionary<int, SortedDictionary<int, string>> perLevel,
                                       Dictionary<string, (int Init, int Main, int[] Status)> entries)
     {
         string Line(string? name)
         {
             int[] s = name is not null && entries.TryGetValue(name, out var e) ? e.Status : new int[StatusEntries.Length];
-            return "db " + string.Join(',', s.SelectMany(p => new[] { p & 0xFF, p >> 8 & 0xFF, p >> 16 }).Append(0).Select(b => $"${b:X2}")) + "\n";
+            return "db " + string.Join(',', s.SelectMany(p => new[] { p & 0xFF, p >> 8 & 0xFF, p >> 16 }).Append(name is null ? 0 : 1).Select(b => $"${b:X2}")) + "\n";
         }
         var sb = new StringBuilder();
         for (int n = 0; n < 0x100; n++) sb.Append(Line(slots.GetValueOrDefault(n)));
