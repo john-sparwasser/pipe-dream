@@ -20,6 +20,7 @@ public partial class TilePickerWindow : Window
 {
     public int? Picked { get; private set; }
     public bool PickedAlt { get; private set; }
+    internal int PickedSourceBase { get; private set; }
 
     /// <summary>One selectable sheet: what to show, what its first tile is numbered, and how many
     /// of its tiles may be chosen (a destination sheet has 0x400 tiles but only 0x300 are valid).</summary>
@@ -42,9 +43,9 @@ public partial class TilePickerWindow : Window
 
     /// <summary>Frame SOURCE: the footprint is a consecutive run of the slot's N tiles on the sheet —
     /// the line the engine DMAs, so a 16x16 frame is drawn and picked as four tiles in a row.
-    /// The dropdown opens on where custom animations actually live — the global list's own file
-    /// 60-63, a level list's AN2 bypass file — not on AN1, which is the remapped vanilla sheet.</summary>
-    public TilePickerWindow(EditorSession session, int[] footprint, int altIndex, int palRow, bool preferAlt, bool global)
+    /// Reopen the last sheet used for this slot if it is still available.</summary>
+    public TilePickerWindow(EditorSession session, int[] footprint, int altIndex, int palRow, bool preferAlt, bool global,
+                            int? preferredSourceBase = null)
         : this(footprint, "Pick source tiles")
     {
         sources.Add(new($"File {0x60 + altIndex:X2}", () => session.GfxFileSheet(0x60 + altIndex, palRow),
@@ -58,7 +59,8 @@ public partial class TilePickerWindow : Window
         int def = preferAlt || global ? 0                        // the slot already reads it, or global: its 60-63 file
                 : an2 is not (0 or 0x7F) ? 2                     // level list: the level's AN2 bypass file
                 : 0;                                             // no AN2 set: the 60-63 file is still the custom home
-        Start(def);
+        int previous = sources.FindIndex(s => s.Base == preferredSourceBase);
+        Start(previous >= 0 ? previous : def);
     }
 
     /// <summary>DESTINATION: the level's VRAM sheet, footprint = the slot's tiles relative to its
@@ -100,6 +102,7 @@ public partial class TilePickerWindow : Window
             var s = sources[source.SelectedIndex];
             Picked = s.Base + t;
             PickedAlt = s.Alt;
+            PickedSourceBase = s.Base;
             Close();
         };
     }

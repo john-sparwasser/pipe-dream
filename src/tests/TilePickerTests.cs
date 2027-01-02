@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -132,5 +133,65 @@ public class TilePickerTests(ITestOutputHelper log)
         Assert.True(picked.Contains("AN2") || picked.Contains("File 60"), picked);   // AN2 when set, else the 60-63 file
         Assert.DoesNotContain("AN1", picked);
         l.Close();
+    }
+
+    [AvaloniaFact]
+    public void later_frames_open_on_the_last_sheet_picked_for_this_animation()
+    {
+        if (!File.Exists(Vanilla)) { log.WriteLine("SKIP: no ROM"); return; }
+        var temp = Directory.CreateTempSubdirectory("pd-frame-");
+        string? previous = Program.RomPath;
+        MainWindow? w = null;
+        try
+        {
+            Program.RomPath = Project.Create(Path.Combine(temp.FullName, "proj"), Vanilla).BaseRomPath;
+            w = new MainWindow();
+            w.Show();
+            var session = (EditorSession)typeof(MainWindow).GetField("session",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!;
+            Assert.True(session.SetExAnimSource(0, new byte[0x800]), session.Status);
+            var slot = new ExAnimation.Slot(0, 1, 0, 3, 0, [0x7D00, 0x7D20, 0x7D40], 0);
+            Assert.True(session.SetExAnim(true, [slot], 0), session.Status);
+            w.GetControl<ToggleButton>("ModeAnim").RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            TilePickerWindow Frame(int number, string expected)
+            {
+                var label = w.GetControl<StackPanel>("AnimBody").GetVisualDescendants().OfType<TextBlock>()
+                    .Single(t => t.Text == $"Frame {number}");
+                var point = label.TranslatePoint(new Point(2, 2), w)!.Value;
+                w.MouseDown(point, MouseButton.Left);
+                w.MouseUp(point, MouseButton.Left);
+                Dispatcher.UIThread.RunJobs();
+                var picker = Assert.IsType<TilePickerWindow>(Assert.Single(w.OwnedWindows));
+                Assert.Equal(expected, picker.GetControl<ComboBox>("Source").SelectedItem);
+                return picker;
+            }
+
+            var first = Frame(1, "File 60");
+            first.GetControl<ComboBox>("Source").SelectedItem = "AN1";
+            Dispatcher.UIThread.RunJobs();
+            first.MouseDown(TileCentre(first, 5, 0), MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            var second = Frame(2, "AN1");
+            second.GetControl<ComboBox>("Source").SelectedItem = "File 60";
+            second.Close();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(new ushort[] { 0x7DA0, 0x7D20, 0x7D40 }, session.ExAnimSlots(true).Single().Frames);
+
+            second = Frame(2, "AN1");
+            second.GetControl<ComboBox>("Source").SelectedItem = "File 60";
+            Dispatcher.UIThread.RunJobs();
+            second.MouseDown(TileCentre(second, 1, 0), MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(session.ExAnimSlots(true).Single().AltFile);
+            Frame(3, "File 60").Close();
+        }
+        finally
+        {
+            w?.Close();
+            Program.RomPath = previous;
+            temp.Delete(recursive: true);
+        }
     }
 }

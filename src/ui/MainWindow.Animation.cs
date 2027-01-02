@@ -40,6 +40,12 @@ public partial class MainWindow
     private DispatcherTimer? animPreview;
     private bool loadingAnimHeader;
 
+    // The sheet is a picker preference. Level and submap lists can share a number.
+    private readonly record struct AnimSourceKey(string? Rom, int Level, int Submap, int Slot);
+    private readonly Dictionary<AnimSourceKey, int> frameSourceBases = [];
+    private AnimSourceKey SourceKey(int slot) => new(session.RomPath,
+        animGlobal || session.ExAnimSubmap >= 0 ? -1 : session.LevelNum, session.ExAnimSubmap, slot);
+
     /// <summary>Animation mode: the ExAnimation timeline and its header.</summary>
     private void WireAnimation()
     {
@@ -119,7 +125,10 @@ public partial class MainWindow
     private void OnAnimDelete(object? sender, RoutedEventArgs e)
     {
         if (animSelected < 0) return;
-        session.SetExAnim(animGlobal, session.ExAnimSlots(animGlobal).Where(x => x.Index != animSelected).ToList(), session.ExAnimAltFile(animGlobal));
+        var key = SourceKey(animSelected);
+        var remaining = session.ExAnimSlots(animGlobal).Where(x => x.Index != animSelected).ToList();
+        if (session.SetExAnim(animGlobal, remaining, session.ExAnimAltFile(animGlobal)))
+            frameSourceBases.Remove(key);
         animSelected = -1;
         RefreshAnim();
     }
@@ -135,8 +144,11 @@ public partial class MainWindow
         var dlg = new SlotNumberWindow(animSelected, free);
         await dlg.ShowDialog(this);
         if (dlg.Result is not { } to) return;
+        var from = SourceKey(animSelected);
         if (session.ReassignExAnimSlot(animGlobal, animSelected, to))
         {
+            if (frameSourceBases.Remove(from, out int sheet))
+                frameSourceBases[SourceKey(to)] = sheet;
             animSelected = to;
             RefreshAnim();
         }
@@ -157,10 +169,12 @@ public partial class MainWindow
     // ---- the timeline ----
 
     /// <summary>Write one slot back and redraw.</summary>
-    private void PutSlot(ExAnimation.Slot slot)
+    private void PutSlot(ExAnimation.Slot slot, int? sourceBase = null)
     {
         animSelected = slot.Index;
-        if (session.SetExAnimSlot(animGlobal, slot)) RefreshAnim();
+        if (!session.SetExAnimSlot(animGlobal, slot)) return;
+        if (sourceBase is int sheet) frameSourceBases[SourceKey(slot.Index)] = sheet;
+        RefreshAnim();
     }
 
     /// <summary>
@@ -496,7 +510,8 @@ public partial class MainWindow
         // copied or packed; the frame word names the run directly.
         int alt = session.ExAnimAltFile(animGlobal);
         int[] footprint = Enumerable.Range(0, Math.Max(1, sel.TileCount)).ToArray();
-        var pick = new TilePickerWindow(session, footprint, alt, palRow, sel.AltFile, animGlobal)
+        int? preferred = frameSourceBases.TryGetValue(SourceKey(sel.Index), out int sheet) ? sheet : null;
+        var pick = new TilePickerWindow(session, footprint, alt, palRow, sel.AltFile, animGlobal, preferred)
         {
             // "Edit…" on the alternate file: straight to the Graphics editor on that file, the
             // way clicking its E6x card there would.
@@ -511,7 +526,7 @@ public partial class MainWindow
         var frames = (ushort[])sel.Frames.Clone();
         frames[f] = (ushort)word;
         int destWord = useAlt ? sel.DestWord | 0x8000 : sel.DestWord & 0x7FFF;
-        PutSlot(sel with { Frames = frames, DestWord = destWord });
+        PutSlot(sel with { Frames = frames, DestWord = destWord }, pick.PickedSourceBase);
     }
 
     /// <summary>Hover tones for the frame cards: one step lighter than RaisedColor/BorderColor.</summary>
