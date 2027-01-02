@@ -1,0 +1,199 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- The main window and the detached level tools share the same chrome. -->
+  <Styles.Resources>
+    <SolidColorBrush x:Key="ToolBrush" Color="#B7B6C1"/>
+  </Styles.Resources>
+  <!-- The header mode toggle's ToggleButton.mode styles live in App.axaml: the GFX browser's
+       view switch draws the same control, and two copies of a style drift. -->
+  <!-- Tabs follow the toolbar toggles. The icon follows the item's foreground. -->
+  <Style Selector="TabStrip.tabs TabStripItem">
+    <Setter Property="MinWidth" Value="82"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource ToolBrush}"/>
+    <!-- Fluent's own template carries a selection underline that no setter can turn off, and
+         chrome the mode toggles do not have. This is the pill and nothing else, so the two
+         rows are the same control drawn twice rather than one imitating the other. -->
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{TemplateBinding CornerRadius}">
+          <ContentPresenter Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Foreground="{TemplateBinding Foreground}"
+                            Padding="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="Center"
+                            VerticalContentAlignment="Center"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="TabStrip.tabs TabStripItem:pointerover">
+    <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="TabStrip.tabs TabStripItem:selected">
+    <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="TabStrip.tabs Path">
+    <Setter Property="Stroke" Value="{Binding $parent[TabStripItem].Foreground}"/>
+    <Setter Property="StrokeThickness" Value="1.5"/>
+    <Setter Property="StrokeLineCap" Value="Round"/>
+    <Setter Property="StrokeJoin" Value="Round"/>
+    <Setter Property="Width" Value="15"/>
+    <Setter Property="Height" Value="15"/>
+    <Setter Property="Stretch" Value="Uniform"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+  </Style>
+
+  <!-- Every bar's floor: a 28px row, 6px above and below it, and the 1px rule. Here rather than
+       on each bar, so an empty bar or one that pads differently (a TabStrip header) cannot come
+       out a pixel short of its neighbours. -->
+  <Style Selector="Border.bar">
+    <Setter Property="MinHeight" Value="41"/>
+  </Style>
+
+  <!-- One height for everything that sits in a toolbar row. Buttons, combos and text boxes
+       all have different intrinsic heights, so a row of them lands on three different
+       baselines unless they are pinned to one. 28px is what the mode toggles come out at. -->
+  <Style Selector="Border.bar Button, Border.bar ToggleButton, Border.bar ComboBox,
+                   Border.bar TextBox, Border.bar CheckBox, Border.bar TabStripItem">
+    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <!-- ToggleButton is in here for its PADDING as much as its shape: Fluent's default is
+       5 top / 6 bottom, which sits a text label a pixel low and, on a toggle whose content is
+       text rather than a 14px icon, pushes the whole row past the 28px it is supposed to be. -->
+  <Style Selector="Border.bar Button, Border.bar ToggleButton,
+                   Border.bar ComboBox, Border.bar TextBox, Border.bar TabStripItem">
+    <Setter Property="Padding" Value="10,3"/>
+    <Setter Property="CornerRadius" Value="6"/>
+  </Style>
+  <!-- A toolbar button's content sits in the middle of it. Fluent leaves the content STRETCHED,
+       which for a label narrower than the button's MinWidth means the text is drawn against the
+       left of a box the full width of the button — "8x8" in a 52px slot reads off-centre. -->
+  <Style Selector="Border.bar Button, Border.bar ToggleButton, Border.bar TabStripItem">
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <!-- A bar text box is shorter than Fluent's 32px template expects, and the text presenter
+       keeps Fluent's TOP alignment inside it, so the text lands where the font's ascent puts
+       it: about centred with the Windows UI font, visibly high with the Mac's. Centring the
+       presenter takes the font out of it. -->
+  <Style Selector="Border.bar TextBox">
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Border.bar Slider">
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Border.bar TextBlock">
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <!-- The palette-row picker, one per canvas mode in the same gutter slot. One width for both,
+       here rather than on each: they sit in the same place and must not drift apart. -->
+  <Style Selector="ComboBox.palrow">
+    <Setter Property="Width" Value="82"/>
+  </Style>
+  <!-- Separator between groups in a toolbar row, so the groups read as groups. -->
+  <Style Selector="Rectangle.sep">
+    <Setter Property="Width" Value="1"/>
+    <Setter Property="Margin" Value="6,4"/>
+    <Setter Property="Fill" Value="{DynamicResource BorderBrush}"/>
+  </Style>
+  <!-- Lucide inside a toolbar button, same stroked treatment as the mode toggles. Greys with
+       the button so a disabled Save reads as disabled icon and all. -->
+  <Style Selector="Border.bar Button Path, Border.bar ToggleButton:not(.mode) Path">
+    <Setter Property="Stroke" Value="{DynamicResource ToolBrush}"/>
+    <Setter Property="StrokeThickness" Value="1.5"/>
+    <Setter Property="StrokeLineCap" Value="Round"/>
+    <Setter Property="StrokeJoin" Value="Round"/>
+    <Setter Property="Width" Value="14"/>
+    <Setter Property="Height" Value="14"/>
+    <Setter Property="Stretch" Value="Uniform"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <!-- Reserve the solid accent for the main mode. Secondary tools use the
+       same selection tint as drawer tabs and lists, even under the pointer. -->
+  <Style Selector="Border.bar:not(.modebar) ToggleButton">
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource ToolBrush}"/>
+  </Style>
+  <Style Selector="Border.bar:not(.modebar) ToggleButton /template/ ContentPresenter">
+    <Setter Property="BorderBrush" Value="Transparent"/>
+  </Style>
+  <Style Selector="Border.bar:not(.modebar) ToggleButton:checked /template/ ContentPresenter,
+                   Border.bar:not(.modebar) ToggleButton:checked:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}"/>
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="Border.bar:not(.modebar) ToggleButton Path">
+    <Setter Property="Stroke" Value="{DynamicResource ToolBrush}"/>
+  </Style>
+  <Style Selector="Border.bar:not(.modebar) ToggleButton:checked Path:not(.filled)">
+    <Setter Property="Stroke" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="Border.bar:not(.modebar) ToggleButton:checked Path.filled">
+    <Setter Property="Stroke" Value="{DynamicResource TextBrush}"/>
+    <Setter Property="Fill" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <!-- Keep the same border width in every state so hovering cannot move a label. -->
+  <Style Selector="Border.bar Button:not(.accent) /template/ ContentPresenter,
+                   Border.bar:not(.modebar) ToggleButton:not(:checked) /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="FontWeight" Value="Normal"/>
+  </Style>
+  <Style Selector="Border.bar Button:not(.accent):pointerover /template/ ContentPresenter,
+                   Border.bar:not(.modebar) ToggleButton:not(:checked):pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/>
+  </Style>
+  <Style Selector="Border.bar Button:not(.accent), Border.modebar ToggleButton.mode:not(:checked)">
+    <Setter Property="Foreground" Value="{DynamicResource ToolBrush}"/>
+  </Style>
+  <Style Selector="Border.bar Button:pointerover /template/ ContentPresenter,
+                   Border.bar:not(.modebar) ToggleButton:not(:checked):pointerover /template/ ContentPresenter">
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="Border.bar Button:not(.accent):pointerover Path,
+                   Border.bar:not(.modebar) ToggleButton:pointerover Path:not(.filled)">
+    <Setter Property="Stroke" Value="{DynamicResource TextBrush}"/>
+  </Style>
+  <Style Selector="Border.bar Button:disabled Path, Border.bar ToggleButton:disabled Path">
+    <Setter Property="Stroke" Value="{DynamicResource TextFaintBrush}"/>
+  </Style>
+  <Style Selector="TextBlock.dim">
+    <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="FontSize" Value="12"/>
+  </Style>
+  <Style Selector="TextBlock.mono">
+    <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
+    <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="FontSize" Value="12"/>
+  </Style>
+  <!-- Catalog rows are their own height (a 48px thumbnail), so the default item padding
+       would waste half the drawer. -->
+  <Style Selector="ListBox.catalog ListBoxItem">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Padding" Value="10,3"/>
+    <Setter Property="MinHeight" Value="0"/>
+  </Style>
+  <Style Selector="TabStrip.tabs.compact TabStripItem">
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="Padding" Value="6,3"/>
+  </Style>
+  <Style Selector="TabStrip.tabs.compact Path">
+    <Setter Property="IsVisible" Value="False"/>
+  </Style>
+</Styles>

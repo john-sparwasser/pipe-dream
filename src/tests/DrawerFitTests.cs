@@ -36,6 +36,113 @@ public class DrawerFitTests(ITestOutputHelper log)
         return w;
     }
 
+    private static void Click(MainWindow w, string name)
+    {
+        w.GetControl<Button>(name).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void minimizing_level_tools_reclaims_the_whole_column_and_restores_its_width()
+    {
+        if (Open() is not { } w) return;
+        var split = w.GetControl<Grid>("Split");
+        var col = split.ColumnDefinitions[0];
+        var tabs = w.GetControl<TabStrip>("PaletteTabs");
+        var canvas = w.GetControl<LevelView>("Canvas");
+        col.Width = new GridLength(360);
+        tabs.SelectedIndex = 2;
+        w.GetControl<Slider>("ZoomSlider").Value = 150; // Only fractional zoom uses the scaler.
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        int before = canvas.ScalerSize.Width;
+        Assert.True(before > 0);
+        Click(w, "MinimizeTools");
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Assert.True(canvas.ScalerSize.Width > before, "The level did not redraw into the freed space.");
+        Assert.Equal(0, col.ActualWidth);
+        Assert.Equal(split.Bounds.Width, w.GetControl<ScrollViewer>("CanvasScroll").Bounds.Width, 1);
+        Assert.True(w.GetControl<Button>("RestoreTools").IsEffectivelyVisible);
+        Click(w, "ModeMap16");
+        Assert.True(w.GetControl<DockPanel>("ChrPanel").IsEffectivelyVisible);
+        Assert.True(col.ActualWidth > 0);
+        Click(w, "ModeLevel");
+        Assert.Equal(0, col.ActualWidth);
+        Click(w, "RestoreTools");
+        Assert.Equal(360, col.ActualWidth);
+        Assert.Equal(2, tabs.SelectedIndex);
+        Assert.True(w.GetControl<ListBox>("ObjectList").IsEffectivelyVisible);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void detached_level_tools_still_arm_the_canvas_and_can_dock_from_either_window()
+    {
+        if (Open() is not { } w) return;
+        var tabs = w.GetControl<TabStrip>("PaletteTabs");
+        var split = w.GetControl<Grid>("Split");
+        var canvas = w.GetControl<LevelView>("Canvas");
+        var sprites = w.GetControl<ListBox>("SpriteList");
+        var minimize = w.GetControl<Button>("MinimizeTools");
+        double width = split.ColumnDefinitions[0].ActualWidth;
+        Assert.True(minimize.IsEffectivelyVisible);
+        Click(w, "DetachTools");
+        var window = Assert.Single(w.OwnedWindows);
+        Assert.Same(window, TopLevel.GetTopLevel(tabs));
+        Assert.False(minimize.IsVisible);
+        Assert.True(w.GetControl<Button>("DockTools").IsEffectivelyVisible);
+        Assert.True(tabs.Bounds.Height > 0);
+        window.MouseWheel(new Point(60, 90), new Vector(0, -1), RawInputModifiers.Alt);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(width - 128, window.Bounds.Width);
+        Assert.Equal(0, split.ColumnDefinitions[0].ActualWidth);
+        tabs.SelectedIndex = 1;
+        Dispatcher.UIThread.RunJobs();
+        sprites.SelectedIndex = 0;
+        Assert.Equal(LevelView.EditMode.Sprites, canvas.Mode);
+        Assert.True(canvas.CatalogSprite >= 0);
+        Click(w, "ModeGfx");
+        Assert.False(window.IsVisible);
+        Assert.True(w.GetControl<Border>("Drawer").IsVisible);
+        Click(w, "ModeLevel");
+        Assert.True(window.IsVisible);
+        Assert.False(minimize.IsVisible);
+        Assert.Equal(1, tabs.SelectedIndex);
+        Click(w, "DockTools");
+        Assert.Same(w, TopLevel.GetTopLevel(tabs));
+        Assert.True(minimize.IsEffectivelyVisible);
+        Assert.Equal(width, split.ColumnDefinitions[0].ActualWidth);
+        Assert.Equal(0, sprites.SelectedIndex);
+        Click(w, "DetachTools");
+        Assert.False(minimize.IsVisible);
+        Assert.Equal(0, split.ColumnDefinitions[0].ActualWidth);
+        Click(w, "RestoreTools");
+        Assert.Empty(w.OwnedWindows);
+        Assert.Same(w, TopLevel.GetTopLevel(tabs));
+        Assert.True(minimize.IsEffectivelyVisible);
+        Click(w, "DetachTools");
+        Assert.Single(w.OwnedWindows).Close();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Same(w, TopLevel.GetTopLevel(tabs));
+        Assert.True(tabs.IsEffectivelyVisible);
+        Assert.True(minimize.IsEffectivelyVisible);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void closing_the_editor_closes_the_detached_tools_even_while_another_mode_hides_them()
+    {
+        if (Open() is not { } w) return;
+        Click(w, "DetachTools");
+        var window = Assert.Single(w.OwnedWindows);
+        bool closed = false;
+        window.Closed += (_, _) => closed = true;
+        Click(w, "ModeGfx");
+        w.Close();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(closed);
+    }
+
     [Fact]
     public void the_content_width_is_a_full_tile_row_plus_padding()
     {

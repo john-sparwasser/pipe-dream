@@ -879,6 +879,7 @@ public partial class MainWindow : Window
         animate?.Stop();
         animPreview?.Stop();
         owEditLinger?.Stop();
+        toolsWindow?.Close(); // A mode switch can leave the detached window hidden.
         base.OnClosed(e);
     }
 

@@ -7,10 +7,11 @@
         Background="{DynamicResource SurfaceBrush}" RequestedThemeVariant="Dark">
 
   <Window.Resources>
-    <SolidColorBrush x:Key="ToolBrush" Color="#B7B6C1"/>
     <!-- Lucide icons (ISC), path data verbatim except circles/rects rewritten as arcs and
          leading relative 'm' made absolute so subpaths survive concatenation. Lucide is
          stroke-drawn, so these render via Path + Stroke, not PathIcon (which fills). -->
+    <StreamGeometry x:Key="IconDetach">M14 3h7v7 M21 3 11 13 M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5</StreamGeometry>
+    <StreamGeometry x:Key="IconDock">M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M10 4v16 M6 9h1 M6 12h1</StreamGeometry>
     <StreamGeometry x:Key="IconTentTree">M6 4A2 2 0 1 1 2 4A2 2 0 1 1 6 4 M14 5l3-3 3 3 M14 10l3-3 3 3 M17 14V2 M17 14H7l-5 8h20Z M8 14v8 M9 14l5 8</StreamGeometry>
     <StreamGeometry x:Key="IconGrid3x3">M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2 M3 9h18 M3 15h18 M9 3v18 M15 3v18</StreamGeometry>
     <!-- Lucide "film" — the Animations mode. -->
@@ -66,161 +67,7 @@
   </Window.Resources>
 
   <Window.Styles>
-    <!-- The header mode toggle's ToggleButton.mode styles live in App.axaml: the GFX browser's
-         view switch draws the same control, and two copies of a style drift. -->
-    <!-- Tabs follow the toolbar toggles. The icon follows the item's foreground. -->
-    <Style Selector="TabStrip.tabs TabStripItem">
-      <Setter Property="MinWidth" Value="82"/>
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="Foreground" Value="{DynamicResource ToolBrush}"/>
-      <!-- Fluent's own template carries a selection underline that no setter can turn off, and
-           chrome the mode toggles do not have. This is the pill and nothing else, so the two
-           rows are the same control drawn twice rather than one imitating the other. -->
-      <Setter Property="Template">
-        <ControlTemplate>
-          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}"
-                  CornerRadius="{TemplateBinding CornerRadius}">
-            <ContentPresenter Content="{TemplateBinding Content}"
-                              ContentTemplate="{TemplateBinding ContentTemplate}"
-                              Foreground="{TemplateBinding Foreground}"
-                              Padding="{TemplateBinding Padding}"
-                              HorizontalContentAlignment="Center"
-                              VerticalContentAlignment="Center"/>
-          </Border>
-        </ControlTemplate>
-      </Setter>
-    </Style>
-    <Style Selector="TabStrip.tabs TabStripItem:pointerover">
-      <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-    </Style>
-    <Style Selector="TabStrip.tabs TabStripItem:selected">
-      <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}"/>
-      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-    </Style>
-    <Style Selector="TabStrip.tabs Path">
-      <Setter Property="Stroke" Value="{Binding $parent[TabStripItem].Foreground}"/>
-      <Setter Property="StrokeThickness" Value="1.5"/>
-      <Setter Property="StrokeLineCap" Value="Round"/>
-      <Setter Property="StrokeJoin" Value="Round"/>
-      <Setter Property="Width" Value="15"/>
-      <Setter Property="Height" Value="15"/>
-      <Setter Property="Stretch" Value="Uniform"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-
-    <Style Selector="Border.panel">
-      <Setter Property="Background" Value="{DynamicResource PanelBrush}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
-    </Style>
-
-    <!-- Every bar's floor: a 28px row, 6px above and below it, and the 1px rule. Here rather than
-         on each bar, so an empty bar or one that pads differently (a TabStrip header) cannot come
-         out a pixel short of its neighbours. -->
-    <Style Selector="Border.bar">
-      <Setter Property="MinHeight" Value="41"/>
-    </Style>
-
-    <!-- One height for everything that sits in a toolbar row. Buttons, combos and text boxes
-         all have different intrinsic heights, so a row of them lands on three different
-         baselines unless they are pinned to one. 28px is what the mode toggles come out at. -->
-    <Style Selector="Border.bar Button, Border.bar ToggleButton, Border.bar ComboBox,
-                     Border.bar TextBox, Border.bar CheckBox, Border.bar TabStripItem">
-      <Setter Property="MinHeight" Value="28"/>
-      <Setter Property="FontSize" Value="13"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-    <!-- ToggleButton is in here for its PADDING as much as its shape: Fluent's default is
-         5 top / 6 bottom, which sits a text label a pixel low and, on a toggle whose content is
-         text rather than a 14px icon, pushes the whole row past the 28px it is supposed to be. -->
-    <Style Selector="Border.bar Button, Border.bar ToggleButton,
-                     Border.bar ComboBox, Border.bar TextBox, Border.bar TabStripItem">
-      <Setter Property="Padding" Value="10,3"/>
-      <Setter Property="CornerRadius" Value="6"/>
-    </Style>
-    <!-- A toolbar button's content sits in the middle of it. Fluent leaves the content STRETCHED,
-         which for a label narrower than the button's MinWidth means the text is drawn against the
-         left of a box the full width of the button — "8x8" in a 52px slot reads off-centre. -->
-    <Style Selector="Border.bar Button, Border.bar ToggleButton, Border.bar TabStripItem">
-      <Setter Property="HorizontalContentAlignment" Value="Center"/>
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
-    </Style>
-    <!-- A bar text box is shorter than Fluent's 32px template expects, and the text presenter
-         keeps Fluent's TOP alignment inside it, so the text lands where the font's ascent puts
-         it: about centred with the Windows UI font, visibly high with the Mac's. Centring the
-         presenter takes the font out of it. -->
-    <Style Selector="Border.bar TextBox">
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
-    </Style>
-    <Style Selector="Border.bar Slider">
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-    <Style Selector="Border.bar TextBlock">
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-    <!-- The palette-row picker, one per canvas mode in the same gutter slot. One width for both,
-         here rather than on each: they sit in the same place and must not drift apart. -->
-    <Style Selector="ComboBox.palrow">
-      <Setter Property="Width" Value="82"/>
-    </Style>
-    <!-- Separator between groups in a toolbar row, so the groups read as groups. -->
-    <Style Selector="Rectangle.sep">
-      <Setter Property="Width" Value="1"/>
-      <Setter Property="Margin" Value="6,4"/>
-      <Setter Property="Fill" Value="{DynamicResource BorderBrush}"/>
-    </Style>
-    <!-- Lucide inside a toolbar button, same stroked treatment as the mode toggles. Greys with
-         the button so a disabled Save reads as disabled icon and all. -->
-    <Style Selector="Border.bar Button Path, Border.bar ToggleButton:not(.mode) Path">
-      <Setter Property="Stroke" Value="{DynamicResource ToolBrush}"/>
-      <Setter Property="StrokeThickness" Value="1.5"/>
-      <Setter Property="StrokeLineCap" Value="Round"/>
-      <Setter Property="StrokeJoin" Value="Round"/>
-      <Setter Property="Width" Value="14"/>
-      <Setter Property="Height" Value="14"/>
-      <Setter Property="Stretch" Value="Uniform"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-    </Style>
-    <!-- Reserve the solid accent for the main mode. Secondary tools use the
-         same selection tint as drawer tabs and lists, even under the pointer. -->
-    <Style Selector="Border.bar:not(.modebar) ToggleButton">
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="Foreground" Value="{DynamicResource ToolBrush}"/>
-    </Style>
-    <Style Selector="Border.bar:not(.modebar) ToggleButton /template/ ContentPresenter">
-      <Setter Property="BorderBrush" Value="Transparent"/>
-    </Style>
-    <Style Selector="Border.bar:not(.modebar) ToggleButton:checked /template/ ContentPresenter,
-                     Border.bar:not(.modebar) ToggleButton:checked:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}"/>
-      <Setter Property="TextBlock.Foreground" Value="{DynamicResource TextBrush}"/>
-    </Style>
-    <Style Selector="Border.bar:not(.modebar) ToggleButton Path">
-      <Setter Property="Stroke" Value="{DynamicResource ToolBrush}"/>
-    </Style>
-    <Style Selector="Border.bar:not(.modebar) ToggleButton:checked Path:not(.filled)">
-      <Setter Property="Stroke" Value="{DynamicResource TextBrush}"/>
-    </Style>
-    <Style Selector="Border.bar:not(.modebar) ToggleButton:checked Path.filled">
-      <Setter Property="Stroke" Value="{DynamicResource TextBrush}"/>
-      <Setter Property="Fill" Value="{DynamicResource TextBrush}"/>
-    </Style>
-    <!-- Keep the same border width in every state so hovering cannot move a label. -->
-    <Style Selector="Border.bar Button:not(.accent) /template/ ContentPresenter,
-                     Border.bar:not(.modebar) ToggleButton:not(:checked) /template/ ContentPresenter">
-      <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="BorderBrush" Value="Transparent"/>
-      <Setter Property="FontWeight" Value="Normal"/>
-    </Style>
-    <Style Selector="Border.bar Button:not(.accent):pointerover /template/ ContentPresenter,
-                     Border.bar:not(.modebar) ToggleButton:not(:checked):pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/>
-    </Style>
-    <Style Selector="Border.bar Button:not(.accent), Border.modebar ToggleButton.mode:not(:checked)">
-      <Setter Property="Foreground" Value="{DynamicResource ToolBrush}"/>
-    </Style>
+    <StyleInclude Source="avares://PipeDream/ui/EditorBars.axaml"/>
     <!-- Zoom slider: a 12px thumb aligned with the labels. The Fluent template seats its track
          about 6px below the slider's centre, which ZoomSlider's RenderTransform takes back. -->
     <Style Selector="Slider#ZoomSlider /template/ Thumb">
@@ -234,17 +81,6 @@
     </Style>
     <Style Selector="ScrollViewer#CanvasScroll ScrollBar /template/ Thumb, ScrollViewer#BgScroll ScrollBar /template/ Thumb, ScrollViewer#OwScroll ScrollBar /template/ Thumb">
       <Setter Property="Background" Value="{DynamicResource TextFaintBrush}"/>
-    </Style>
-    <Style Selector="Border.bar Button:pointerover /template/ ContentPresenter,
-                     Border.bar:not(.modebar) ToggleButton:not(:checked):pointerover /template/ ContentPresenter">
-      <Setter Property="TextBlock.Foreground" Value="{DynamicResource TextBrush}"/>
-    </Style>
-    <Style Selector="Border.bar Button:not(.accent):pointerover Path,
-                     Border.bar:not(.modebar) ToggleButton:pointerover Path:not(.filled)">
-      <Setter Property="Stroke" Value="{DynamicResource TextBrush}"/>
-    </Style>
-    <Style Selector="Border.bar Button:disabled Path, Border.bar ToggleButton:disabled Path">
-      <Setter Property="Stroke" Value="{DynamicResource TextFaintBrush}"/>
     </Style>
     <!-- The one action an otherwise empty canvas offers: accent-filled, so it reads as the thing
          to press rather than as chrome. -->
@@ -303,17 +139,6 @@
       <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
-    <Style Selector="TextBlock.dim">
-      <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="FontSize" Value="12"/>
-    </Style>
-    <Style Selector="TextBlock.mono">
-      <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
-      <Setter Property="Foreground" Value="{DynamicResource TextDimBrush}"/>
-      <Setter Property="VerticalAlignment" Value="Center"/>
-      <Setter Property="FontSize" Value="12"/>
-    </Style>
     <!-- Nothing selected greys the whole Map16 field row. Buttons, combos and text boxes grey
          themselves when disabled; a TextBlock does not, so its colour is done here — by STYLE
          rather than inline, since a local value would outrank the disabled one, and AFTER .mono
@@ -336,14 +161,6 @@
       <Setter Property="MinWidth" Value="0"/>
       <Setter Property="Width" Value="7"/>
       <Setter Property="Margin" Value="-3,0"/>
-    </Style>
-    <!-- Catalog rows are their own height (a 48px thumbnail), so the default item padding
-         would waste half the drawer. -->
-    <Style Selector="ListBox.catalog ListBoxItem">
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-      <Setter Property="FontSize" Value="13"/>
-      <Setter Property="Padding" Value="10,3"/>
-      <Setter Property="MinHeight" Value="0"/>
     </Style>
     <Style Selector="GridSplitter:pointerover">
       <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
@@ -558,82 +375,163 @@
 
     <!-- Drawer | splitter | canvas. A Grid rather than a docked panel so the drawer can be
          dragged to whatever width the work needs. -->
-    <Grid x:Name="Split" ColumnDefinitions="420,Auto,*">
+    <Grid x:Name="Split" ColumnDefinitions="Auto,Auto,*">
 
       <Border x:Name="Drawer" Classes="panel" BorderThickness="0,0,1,0">
-        <DockPanel>
-          <!-- The drawer's header, wearing the same bar the mode toggles and the other two
-               drawers' headers wear. It follows the strip it holds, so a canvas mode that owns
-               the drawer takes the whole strip away rather than leaving an empty rule. -->
-          <!-- Height tracks the canvas bar beside it, the same deal the Map16 and GFX drawers
-               have with their editor bars: a TabStrip measures a couple of pixels taller than
-               a row of toggles, and the two headers have to read as one strip. -->
-          <Border x:Name="LevelDrawerBar" DockPanel.Dock="Top" Classes="panel bar"
-                  BorderThickness="0,0,0,1"
-                  Padding="10,0" IsVisible="{Binding #PaletteTabs.IsVisible}"
-                  Height="{Binding #LevelEditorBar.Bounds.Height}">
-          <TabStrip x:Name="PaletteTabs" Classes="tabs" Background="Transparent" Padding="0"
-                    VerticalAlignment="Center">
-            <!-- The same 6px gap the mode bar's StackPanel puts between its toggles. -->
-            <TabStrip.ItemsPanel>
-              <ItemsPanelTemplate>
-                <StackPanel Orientation="Horizontal" Spacing="6"/>
-              </ItemsPanelTemplate>
-            </TabStrip.ItemsPanel>
-            <!-- GFX and Palette are NOT here: they are canvas modes, with their own drawers. -->
-            <TabStripItem IsSelected="True">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Path Data="{StaticResource IconGrid3x3}"/>
-                <TextBlock Text="Tiles" VerticalAlignment="Center"/>
-              </StackPanel>
-            </TabStripItem>
-            <TabStripItem>
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Path Data="{StaticResource IconBird}"/>
-                <TextBlock Text="Sprites" VerticalAlignment="Center"/>
-              </StackPanel>
-            </TabStripItem>
-            <TabStripItem>
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <Path Data="{StaticResource IconScanBox}"/>
-                <TextBlock Text="Objects" VerticalAlignment="Center"/>
-              </StackPanel>
-            </TabStripItem>
-          </TabStrip>
-          </Border>
-
-          <!-- The drawer follows the canvas mode: Map16 tiles for the level, 8x8 GFX for
-               the Map16 editor. Pick here, stamp there — one grammar at both levels. -->
-          <Panel>
-            <DockPanel x:Name="TilesPanel">
-              <!-- Which slice of the Map16 table this picker lists, and what is armed out of it.
-                   A footer rather than a second header: the tabs already say what the drawer is
-                   showing, and the bank is a setting on it, not another thing to read first. -->
-              <Border x:Name="PaletteBar" DockPanel.Dock="Bottom" Classes="panel bar"
-                      BorderThickness="0,1,0,0" Padding="10,6">
-                <StackPanel Orientation="Horizontal" Spacing="6">
-                  <TextBlock Classes="dim" Text="Bank" VerticalAlignment="Center"/>
-                  <ComboBox x:Name="BankBox" Width="82" SelectedIndex="0">
-                    <ComboBoxItem Content="0 FG"/>
-                    <ComboBoxItem Content="1 FG"/>
-                    <ComboBoxItem Content="2 FG"/>
-                    <ComboBoxItem Content="3 FG"/>
-                    <ComboBoxItem Content="4 BG"/>
-                  </ComboBox>
-                  <!-- A toggle button, not a checkbox: Fluent's checkbox has a 32px floor that
-                       made this footer taller than every other bar. -->
-                  <ToggleButton x:Name="PagesBox" MinWidth="34"
-                                ToolTip.Tip="Pages — outline and number each Map16 page">
-                    <Path Data="{StaticResource IconStickyNote}"/>
-                  </ToggleButton>
-                  <TextBlock x:Name="SelLabel" Classes="mono" Margin="4,0,0,0"
-                             VerticalAlignment="Center"/>
+        <Panel x:Name="DrawerPanels">
+          <DockPanel x:Name="LevelTools">
+            <!-- The drawer's header, wearing the same bar the mode toggles and the other two
+                 drawers' headers wear. It follows the strip it holds, so a canvas mode that owns
+                 the drawer takes the whole strip away rather than leaving an empty rule. -->
+            <!-- Height tracks the canvas bar beside it, the same deal the Map16 and GFX drawers
+                 have with their editor bars: a TabStrip measures a couple of pixels taller than
+                 a row of toggles, and the two headers have to read as one strip. -->
+            <Border x:Name="LevelDrawerBar" DockPanel.Dock="Top" Classes="panel bar"
+                    BorderThickness="0,0,0,1"
+                    Padding="10,0" IsVisible="{Binding #PaletteTabs.IsVisible}"
+                    Height="{Binding #LevelEditorBar.Bounds.Height}">
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
+                  <Button x:Name="DetachTools" Width="28" Padding="4" Click="OnDetachTools"
+                          AutomationProperties.Name="Detach level tools" ToolTip.Tip="Open level tools in a separate window">
+                    <Path Data="{StaticResource IconDetach}"/>
+                  </Button>
+                  <Button x:Name="DockTools" Width="28" Padding="4" Click="OnRestoreTools" IsVisible="False"
+                          AutomationProperties.Name="Dock level tools" ToolTip.Tip="Dock level tools in the main window">
+                    <Path Data="{StaticResource IconDock}"/>
+                  </Button>
+                  <Button x:Name="MinimizeTools" Width="28" Padding="4" Click="OnMinimizeTools"
+                          AutomationProperties.Name="Minimize level tools" ToolTip.Tip="Minimize level tools">
+                    <Path Data="M4 12H20" Stretch="None" Width="24" Height="24"/>
+                  </Button>
                 </StackPanel>
-              </Border>
-              <ScrollViewer x:Name="PaletteScroll" HorizontalScrollBarVisibility="Disabled">
-                <ui:Map16PaletteView x:Name="Palette" Margin="8"/>
-              </ScrollViewer>
-            </DockPanel>
+                <TabStrip x:Name="PaletteTabs" Classes="tabs" Background="Transparent" Padding="0"
+                          VerticalAlignment="Center">
+                  <!-- The same 6px gap the mode bar's StackPanel puts between its toggles. -->
+                  <TabStrip.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Orientation="Horizontal" Spacing="6"/>
+                    </ItemsPanelTemplate>
+                  </TabStrip.ItemsPanel>
+                  <!-- GFX and Palette are NOT here: they are canvas modes, with their own drawers. -->
+                  <TabStripItem IsSelected="True">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Data="{StaticResource IconGrid3x3}"/>
+                      <TextBlock Text="Tiles" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </TabStripItem>
+                  <TabStripItem>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Data="{StaticResource IconBird}"/>
+                      <TextBlock Text="Sprites" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </TabStripItem>
+                  <TabStripItem>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Data="{StaticResource IconScanBox}"/>
+                      <TextBlock Text="Objects" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </TabStripItem>
+                </TabStrip>
+              </DockPanel>
+            </Border>
+
+            <!-- The drawer follows the canvas mode: Map16 tiles for the level, 8x8 GFX for
+                 the Map16 editor. Pick here, stamp there — one grammar at both levels. -->
+            <Panel>
+              <DockPanel x:Name="TilesPanel">
+                <!-- Which slice of the Map16 table this picker lists, and what is armed out of it.
+                     A footer rather than a second header: the tabs already say what the drawer is
+                     showing, and the bank is a setting on it, not another thing to read first. -->
+                <Border x:Name="PaletteBar" DockPanel.Dock="Bottom" Classes="panel bar"
+                        BorderThickness="0,1,0,0" Padding="10,6">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Classes="dim" Text="Bank" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="BankBox" Width="82" SelectedIndex="0">
+                      <ComboBoxItem Content="0 FG"/>
+                      <ComboBoxItem Content="1 FG"/>
+                      <ComboBoxItem Content="2 FG"/>
+                      <ComboBoxItem Content="3 FG"/>
+                      <ComboBoxItem Content="4 BG"/>
+                    </ComboBox>
+                    <!-- A toggle button, not a checkbox: Fluent's checkbox has a 32px floor that
+                         made this footer taller than every other bar. -->
+                    <ToggleButton x:Name="PagesBox" MinWidth="34"
+                                  ToolTip.Tip="Pages — outline and number each Map16 page">
+                      <Path Data="{StaticResource IconStickyNote}"/>
+                    </ToggleButton>
+                    <TextBlock x:Name="SelLabel" Classes="mono" Margin="4,0,0,0"
+                               VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Border>
+                <ScrollViewer x:Name="PaletteScroll" HorizontalScrollBarVisibility="Disabled">
+                  <ui:Map16PaletteView x:Name="Palette" Margin="8"/>
+                </ScrollViewer>
+              </DockPanel>
+              <!-- Sprite catalog: pick here, RIGHT-click the level to place. Sprites whose GFX
+                   this level does not load are shown greyed rather than hidden — they still
+                   place, they just draw as garbage until the GFX slots are changed. -->
+              <DockPanel x:Name="SpritePanel" IsVisible="False">
+                <Border DockPanel.Dock="Top" Padding="10,8" Background="{DynamicResource SurfaceBrush}">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <CheckBox x:Name="LoadedOnly" Content="Loaded only" FontSize="13" IsChecked="True"/>
+                    <TextBlock x:Name="SpFiles" Classes="mono"/>
+                  </StackPanel>
+                </Border>
+                <Border DockPanel.Dock="Bottom" Classes="panel bar" BorderThickness="0,1,0,0" Padding="10,6">
+                  <StackPanel Spacing="6">
+                    <StackPanel x:Name="SpriteInsertBar" Orientation="Horizontal" Spacing="8">
+                      <Button x:Name="NextSpriteData" Content="Insert…" Click="OnNextSpriteData"
+                              ToolTip.Tip="Choose a sprite and its settings. Right-click the level to place."/>
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock x:Name="NextBitsLabel" Classes="dim" VerticalAlignment="Center" IsVisible="False"/>
+                        <ComboBox x:Name="NextSpriteBits" Width="186" IsVisible="False"
+                                  AutomationProperties.Name="Next sprite behavior"/>
+                        <CheckBox x:Name="NextExtraBit" Content="Extra bit" IsVisible="False"/>
+                      </StackPanel>
+                    </StackPanel>
+                    <DockPanel>
+                      <TextBlock x:Name="NextBytesLabel" Classes="dim" Text="Extra bytes" VerticalAlignment="Center"
+                                 IsVisible="False" Margin="0,0,8,0"/>
+                      <TextBox x:Name="NextBytesBox" IsVisible="False" FontFamily="{DynamicResource MonoFont}"
+                               AutomationProperties.Name="Next sprite extra bytes"/>
+                    </DockPanel>
+                  </StackPanel>
+                </Border>
+                <ListBox x:Name="SpriteList" Classes="catalog" Background="Transparent" BorderThickness="0">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" ToolTip.Tip="{Binding Label}">
+                        <Panel><Image Source="{Binding Thumb}" Width="32" Height="32" Stretch="None"/><ui:SelectionBox/></Panel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Text="GFX not loaded" FontSize="12" IsVisible="{Binding !Loaded}"
+                                     Foreground="{DynamicResource TextDimBrush}"/>
+                        </StackPanel>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+
+              <!-- Object catalog: thumbnails are composed from the cells each object really
+                   writes in THIS tileset, so an irregular object looks like itself. -->
+              <DockPanel x:Name="ObjectPanel" IsVisible="False">
+                <ListBox x:Name="ObjectList" Classes="catalog" Background="Transparent" BorderThickness="0">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" ToolTip.Tip="{Binding Label}">
+                        <Panel><Image Source="{Binding Thumb}" Width="48" Height="48" Stretch="None"/><ui:SelectionBox/></Panel>
+                        <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+
+            </Panel>
+          </DockPanel>
+
             <DockPanel x:Name="ChrPanel" IsVisible="False">
               <!-- Height tracks the canvas bar so the two headers read as one strip, the same
                    deal the GFX drawer has with the GFX editor bar. -->
@@ -651,67 +549,6 @@
               <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                 <ui:ChrPaletteView x:Name="Chr" Margin="8"/>
               </ScrollViewer>
-            </DockPanel>
-
-            <!-- Sprite catalog: pick here, RIGHT-click the level to place. Sprites whose GFX
-                 this level does not load are shown greyed rather than hidden — they still
-                 place, they just draw as garbage until the GFX slots are changed. -->
-            <DockPanel x:Name="SpritePanel" IsVisible="False">
-              <Border DockPanel.Dock="Top" Padding="10,8" Background="{DynamicResource SurfaceBrush}">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <CheckBox x:Name="LoadedOnly" Content="Loaded only" FontSize="13" IsChecked="True"/>
-                  <TextBlock x:Name="SpFiles" Classes="mono"/>
-                </StackPanel>
-              </Border>
-              <Border DockPanel.Dock="Bottom" Classes="panel bar" BorderThickness="0,1,0,0" Padding="10,6">
-                <StackPanel Spacing="6">
-                  <StackPanel x:Name="SpriteInsertBar" Orientation="Horizontal" Spacing="8">
-                    <Button x:Name="NextSpriteData" Content="Insert…" Click="OnNextSpriteData"
-                            ToolTip.Tip="Choose a sprite and its settings. Right-click the level to place."/>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock x:Name="NextBitsLabel" Classes="dim" VerticalAlignment="Center" IsVisible="False"/>
-                      <ComboBox x:Name="NextSpriteBits" Width="186" IsVisible="False"
-                                AutomationProperties.Name="Next sprite behavior"/>
-                      <CheckBox x:Name="NextExtraBit" Content="Extra bit" IsVisible="False"/>
-                    </StackPanel>
-                  </StackPanel>
-                  <DockPanel>
-                    <TextBlock x:Name="NextBytesLabel" Classes="dim" Text="Extra bytes" VerticalAlignment="Center"
-                               IsVisible="False" Margin="0,0,8,0"/>
-                    <TextBox x:Name="NextBytesBox" IsVisible="False" FontFamily="{DynamicResource MonoFont}"
-                             AutomationProperties.Name="Next sprite extra bytes"/>
-                  </DockPanel>
-                </StackPanel>
-              </Border>
-              <ListBox x:Name="SpriteList" Classes="catalog" Background="Transparent" BorderThickness="0">
-                <ListBox.ItemTemplate>
-                  <DataTemplate>
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" ToolTip.Tip="{Binding Label}">
-                      <Panel><Image Source="{Binding Thumb}" Width="32" Height="32" Stretch="None"/><ui:SelectionBox/></Panel>
-                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock Text="GFX not loaded" FontSize="12" IsVisible="{Binding !Loaded}"
-                                   Foreground="{DynamicResource TextDimBrush}"/>
-                      </StackPanel>
-                    </Grid>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-            </DockPanel>
-
-            <!-- Object catalog: thumbnails are composed from the cells each object really
-                 writes in THIS tileset, so an irregular object looks like itself. -->
-            <DockPanel x:Name="ObjectPanel" IsVisible="False">
-              <ListBox x:Name="ObjectList" Classes="catalog" Background="Transparent" BorderThickness="0">
-                <ListBox.ItemTemplate>
-                  <DataTemplate>
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" ToolTip.Tip="{Binding Label}">
-                      <Panel><Image Source="{Binding Thumb}" Width="48" Height="48" Stretch="None"/><ui:SelectionBox/></Panel>
-                      <TextBlock Grid.Column="1" Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                    </Grid>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
             </DockPanel>
 
             <!-- Palette: the level's CGRAM, edited in the SNES's own colour space. Five bits per
@@ -951,8 +788,7 @@
                 <StackPanel x:Name="AnimGfx" Margin="10,6" Spacing="10"/>
               </ScrollViewer>
             </DockPanel>
-          </Panel>
-        </DockPanel>
+        </Panel>
       </Border>
 
       <GridSplitter x:Name="Splitter" Grid.Column="1" ResizeDirection="Columns"/>
@@ -1045,6 +881,13 @@
           <Border x:Name="LevelEditorBar" DockPanel.Dock="Top" Classes="panel bar"
                   BorderThickness="0,0,0,1" Padding="10,6">
             <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button x:Name="RestoreTools" IsVisible="False" Click="OnRestoreTools"
+                      ToolTip.Tip="Restore Tiles, Sprites and Objects in the main window">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Data="{StaticResource IconDock}"/>
+                  <TextBlock x:Name="RestoreToolsLabel" Text="Show tools"/>
+                </StackPanel>
+              </Button>
               <!-- Only a level with a layer-2 object stream has anything to switch to; the rest edit layer 1. -->
               <StackPanel x:Name="LayerSwitch" Orientation="Horizontal" Spacing="6">
               <ToggleButton x:Name="LayerOne" Classes="mode" IsChecked="True" Click="OnEditLayer"

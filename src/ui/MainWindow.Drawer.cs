@@ -47,6 +47,7 @@ public partial class MainWindow
         var insertBar = this.GetControl<StackPanel>("SpriteInsertBar");
         bar.SizeChanged += (_, e) =>
         {
+            paletteTabs.Classes.Set("compact", e.NewSize.Width < 380);
             insertBar.Orientation = e.NewSize.Width < 392 ? Avalonia.Layout.Orientation.Vertical : Avalonia.Layout.Orientation.Horizontal;
         };
         ApplyDrawerPane(Pane.Level);
@@ -266,6 +267,7 @@ public partial class MainWindow
         // drawer outright, so a tab strip whose every option is inert only invites a click that
         // does nothing.
         paletteTabs.IsVisible = !modal;
+        ShowLevelTools(!modal);
 
         this.GetControl<DockPanel>("TilesPanel").IsVisible = tab == 0;
         this.GetControl<DockPanel>("ChrPanel").IsVisible = map16Mode;
@@ -350,8 +352,7 @@ public partial class MainWindow
         var col = split.ColumnDefinitions[0];
         if (col.Width.IsAbsolute && col.Width.Value > 0) drawerWidths[drawerPane] = col.Width.Value;
         drawerPane = pane;
-        (col.MinWidth, col.MaxWidth) = DrawerRange(pane);
-        if (drawer.IsVisible) col.Width = new GridLength(WantedDrawerWidth(pane));
+        if (drawer.IsVisible) SizeDrawer();
     }
 
     /// <summary>Hiding the drawer has to collapse its grid column too, or the canvas keeps
@@ -361,23 +362,30 @@ public partial class MainWindow
     private void OnDrawerVisibilityChanged()
     {
         var cols = split.ColumnDefinitions;
+        this.GetControl<GridSplitter>("Splitter").IsVisible = drawer.IsVisible;
         if (drawer.IsVisible)
         {
-            cols[0].Width = new GridLength(WantedDrawerWidth(drawerPane));
+            SizeDrawer();
             cols[1].Width = GridLength.Auto;   // 1px: see the GridSplitter style
         }
         else
         {
             if (cols[0].Width.IsAbsolute && cols[0].Width.Value > 0)
                 drawerWidths[drawerPane] = cols[0].Width.Value;
+            cols[0].MinWidth = 0;
             cols[0].Width = new GridLength(0);
             cols[1].Width = new GridLength(0);
         }
         split.InvalidateMeasure();
     }
 
-    private double WantedDrawerWidth(Pane pane)
-        => Math.Max(drawerWidths.GetValueOrDefault(pane), NaturalDrawerWidth(pane));
+    private void SizeDrawer()
+    {
+        var col = split.ColumnDefinitions[0];
+        (col.MinWidth, col.MaxWidth) = DrawerRange(drawerPane);
+        double width = drawerWidths.GetValueOrDefault(drawerPane, NaturalDrawerWidth(drawerPane));
+        col.Width = new GridLength(Math.Clamp(width, col.MinWidth, col.MaxWidth));
+    }
 
     /// <summary>Which thing the drawer is holding. Not the same as the canvas mode by accident —
     /// each mode's drawer shows different content, and they are nowhere near the same width.</summary>
@@ -457,10 +465,16 @@ public partial class MainWindow
         drawerWheel -= notches;
         if (notches == 0) return;
 
+        double delta = Math.Sign(notches) * Map16PaletteView.ZoomStep * Map16Layout.Cols * 16;
+        if (sender is Window window)
+        {
+            window.Width = Math.Clamp(window.Bounds.Width + delta, window.MinWidth, window.MaxWidth);
+            return;
+        }
+
         var col = split.ColumnDefinitions[0];
         double max = Math.Min(col.MaxWidth, split.Bounds.Width * 0.75);
-        col.Width = new GridLength(Math.Clamp(col.Width.Value + Math.Sign(notches) * Map16PaletteView.ZoomStep * Map16Layout.Cols * 16,
-                                              col.MinWidth, Math.Max(col.MinWidth, max)));
+        col.Width = new GridLength(Math.Clamp(col.Width.Value + delta, col.MinWidth, Math.Max(col.MinWidth, max)));
     }
 
     // Graphics bins and animation slots are selected by clicking anywhere on the card.

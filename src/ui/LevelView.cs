@@ -152,8 +152,9 @@ public partial class LevelView : Control
         HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center;
         VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
         stroke = new(c => CellPainted?.Invoke(this, c));
-        // The exit badges hold to the part of a screen in view, so a scroll moves them.
-        EffectiveViewportChanged += (_, _) => { if (ShowExits) InvalidateVisual(); };
+        // PixelBlit scales only the visible area at fractional zoom. Scrolling or hiding
+        // the drawer exposes more of the level, even when the canvas size stays the same.
+        EffectiveViewportChanged += (_, _) => InvalidateVisual();
     }
 
     /// <summary>
